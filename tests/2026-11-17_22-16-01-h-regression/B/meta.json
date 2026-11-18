@@ -1,0 +1,84 @@
+{
+  "run_id": "stage-b-B",
+  "stage": "B",
+  "purpose": "Stage B acceptance: flowSim online bridge, dynamic flow submission and unified clock",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T22:16:15.269378+08:00",
+  "finished_at": "2026-11-17T22:16:15.370661+08:00",
+  "wall_clock_s": 0.104926,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_20-24-38/scripts/run_stage_b.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-16-01-h-regression/B",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-07-22/build/flowsim"
+      ],
+      "started_at": "2026-11-17T22:16:15.269378+08:00",
+      "finished_at": "2026-11-17T22:16:15.370646+08:00",
+      "exit_code": 0,
+      "wall_clock_s": 0.101268,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/CMakeLists.txt": "01b096f2e98703cf1257454de8b334f6721176674cbd16659889f669f465056d",
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.cc": "3402892204c2efab3f6d30dd29f01f015473609b0e820a7d69c52ae0589ab32d",
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.h": "666dd17d484b94cf99782e4c603a8b87518201c728e08ae83ceaabc33b8e9c65",
+    "simulation/src/inference_sim/bridge/clock.py": "5129ecf6731a3dfa3f6d6f543720a5e659020989150d29ed19eee055c5ce3688",
+    "simulation/src/inference_sim/bridge/engine.py": "5fea54ccf9141e701aa637daebc02b86b88f3da9dae151bb452175daac430203"
+  },
+  "seed": null,
+  "exit_statuses": [
+    0
+  ],
+  "library_sha256": "d814e620cba6c246e1a98dc2b838a7de8be21747fdd5969371d18d555528cb13",
+  "abi_version": 1,
+  "build": {
+    "command": [
+      "bash",
+      "scripts/build.sh",
+      "-c",
+      "flowsim",
+      "--build-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-07-22/build/flowsim",
+      "--jobs",
+      "4"
+    ],
+    "exit_code": 0,
+    "log": "logs/build-attempt-1.log",
+    "note": "run by the shell wrapper before this harness; exit status captured there"
+  },
+  "build_logs": [
+    "logs/build-attempt-1.log"
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-16-01-h-regression/B",
+  "independent_verification": {
+    "script": "scripts/verify_stage_b.py",
+    "status": "failed",
+    "checks_passed": 35,
+    "checks_total": 37,
+    "report": "results/independent_check.json"
+  }
+}

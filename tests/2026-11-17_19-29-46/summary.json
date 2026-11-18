@@ -1,0 +1,263 @@
+{
+  "status": "passed",
+  "finished_at": "2026-11-17T19:56:36.525413+08:00",
+  "purpose": "Repair and reacceptance of A-E within explicit implemented boundaries",
+  "regressions": [
+    {
+      "stage": "A",
+      "run_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-34",
+      "harness_exit_code": 0,
+      "verifier_exit_code": 0,
+      "status": "passed",
+      "checklist": {
+        "status": "passed",
+        "planned": 27,
+        "executed": 27,
+        "not_executed": 0,
+        "passed": 27,
+        "failed": 0,
+        "skipped": 0,
+        "required": 27,
+        "required_passed": 27,
+        "required_failed": 0,
+        "required_skipped": 0,
+        "required_not_executed": 0,
+        "invariants": {
+          "planned_equals_executed_plus_not_executed": true,
+          "executed_equals_passed_plus_failed_plus_skipped": true,
+          "required_cases_executed": true,
+          "no_failed_cases": true,
+          "no_skipped_required_cases": true
+        },
+        "consistent": true,
+        "not_executed_cases": [],
+        "failed_cases": [],
+        "skipped_cases": []
+      },
+      "real_counts": {
+        "cases_planned": 27,
+        "cases_executed": 27,
+        "assertions": 111,
+        "event_records_written": 10,
+        "config_documents_validated": 7,
+        "negative_scenarios": 12,
+        "requests": "not applicable (no execution pipeline)",
+        "flows": "not applicable (no bridge submission)",
+        "callbacks": "not applicable (no bridge submission)"
+      }
+    },
+    {
+      "stage": "B",
+      "run_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-39",
+      "harness_exit_code": 0,
+      "verifier_exit_code": 0,
+      "status": "passed",
+      "checklist": {
+        "status": "passed",
+        "planned": 24,
+        "executed": 24,
+        "not_executed": 0,
+        "passed": 24,
+        "failed": 0,
+        "skipped": 0,
+        "required": 24,
+        "required_passed": 24,
+        "required_failed": 0,
+        "required_skipped": 0,
+        "required_not_executed": 0,
+        "invariants": {
+          "planned_equals_executed_plus_not_executed": true,
+          "executed_equals_passed_plus_failed_plus_skipped": true,
+          "required_cases_executed": true,
+          "no_failed_cases": true,
+          "no_skipped_required_cases": true
+        },
+        "consistent": true,
+        "not_executed_cases": [],
+        "failed_cases": [],
+        "skipped_cases": []
+      },
+      "real_counts": {
+        "cases_planned": 24,
+        "cases_executed": 24,
+        "assertions": 115,
+        "flows_submitted": 25,
+        "flows_completed": 24,
+        "flows_aborted": 1,
+        "engines_created": 27,
+        "requests": "not applicable (no request pipeline at stage B)",
+        "kv_objects": "not applicable (stage F)"
+      }
+    },
+    {
+      "stage": "C",
+      "run_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-54-21",
+      "harness_exit_code": 0,
+      "verifier_exit_code": 0,
+      "status": "passed",
+      "checklist": {
+        "status": "passed",
+        "planned": 20,
+        "executed": 20,
+        "not_executed": 0,
+        "passed": 20,
+        "failed": 0,
+        "skipped": 0,
+        "required": 20,
+        "required_passed": 20,
+        "required_failed": 0,
+        "required_skipped": 0,
+        "required_not_executed": 0,
+        "invariants": {
+          "planned_equals_executed_plus_not_executed": true,
+          "executed_equals_passed_plus_failed_plus_skipped": true,
+          "required_cases_executed": true,
+          "no_failed_cases": true,
+          "no_skipped_required_cases": true
+        },
+        "consistent": true,
+        "not_executed_cases": [],
+        "failed_cases": [],
+        "skipped_cases": []
+      },
+      "real_counts": {
+        "cases_planned": 20,
+        "cases_executed": 20,
+        "assertions": 107,
+        "ranks_mapped": 4,
+        "memory_domains": 4,
+        "communication_domains": 16,
+        "kv_shard_paths": 2,
+        "requests": "not applicable (no request pipeline at stage C)",
+        "flows": "not applicable (no flow submission at stage C)"
+      }
+    },
+    {
+      "stage": "D",
+      "run_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-54-27",
+      "harness_exit_code": 0,
+      "verifier_exit_code": 0,
+      "status": "passed",
+      "checklist": {
+        "status": "passed",
+        "planned": 18,
+        "executed": 18,
+        "not_executed": 0,
+        "passed": 18,
+        "failed": 0,
+        "skipped": 0,
+        "required": 18,
+        "required_passed": 18,
+        "required_failed": 0,
+        "required_skipped": 0,
+        "required_not_executed": 0,
+        "invariants": {
+          "planned_equals_executed_plus_not_executed": true,
+          "executed_equals_passed_plus_failed_plus_skipped": true,
+          "required_cases_executed": true,
+          "no_failed_cases": true,
+          "no_skipped_required_cases": true
+        },
+        "consistent": true,
+        "not_executed_cases": [],
+        "failed_cases": [],
+        "skipped_cases": []
+      },
+      "real_counts": {
+        "cases_planned": 18,
+        "cases_executed": 18,
+        "assertions": 83,
+        "bridge_sha256_prefix": "b3ff19c8cc6fffa3",
+        "plan_sha256_prefix": "f5032b100e169170",
+        "requests": "not applicable (no request pipeline at stage D)",
+        "kv_objects": "not applicable (stage F)"
+      }
+    },
+    {
+      "stage": "E",
+      "run_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-55-09",
+      "harness_exit_code": 0,
+      "verifier_exit_code": 0,
+      "status": "passed",
+      "checklist": {
+        "status": "passed",
+        "planned": 18,
+        "executed": 18,
+        "not_executed": 0,
+        "passed": 18,
+        "failed": 0,
+        "skipped": 0,
+        "required": 18,
+        "required_passed": 18,
+        "required_failed": 0,
+        "required_skipped": 0,
+        "required_not_executed": 0,
+        "invariants": {
+          "planned_equals_executed_plus_not_executed": true,
+          "executed_equals_passed_plus_failed_plus_skipped": true,
+          "required_cases_executed": true,
+          "no_failed_cases": true,
+          "no_skipped_required_cases": true
+        },
+        "consistent": true,
+        "not_executed_cases": [],
+        "failed_cases": [],
+        "skipped_cases": []
+      },
+      "real_counts": {
+        "cases_planned": 18,
+        "cases_executed": 18,
+        "assertions": 82,
+        "layouts": 15,
+        "reports": 14,
+        "bridge_sha256_prefix": "b3ff19c8cc6fffa3",
+        "plan_sha256_prefix": "f5032b100e169170",
+        "requests": "not applicable (no request pipeline at stage E)",
+        "kv_objects": "not applicable (stage F)"
+      }
+    }
+  ],
+  "actual_counts": {
+    "planned": 197,
+    "executed": 197,
+    "passed": 197,
+    "failed": 0,
+    "skipped": 0,
+    "not_executed": 0,
+    "regression_cases": 107,
+    "regression_assertions": 498,
+    "original_boundary_cases": 10,
+    "expanded_boundary_cases": 62,
+    "native_api_cases": 10,
+    "native_collective_cli_cases": 8,
+    "independent_regression_checks": 165,
+    "independent_repair_checks": 53,
+    "independent_checks_total": 218
+  },
+  "boundary_run": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-00",
+  "native_run": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-50-19",
+  "source_manifest": "source_manifest.json",
+  "repair_groups": [
+    "integer range validation before FFI",
+    "same-tick network/Python fixpoint",
+    "valid external flow completion isolation",
+    "cached SimCCL metadata",
+    "executor deployment binding"
+  ],
+  "contract_resolution": "Accepted flow IDs are unique for the entire engine lifecycle.",
+  "scope": [
+    "Native Vidur Request/Batch adapter and shared local FIFO; no lifecycle ownership or predictor.",
+    "E rejects EP/DP layer execution; C EP mapping and D AllToAll remain supported.",
+    "SimCCL collective payload limited to positive int32; flowSim single flow supports up to 2^53 B.",
+    "Synthetic compute profiles validate timing semantics, not hardware performance.",
+    "F-L remain unimplemented and unaccepted."
+  ],
+  "preserved_attempts": [
+    "Original audit 2026-11-17_19-12-22: ten boundary expectations failed.",
+    "Initial regression output-placement attempts retained with superseding notes.",
+    "2026-11-17_19-42-46: 72 attempted; 65 passed and seven native Vidur imports failed for missing networkx.",
+    "2026-11-17_19-49-19: 72 passed before EP diagnostic correction.",
+    "2026-11-17_19-52-19 through 19-52-40: case harnesses passed, B/D/E independent checks rejected absent per-run build evidence in reused-build attempt.",
+    "Final regression uses fresh builds under each timestamped run."
+  ]
+}

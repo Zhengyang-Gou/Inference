@@ -1,0 +1,69 @@
+{
+  "run_id": "stage-f-2026-11-17_22-17-53-201895013",
+  "stage": "F",
+  "purpose": "Stage F acceptance: KV objects, shard geometry, capacity ledger and atomic transactions",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T22:17:55.479631+08:00",
+  "finished_at": "2026-11-17T22:17:55.573594+08:00",
+  "wall_clock_s": 0.012975,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_20-24-28/scripts/run_stage_f.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-17-53-201895013"
+      ],
+      "started_at": "2026-11-17T22:17:55.479631+08:00",
+      "finished_at": "2026-11-17T22:17:55.573572+08:00",
+      "exit_code": 0,
+      "wall_clock_s": 0.093941,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/configs/models/llama-3.1-8b.yaml": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552"
+  },
+  "seed": null,
+  "exit_statuses": [
+    0
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-17-53-201895013",
+  "geometry": {
+    "layers": 4,
+    "shards": 2,
+    "kv_heads": 8,
+    "heads_per_shard": 4,
+    "head_dim": 128,
+    "element_bytes": 2,
+    "bytes_per_token_layer_shard": 2048,
+    "bytes_per_token": 16384
+  },
+  "capacity_bytes": 65536,
+  "independent_verification": {
+    "script": "scripts/verify_stage_f.py",
+    "status": "passed",
+    "checks_passed": 41,
+    "checks_total": 41,
+    "report": "results/independent_check.json"
+  }
+}

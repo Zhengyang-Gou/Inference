@@ -1,0 +1,122 @@
+{
+  "status": "passed",
+  "stage": "J",
+  "purpose": "Stage J acceptance: runtime KV scheduling by SLO margin",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "ordering_only": {
+      "applicable": true,
+      "ok": true,
+      "note": "SLO changes the start order of pending blocks only; FIFO without an orderer is unchanged"
+    },
+    "budget_integrity": {
+      "applicable": true,
+      "ok": true,
+      "note": "every grant obeys the stage H budget, concurrency and once-only accounting"
+    },
+    "no_starvation": {
+      "applicable": true,
+      "ok": true,
+      "note": "waiting past the cap promotes a block; unreachable requests are served last, not dropped"
+    },
+    "read_only_ranking": {
+      "applicable": true,
+      "ok": true,
+      "note": "ranking predictions add no flows to the real engine"
+    },
+    "kv_lifecycle": {
+      "applicable": true,
+      "ok": true,
+      "note": "KV completion still releases references and admits decode under SLO ordering"
+    },
+    "audit": {
+      "applicable": true,
+      "ok": true,
+      "note": "rankings record scores, per-request predictions, drift, timer wakes and wall cost"
+    },
+    "benefit_sample": {
+      "applicable": true,
+      "ok": true,
+      "note": "the designed scenario shows the tight request meeting its ITL under SLO but not FIFO"
+    },
+    "hard_reservation": {
+      "applicable": false,
+      "ok": false,
+      "note": "ordering is soft; flowSim keeps max-min sharing and started flows are never preempted"
+    },
+    "window_binding": {
+      "applicable": false,
+      "ok": false,
+      "note": "windowed joint binding is stage K"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 80,
+    "comparison_runs": 9
+  },
+  "run": {
+    "simulated_time_ns": 550000,
+    "simulated_time_note": "deepest decision instant of the stage J scenario family",
+    "wall_clock_s": 42.478,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_08-17-10"
+  },
+  "conclusion": "Pending KV blocks are ranked by predicted SLO margin with aging and a hard anti-starvation cap; admission, budget and concurrency accounting stay with the stage H gate.  In the designed contention scenario the start order flips against FIFO, every grant stays within budget, and the tight request meets its ITL under SLO while failing under FIFO.",
+  "limitations": [
+    "Ranking predictions replay a FIFO-ordered shadow, so once SLO ordering diverges the replay drifts; the drift is recorded per ranking as the declared approximation.",
+    "Ordering is a soft decision: flowSim keeps max-min sharing and started flows are never preempted.",
+    "The benefit sample covers one designed contention scenario only; full strategy comparison is stage L.",
+    "Profiles, SLOs and traffic are synthetic; the results prove scheduling causality, not hardware performance."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "expectations": "inputs/expectations.json",
+    "case_results": "results/case_results.json",
+    "raw_cases": "results/j/",
+    "cli": "results/cli/",
+    "log": "logs/run.log"
+  },
+  "reacceptance": {
+    "status": "passed",
+    "build_exit_code": 0,
+    "suite_exit_code": 0,
+    "verifier_exit_code": 0,
+    "verifier": "results/verify_report.json",
+    "independent_checks": {
+      "checks_total": 314,
+      "checks_passed": 314,
+      "checks_failed": 0
+    }
+  }
+}

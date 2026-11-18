@@ -1,0 +1,5 @@
+{
+  "status": "failed_attempt",
+  "note": "Harness run failed before writing summary.json: UnifiedClock exposed now_ns as a property while the harness and the completion callback called it as a method, and fixed step indices assumed activation events did not exist (a submission with zero latency schedules an activation event at the submission instant). Fixed by making now_ns a method and asserting by timestamp instead of index.",
+  "superseded_by": "tests/2026-11-17_17-04-44"
+}

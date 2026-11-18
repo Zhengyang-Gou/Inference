@@ -1,0 +1,62 @@
+{
+  "run_id": "stage-c-2026-11-17_18-58-11",
+  "stage": "C",
+  "purpose": "Stage C acceptance: instance deployment, rank/GPU mapping, communication domains and KV shard paths",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T18:58:14.038857+08:00",
+  "finished_at": "2026-11-17T18:58:14.282776+08:00",
+  "wall_clock_s": 0.168997,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_18-58-11/scripts/run_stage_c.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_18-58-11"
+      ],
+      "started_at": "2026-11-17T18:58:14.038857+08:00",
+      "finished_at": "2026-11-17T18:58:14.282759+08:00",
+      "exit_code": 0,
+      "wall_clock_s": 0.243902,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/configs/deployments/pd-4gpu.yaml": "55ad100f958bfb561cadddcceab9146577248d18118701998d6bdbe40f566fa9",
+    "simulation/configs/models/llama-3.1-8b.yaml": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552",
+    "simulation/configs/scenarios/stage-c-smoke.yaml": "a00493fe9499ff78f876afea10bf5adf3ed89584f3a8aa69596cd729376539a9",
+    "simulation/configs/topologies/single-node-4gpu.yaml": "e55bf9890533c9137008c49d216fe160da68ef110bdf84ea41ce0a8cb966ad2b"
+  },
+  "seed": 1,
+  "exit_statuses": [
+    0
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_18-58-11",
+  "baseline_layout_digest": "39550c4ef5bf4617c193897bfa745eeccea6096bf160b172c49de3e1703927ca",
+  "independent_verification": {
+    "script": "scripts/verify_stage_c.py",
+    "status": "passed",
+    "checks_passed": 24,
+    "checks_total": 24,
+    "report": "results/independent_check.json"
+  }
+}

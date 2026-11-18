@@ -1,0 +1,4 @@
+{
+  "superseded_by": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-54-27",
+  "reason": "Fresh per-run native builds required by independent verifier; do not treat missing build records as functional test failures."
+}

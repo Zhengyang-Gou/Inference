@@ -1,0 +1,120 @@
+[
+  {
+    "case_id": "E01",
+    "title": "pure compute: no collective, exact sum",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "layers": 2,
+      "finish_ns": 6000
+    }
+  },
+  {
+    "case_id": "E02",
+    "title": "pure communication: zero-cost compute",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "allreduce_ns": 1146
+    }
+  },
+  {
+    "case_id": "E03",
+    "title": "serial dependency: compute waits for its collective",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "finish_ns": 5292
+    }
+  },
+  {
+    "case_id": "E04",
+    "title": "overlap across batches fills the collective gap",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E05",
+    "title": "blocking policy serialises the two batches",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E06",
+    "title": "different token counts scale compute linearly",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E07",
+    "title": "one layer-ready event per layer, strictly ordered",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E08",
+    "title": "shared flow delays the collective and its successor",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E09",
+    "title": "compute total equals the profile sum, no network time",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E10",
+    "title": "pipeline send is one flow and delays the stage",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E11",
+    "title": "zero tokens rejected",
+    "required": true,
+    "expectation": "error:EXEC_INVALID_BATCH"
+  },
+  {
+    "case_id": "E12",
+    "title": "profile duration overflow rejected",
+    "required": true,
+    "expectation": "error:EXEC_OVERFLOW"
+  },
+  {
+    "case_id": "E13",
+    "title": "unknown overlap policy rejected",
+    "required": true,
+    "expectation": "error:EXEC_UNSUPPORTED_OVERLAP"
+  },
+  {
+    "case_id": "E14",
+    "title": "tensor parallelism without a group rejected",
+    "required": true,
+    "expectation": "error:EXEC_INVALID_PLAN"
+  },
+  {
+    "case_id": "E15",
+    "title": "duplicate batch id rejected",
+    "required": true,
+    "expectation": "error:EXEC_INVALID_BATCH"
+  },
+  {
+    "case_id": "E16",
+    "title": "profile document validation",
+    "required": true,
+    "expectation": "error:EXEC_INVALID_PROFILE"
+  },
+  {
+    "case_id": "E17",
+    "title": "event log reconciles compute, collective and layer events",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "E18",
+    "title": "re-running an executor does not duplicate work",
+    "required": true,
+    "expectation": "pass"
+  }
+]

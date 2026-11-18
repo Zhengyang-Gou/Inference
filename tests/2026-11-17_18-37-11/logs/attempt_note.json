@@ -1,0 +1,5 @@
+{
+  "status": "harness_passed_audit_failed_superseded",
+  "note": "Harness passed 18/18 here, but the independent verifier caught three record gaps: D14/D16 did not store their diagnostics, only one case wrote a step trace, and meta listed a build log that does not exist in this directory. summary.json was downgraded to failed by the audit. Superseded by tests/2026-11-17_18-38-06.",
+  "superseded_by": "tests/2026-11-17_18-38-06"
+}

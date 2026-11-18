@@ -1,0 +1,5 @@
+{
+  "status": "passed_with_metadata_gap",
+  "note": "All 27 cases passed here, but this directory predates two record fixes: meta.json commands[0].exit_code was null and meta.json inputs used a double-prefixed key. Kept as an honest intermediate record; the superseding directory contains the same case plan with corrected metadata and an independent recomputation.",
+  "superseded_by": "see the later tests/2026-11-17_* directory whose meta.json has independent_verification.status == passed"
+}

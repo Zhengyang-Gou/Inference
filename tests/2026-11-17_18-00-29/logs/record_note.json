@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "B evidence recorded before stage D. contracts.py and the flowsim CMakeLists changed (COMM_* codes, SimCCLPlan target), so the recorded source hashes drifted. Re-run with a fresh build in tests/2026-11-17_18-39-22: 24/24 cases, 37/37 checks.",
+  "superseded_by": "tests/2026-11-17_18-39-22"
+}

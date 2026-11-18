@@ -1,0 +1,14 @@
+{
+  "status": "failed_dependency_missing",
+  "planned": 72,
+  "executed": 72,
+  "passed": 65,
+  "failed": 7,
+  "skipped": 0,
+  "not_executed": 0,
+  "exit_status": {
+    "boundary": 0,
+    "extended": 1
+  },
+  "reason": "Seven native Vidur Batch checks could not import networkx. Dependency subsequently installed; original attempt preserved."
+}

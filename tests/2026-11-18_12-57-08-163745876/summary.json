@@ -1,0 +1,1352 @@
+{
+  "executed": 12,
+  "failed": 0,
+  "passed": 12,
+  "planned": 12,
+  "skipped": 0,
+  "stages": [
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-10-454232",
+      "runner_exit": 0,
+      "stage": "A",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "case_results": "results/case_results.json",
+          "diagnostics": "results/diagnostics.json",
+          "event_log": "results/event_log_recording.jsonl",
+          "event_log_tick_order": "results/event_log_tick_order.jsonl",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "scenario_snapshot": "inputs/scenario_snapshot.json",
+          "script": "scripts/run_stage_a.py",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 27,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 27,
+          "planned": 27,
+          "required": 27,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 27,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "Configuration, identity, unit, event and recording contracts are implemented and validated; no request execution pipeline exists at stage A.",
+        "independent_verification": {
+          "checks_passed": 29,
+          "checks_total": 29,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_a.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "configuration_roundtrip_identity": {
+            "applicable": true,
+            "note": "A02 byte-identical canonical round-trip",
+            "ok": true
+          },
+          "flow_and_callback_counts": {
+            "applicable": false,
+            "note": "no bridge/network submission at stage A; stage B/D own flow and callback accounting",
+            "ok": false
+          },
+          "identity_uniqueness": {
+            "applicable": true,
+            "note": "registry rejects duplicates; local ranks are instance-qualified",
+            "ok": true
+          },
+          "kv_and_resource_ledger": {
+            "applicable": false,
+            "note": "no KV objects or resource transactions at stage A; stage F owns O/R/M accounting",
+            "ok": false
+          },
+          "records_resolve_to_inputs": {
+            "applicable": true,
+            "note": "event log config digest and meta input hashes match files",
+            "ok": true
+          },
+          "request_lifecycle_counts": {
+            "applicable": false,
+            "note": "no request execution pipeline at stage A; stage G owns request/token accounting",
+            "ok": false
+          },
+          "same_tick_class_order": {
+            "applicable": true,
+            "note": "settle -> ready -> decide, stable seq inside a class",
+            "ok": true
+          },
+          "terminal_event_uniqueness": {
+            "applicable": true,
+            "note": "validator flags a second terminal event per request",
+            "ok": true
+          },
+          "time_never_regresses": {
+            "applicable": true,
+            "note": "append with earlier timestamp is rejected",
+            "ok": true
+          },
+          "unit_conversion_exactness": {
+            "applicable": true,
+            "note": "decimal bandwidth and integer nanosecond conversions",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "Stage A provides contracts and recording only; request, flow, callback and KV/resource counters are not applicable yet.",
+          "Templates under simulation/configs are synthetic except the model card structure; they must not be used as performance evidence.",
+          "Capability gate currently admits fixed binding, ready-then-send KV, TP-only parallelism and no prediction."
+        ],
+        "purpose": "Stage A acceptance: configuration, identities, event contracts and recording foundation",
+        "real_counts": {
+          "assertions": 111,
+          "callbacks": "not applicable (no bridge submission)",
+          "cases_executed": 27,
+          "cases_planned": 27,
+          "config_documents_validated": 7,
+          "event_records_written": 10,
+          "flows": "not applicable (no bridge submission)",
+          "negative_scenarios": 12,
+          "requests": "not applicable (no execution pipeline)"
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-10-454232",
+          "simulated_time_note": "no runtime at stage A; event timestamps in results/ are contract samples",
+          "simulated_time_ns": null,
+          "wall_clock_s": 0.243
+        },
+        "stage": "A",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-10-454694",
+      "runner_exit": 0,
+      "stage": "B",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "abi": "results/abi.json",
+          "case_results": "results/case_results.json",
+          "event_log": "results/event_log_reconcile.jsonl",
+          "event_log_same_tick": "results/event_log_same_tick.jsonl",
+          "expected_values": "inputs/expected_values.json",
+          "flows": "results/flows/",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "source_manifest": "source_manifest.json",
+          "steps": "results/steps/"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 24,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 24,
+          "planned": 24,
+          "required": 24,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 24,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "The Python adapter can inject flows into a running flowSim network, observe completion callbacks exactly once, and coordinate Python events with network events on one clock.",
+        "independent_verification": {
+          "checks_passed": 37,
+          "checks_total": 37,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_b.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "callback_exactly_once": {
+            "applicable": true,
+            "note": "four flows, per-flow ledger count 1, callbacks == completed",
+            "ok": true
+          },
+          "clock_never_regresses": {
+            "applicable": true,
+            "note": "B22 rejects a backwards advance; step records show monotone clocks",
+            "ok": true
+          },
+          "dynamic_flow_visible_in_network": {
+            "applicable": true,
+            "note": "in-flight flow completion moves from 10000 to 11000 ns",
+            "ok": true
+          },
+          "flow_accounting_balanced": {
+            "applicable": true,
+            "note": "submitted == completed + aborted, no outstanding after drain",
+            "ok": true
+          },
+          "kv_and_resource_ledger": {
+            "applicable": false,
+            "note": "no KV objects or resource transactions at stage B; stage F owns O/R/M",
+            "ok": false
+          },
+          "local_and_zero_byte_paths": {
+            "applicable": true,
+            "note": "zero-byte completes after propagation; same-device completes at submit",
+            "ok": true
+          },
+          "request_lifecycle_counts": {
+            "applicable": false,
+            "note": "no request state machine at stage B; stage G owns TTFT/token accounting",
+            "ok": false
+          },
+          "same_instant_settle_first": {
+            "applicable": true,
+            "note": "FLOW_COMPLETE precedes REQUEST_ARRIVAL at the same timestamp",
+            "ok": true
+          },
+          "single_active_context": {
+            "applicable": true,
+            "note": "second engine rejected while one is alive, allowed after destroy",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "Only one engine context is supported per process; flowSim keeps static topology/event state.",
+          "flowSim remains a fluid max-min model: no packet queues, PFC/DCQCN or retransmission.",
+          "Same-device transfers complete at submission time; local KV copy cost is not modelled here.",
+          "Bytes above 2^53 are rejected because flowSim tracks remaining size in a double.",
+          "No request lifecycle, KV objects or scheduling at this stage; those counters are declared not applicable."
+        ],
+        "purpose": "Stage B acceptance: flowSim online bridge, dynamic flow submission and unified clock",
+        "real_counts": {
+          "assertions": 115,
+          "cases_executed": 24,
+          "cases_planned": 24,
+          "engines_created": 27,
+          "flows_aborted": 1,
+          "flows_completed": 24,
+          "flows_submitted": 25,
+          "kv_objects": "not applicable (stage F)",
+          "requests": "not applicable (no request pipeline at stage B)"
+        },
+        "run": {
+          "build_wall_clock_s": null,
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-10-454694",
+          "simulated_time_note": "largest instant reached by any recorded case (B15 advances to 2^40 ns and beyond)",
+          "simulated_time_ns": 1099511628776,
+          "wall_clock_s": 0.03
+        },
+        "stage": "B",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-10-455282",
+      "runner_exit": 0,
+      "stage": "C",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "baseline_layout": "inputs/baseline_layout.json",
+          "case_results": "results/case_results.json",
+          "diagnostics": "results/diagnostics.json",
+          "layouts": "results/layouts/",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 20,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 20,
+          "planned": 20,
+          "required": 20,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 20,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "Deployments map to explicit ranks, GPUs, memory domains and communication domains; KV shard paths resolve to topology links and unsupported shapes fail explicitly.",
+        "independent_verification": {
+          "checks_passed": 24,
+          "checks_total": 24,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_c.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "deployment_not_mutated": {
+            "applicable": true,
+            "note": "building a layout leaves the scenario bundle unchanged",
+            "ok": true
+          },
+          "flow_and_callback_counts": {
+            "applicable": false,
+            "note": "no flows are submitted at stage C; stages B/D own submission and callbacks",
+            "ok": false
+          },
+          "gpu_exclusive_ownership": {
+            "applicable": true,
+            "note": "each GPU belongs to exactly one rank; shared GPUs are rejected",
+            "ok": true
+          },
+          "kv_and_resource_ledger": {
+            "applicable": false,
+            "note": "capacity ledger and KV objects belong to stage F; C only reads capacity",
+            "ok": false
+          },
+          "kv_path_traceable": {
+            "applicable": true,
+            "note": "every hop resource exists in the topology with matching bandwidth and latency",
+            "ok": true
+          },
+          "rank_identity_instance_qualified": {
+            "applicable": true,
+            "note": "p0/r0 and d0/r0 are distinct identities on distinct GPUs",
+            "ok": true
+          },
+          "request_lifecycle_counts": {
+            "applicable": false,
+            "note": "no request pipeline at stage C; stage G owns TTFT/token accounting",
+            "ok": false
+          },
+          "unreachable_deployment_rejected": {
+            "applicable": true,
+            "note": "no path means no layout",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "Only direct GPU-to-GPU links are resolvable; flowSim forbids traversing an intermediate NPU and the topology schema cannot express switches yet.",
+          "PP>1 and EP>1 are mapped and validated but not executed; execution needs stages D/E.",
+          "Memory capacity is read-only here; occupancy, reservation and rollback belong to stage F.",
+          "KV transfer cost is not computed; stage C records the directed path and per-link attributes only."
+        ],
+        "purpose": "Stage C acceptance: instance deployment, rank/GPU mapping, communication domains and KV shard paths",
+        "real_counts": {
+          "assertions": 107,
+          "cases_executed": 20,
+          "cases_planned": 20,
+          "communication_domains": 16,
+          "flows": "not applicable (no flow submission at stage C)",
+          "kv_shard_paths": 2,
+          "memory_domains": 4,
+          "ranks_mapped": 4,
+          "requests": "not applicable (no request pipeline at stage C)"
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-10-455282",
+          "simulated_time_note": "stage C performs no simulation; it builds a mapping from the scenario",
+          "simulated_time_ns": null,
+          "wall_clock_s": 0.175
+        },
+        "stage": "C",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-10-456098",
+      "runner_exit": 0,
+      "stage": "D",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "baseline_layout": "inputs/baseline_layout.json",
+          "case_results": "results/case_results.json",
+          "diagnostics": "results/diagnostics.json",
+          "expected_values": "inputs/expected_values.json",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "ops": "results/ops/",
+          "planned_cases": "inputs/planned_cases.json",
+          "source_manifest": "source_manifest.json",
+          "steps": "results/steps/"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "Collectives are planned by SimCCL, mapped through the stage C layout, submitted as uniquely identified flows and completed per operation under chunk dependencies.",
+        "independent_verification": {
+          "checks_passed": 31,
+          "checks_total": 31,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_d.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "callbacks_exactly_once": {
+            "applicable": true,
+            "note": "each flow completes exactly once",
+            "ok": true
+          },
+          "chunk_dependencies_gated": {
+            "applicable": true,
+            "note": "no child flow starts before its parent flow finishes",
+            "ok": true
+          },
+          "collective_feedback_on_shared_link": {
+            "applicable": true,
+            "note": "a concurrent KV flow delays the collective and is delayed itself",
+            "ok": true
+          },
+          "global_identity_uniqueness": {
+            "applicable": true,
+            "note": "two groups with identical SimCCL flow ids get disjoint native tags",
+            "ok": true
+          },
+          "kv_and_resource_ledger": {
+            "applicable": false,
+            "note": "KV objects and capacity transactions belong to stage F",
+            "ok": false
+          },
+          "operation_completes_on_all_flows": {
+            "applicable": true,
+            "note": "completion counts equal the SimCCL flow count and finish equals the last flow",
+            "ok": true
+          },
+          "request_lifecycle_counts": {
+            "applicable": false,
+            "note": "no request pipeline at stage D; stage G owns TTFT/token accounting",
+            "ok": false
+          },
+          "unsupported_shapes_rejected": {
+            "applicable": true,
+            "note": "illegal group, unsupported op and tag exhaustion fail explicitly",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "SimCCL TP groups are intra-node; a group spanning nodes with more than one GPU per node is rejected.",
+          "prev (ring data precedence) is recorded but not gated: a ring's predecessor relation is cyclic and flowSim has no data-readiness model.",
+          "Only AllReduce/AllGather/ReduceScatter/AllToAll are exposed; Broadcast and NVLS/tree selection are not.",
+          "PAT remains subject to SimCCL's own selection rules; no PAT-specific behaviour is claimed.",
+          "No request, KV object or capacity accounting at this stage."
+        ],
+        "purpose": "Stage D acceptance: SimCCL-planned collectives, global identities and completion semantics",
+        "real_counts": {
+          "assertions": 83,
+          "bridge_sha256_prefix": "b19a44942d663472",
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "kv_objects": "not applicable (stage F)",
+          "plan_sha256_prefix": "f5032b100e169170",
+          "requests": "not applicable (no request pipeline at stage D)"
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-10-456098",
+          "simulated_time_note": "largest instant reached by a recorded collective case",
+          "simulated_time_ns": 1074,
+          "wall_clock_s": 0.105
+        },
+        "stage": "D",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-10-849270",
+      "runner_exit": 0,
+      "stage": "E",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "case_results": "results/case_results.json",
+          "diagnostics": "results/diagnostics.json",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "profiles": "inputs/profiles.json",
+          "reports": "results/reports/",
+          "source_manifest": "source_manifest.json",
+          "steps": "results/steps/"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "Layer segments start only after their dependencies, collectives complete on their own flows, compute time stays independent of network contention, and each layer becomes KV-ready at its terminal segment.",
+        "independent_verification": {
+          "checks_passed": 44,
+          "checks_total": 44,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_e.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "batch_overlap": {
+            "applicable": true,
+            "note": "across_batches overlaps compute with another batch's collective; none serialises",
+            "ok": true
+          },
+          "dependency_order": {
+            "applicable": true,
+            "note": "no segment starts before every declared dependency ends",
+            "ok": true
+          },
+          "event_log_consistent": {
+            "applicable": true,
+            "note": "compute, collective and layer events reconcile with no time rollback",
+            "ok": true
+          },
+          "kv_and_resource_ledger": {
+            "applicable": false,
+            "note": "KV objects and capacity transactions belong to stage F",
+            "ok": false
+          },
+          "layer_kv_readiness": {
+            "applicable": true,
+            "note": "one ready event per layer at the layer terminal, strictly increasing",
+            "ok": true
+          },
+          "no_double_counting": {
+            "applicable": true,
+            "note": "compute totals equal the profile sum and do not change under network contention",
+            "ok": true
+          },
+          "pipeline_send_flow": {
+            "applicable": true,
+            "note": "a pipeline send is one real flow and delays the stage by its own duration",
+            "ok": true
+          },
+          "request_lifecycle_counts": {
+            "applicable": false,
+            "note": "no request state machine until stage G; stage E drives batches, not requests",
+            "ok": false
+          },
+          "shared_flow_propagation": {
+            "applicable": true,
+            "note": "a competing flow delays the collective and every dependent compute segment by the same delta",
+            "ok": true
+          },
+          "unsupported_rejected": {
+            "applicable": true,
+            "note": "bad batch, bad overlap policy, missing group and bad profile documents fail explicitly",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "The compute profile is synthetic: this proves dependency correctness, not hardware speed.",
+          "One executor drives one pipeline stage; multi-stage pipelining and request scheduling arrive in stage G.",
+          "Only the two policies 'none' and 'across_batches' exist; there is no partial overlap inside a batch.",
+          "flowSim remains a fluid max-min model without packet queues or congestion control.",
+          "No KV objects, capacity ledger or request tokens are produced here."
+        ],
+        "purpose": "Stage E acceptance: layer compute segments, dependency-driven execution, local batch overlap and per-layer KV readiness",
+        "real_counts": {
+          "assertions": 82,
+          "bridge_sha256_prefix": "b19a44942d663472",
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "kv_objects": "not applicable (stage F)",
+          "layouts": 15,
+          "plan_sha256_prefix": "f5032b100e169170",
+          "reports": 14,
+          "requests": "not applicable (no request pipeline at stage E)"
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-10-849270",
+          "simulated_time_note": "largest instant reached by a recorded stage E case",
+          "simulated_time_ns": 21168,
+          "wall_clock_s": 0.146
+        },
+        "stage": "E",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-11-014109",
+      "runner_exit": 0,
+      "stage": "F",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "case_results": "results/case_results.json",
+          "diagnostics": "results/diagnostics.json",
+          "geometry": "inputs/geometry.json",
+          "ledgers": "results/ledgers/",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "KV objects are sized from the model and shard layout, every byte is accounted for once by the capacity ledger, and reserve/commit/rollback/release are atomic with an auditable trail.",
+        "independent_verification": {
+          "checks_passed": 41,
+          "checks_total": 41,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_f.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "capacity_bound": {
+            "applicable": true,
+            "note": "occupied + reserved + new <= capacity, enforced atomically",
+            "ok": true
+          },
+          "flow_level_kv_transfer": {
+            "applicable": false,
+            "note": "KV transfer flows are submitted in stage G/H; stage F only tracks objects and bytes",
+            "ok": false
+          },
+          "in_flight_read_protection": {
+            "applicable": true,
+            "note": "release is refused while a read is in flight, even after prefill finished",
+            "ok": true
+          },
+          "request_lifecycle_counts": {
+            "applicable": false,
+            "note": "no request state machine until stage G",
+            "ok": false
+          },
+          "shard_arithmetic": {
+            "applicable": true,
+            "note": "bytes per token per layer per shard match the model and stage A formula",
+            "ok": true
+          },
+          "single_physical_accounting": {
+            "applicable": true,
+            "note": "a shared prefix is one allocation; the ledger counts it once",
+            "ok": true
+          },
+          "state_machine": {
+            "applicable": true,
+            "note": "reserved -> committed -> released or reserved -> rolled_back, nothing else",
+            "ok": true
+          },
+          "transaction_atomic": {
+            "applicable": true,
+            "note": "a failing transaction rolls back every object it already reserved",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "No KV transfer flow is submitted here; only objects, bytes and references exist.",
+          "Shared prefixes are modelled as one object with holder counts; prefix matching itself is not implemented.",
+          "The ledger is in-memory only; there is no persistence or recovery.",
+          "No request lifecycle, so cancellation is exercised at object level rather than request level."
+        ],
+        "purpose": "Stage F acceptance: KV objects, shard geometry, capacity ledger and atomic transactions",
+        "real_counts": {
+          "assertions": 95,
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "kv_transfer_flows": "not applicable (stage G/H)",
+          "ledger_snapshots": 15,
+          "requests": "not applicable (stage G)"
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-11-014109",
+          "simulated_time_note": "stage F is a book-keeping layer; it has no clock of its own",
+          "simulated_time_ns": 0,
+          "wall_clock_s": 0.014
+        },
+        "stage": "F",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-11-077326",
+      "runner_exit": 0,
+      "stage": "G",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "case_results": "results/case_results.json",
+          "cli_outputs": "results/cli/",
+          "diagnostics": "results/diagnostics.json",
+          "expectations": "inputs/expectations.json",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "request_records": "results/requests/",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "A fixed P/D pair carries a request from arrival to finish with one token from prefill and the rest from decode, transfers each layer's KV as soon as it is ready, gates decode on the last arrival, and reports incomplete runs instead of success.",
+        "independent_verification": {
+          "checks_passed": 47,
+          "checks_total": 47,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_g.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "as_ready_transfer": {
+            "applicable": true,
+            "note": "layer l is transferred at its own completion, before prefill ends",
+            "ok": true
+          },
+          "capacity_reconciled": {
+            "applicable": true,
+            "note": "every reservation reaches release or rollback; no bytes leak",
+            "ok": true
+          },
+          "cli_contract": {
+            "applicable": true,
+            "note": "the entry point writes artifacts and never reports success for an incomplete run",
+            "ok": true
+          },
+          "decode_gating": {
+            "applicable": true,
+            "note": "decode starts only after the last required KV arrives",
+            "ok": true
+          },
+          "kv_start_gating": {
+            "applicable": false,
+            "note": "stage H/I decide how much KV to start; stage G sends every ready layer",
+            "ok": false
+          },
+          "lifecycle_order": {
+            "applicable": true,
+            "note": "events follow the state machine; illegal transitions are rejected",
+            "ok": true
+          },
+          "token_accounting": {
+            "applicable": true,
+            "note": "prefill emits exactly one token; decode emits the rest; single-token requests skip decode",
+            "ok": true
+          },
+          "windowed_binding": {
+            "applicable": false,
+            "note": "stage K implements windowed P/D binding; stage G only runs a fixed pair",
+            "ok": false
+          }
+        },
+        "limitations": [
+          "One fixed P/D pair per process; windowed binding and multiple pairs are stage K.",
+          "Decode runs one token per step through the same layer pipeline; there is no continuous batching across requests.",
+          "The compute profile is synthetic, so timings prove causality, not hardware speed.",
+          "KV transfer uses the stage D point-to-point path; no prefix reuse or start gating yet (H/I).",
+          "Cancellation is supported only before prefill starts."
+        ],
+        "purpose": "Stage G acceptance: fixed P/D request loop, TTFT/token accounting and the real entry point",
+        "real_counts": {
+          "assertions": 87,
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "request_records": 12,
+          "requests": "stage G requests are counted per case in the per-case records"
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-11-077326",
+          "simulated_time_note": "latest request finish recorded by a stage G case",
+          "simulated_time_ns": 87646,
+          "wall_clock_s": 0.586
+        },
+        "stage": "G",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-11-138355",
+      "runner_exit": 0,
+      "stage": "H",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "abi": "results/abi.json",
+          "build_logs": "logs/",
+          "case_results": "results/case_results.json",
+          "cli": "results/cli/",
+          "expectations": "inputs/expectations.json",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "raw_cases": "results/h/",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "A read-only native observation exposes active and pending link state without changing the run; the startup budget separates rate, bytes and concurrency, and a FIFO gate admits only pending KV blocks with an auditable per-bottleneck accounting record.",
+        "independent_verification": {
+          "checks_passed": 96,
+          "checks_total": 96,
+          "report": "results/independent_check.json",
+          "script": "scripts/verify_stage_h.py",
+          "status": "passed"
+        },
+        "invariants": {
+          "bottleneck_accounting": {
+            "applicable": true,
+            "note": "shared, independent and multi-hop paths use the least-free hop",
+            "ok": true
+          },
+          "diagnostics": {
+            "applicable": true,
+            "note": "invalid observations, policies and block transitions fail explicitly",
+            "ok": true
+          },
+          "fifo_gate": {
+            "applicable": true,
+            "note": "only pending blocks are admitted; order and per-bottleneck grants are auditable",
+            "ok": true
+          },
+          "hard_bandwidth_reservation": {
+            "applicable": false,
+            "note": "flowSim keeps max-min sharing; H records a soft startup allowance, not a hard guarantee",
+            "ok": false
+          },
+          "observation_read_only": {
+            "applicable": true,
+            "note": "observation never advances the clock, settles rates or changes counters",
+            "ok": true
+          },
+          "pending_visibility": {
+            "applicable": true,
+            "note": "submitted-but-not-activated flows are charged to their directed links",
+            "ok": true
+          },
+          "request_integration": {
+            "applicable": true,
+            "note": "a fixed-binding request and the CLI both complete under FIFO gating",
+            "ok": true
+          },
+          "slo_gate": {
+            "applicable": false,
+            "note": "SLO ordering is stage J",
+            "ok": false
+          },
+          "unit_separation": {
+            "applicable": true,
+            "note": "rates are milli-bytes/ns while byte counters stay whole bytes",
+            "ok": true
+          }
+        },
+        "limitations": [
+          "flowSim transfers remain directed single-hop GPU links; multi-hop evidence exercises the observer's explicit hop list, not switch fabric routing.",
+          "The collective reserve is a soft startup allowance under max-min sharing, not a hard bandwidth guarantee or native priority.",
+          "SLO ordering, windowed binding and strategy benefit comparisons are stages J/K/L.",
+          "Profiles and traffic are synthetic; timings prove causality and accounting, not hardware performance."
+        ],
+        "purpose": "Stage H acceptance: read-only network observation, startup budget and FIFO KV gating",
+        "real_counts": {
+          "assertions": 96,
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "gate_cases": 6,
+          "integration_cases": 2,
+          "observation_cases": 10
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-11-138355",
+          "simulated_time_note": "latest gate decision recorded by a stage H case",
+          "simulated_time_ns": 2746,
+          "wall_clock_s": 0.272
+        },
+        "stage": "H",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {
+        "verify_report.json": {
+          "checks_passed": 188,
+          "checks_total": 188,
+          "failed": []
+        }
+      },
+      "run": "2026-11-18_12-57-11-399031",
+      "runner_exit": 0,
+      "stage": "I",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "case_results": "results/case_results.json",
+          "cli": "results/cli/",
+          "expectations": "inputs/expectations.json",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "raw_cases": "results/i/",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "A pure-Python shadow engine replays the accepted past of a fixed-binding run and extends it with candidate requests; the replay agrees with the live engine exactly, never mutates it, and the predicted F/H/I equal the actual values in every covered scenario, including collective contention, same-round candidates, in-flight transfers and FIFO gating.",
+        "invariants": {
+          "applicability": {
+            "applicable": true,
+            "note": "N/A metrics are reported as not applicable, never as zero",
+            "ok": true
+          },
+          "determinism": {
+            "applicable": true,
+            "note": "repeated prediction over one snapshot returns an identical document",
+            "ok": true
+          },
+          "diagnostics": {
+            "applicable": true,
+            "note": "invalid plans and snapshot mismatches raise PRED_* errors",
+            "ok": true
+          },
+          "exact_fh_i": {
+            "applicable": true,
+            "note": "predicted F/H/I equal the actual values in every covered scenario (0 ns error)",
+            "ok": true
+          },
+          "margin_coverage": {
+            "applicable": true,
+            "note": "the declared conservative margin covers the observed error",
+            "ok": true
+          },
+          "no_future_fields": {
+            "applicable": true,
+            "note": "the snapshot whitelist excludes future arrivals, actual outputs and unfinished completions",
+            "ok": true
+          },
+          "prediction_read_only": {
+            "applicable": true,
+            "note": "prediction never changes clock, engine, ledger, gate or request state",
+            "ok": true
+          },
+          "replay_agreement": {
+            "applicable": true,
+            "note": "the shadow replays the accepted past and its engine state matches the snapshot exactly",
+            "ok": true
+          },
+          "slo_classification": {
+            "applicable": true,
+            "note": "predicted SLO pass/fail equals the actual classification",
+            "ok": true
+          },
+          "slo_gate": {
+            "applicable": false,
+            "note": "SLO-ordered KV gating is stage J",
+            "ok": false
+          },
+          "window_binding": {
+            "applicable": false,
+            "note": "windowed joint binding is stage K",
+            "ok": false
+          }
+        },
+        "limitations": [
+          "Prediction supports fixed binding, pp=1, TP-only execution and ready/fifo gating only; SLO-ordered gating is stage J and windowed binding stage K.",
+          "Cancellations and timeouts are not predicted: a prediction assumes the request completes.",
+          "The shadow is bit-faithful for the single-hop directed links this project supports; heterogeneous multi-flow in-flight aggregation is approximated by replay instead of seeding and is not exercised.",
+          "Profiles and traffic are synthetic; prediction accuracy here proves causality, not hardware performance."
+        ],
+        "purpose": "Stage I acceptance: request F/H/I prediction on an isolated shadow engine",
+        "real_counts": {
+          "assertions": 114,
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "cli_cases": 1,
+          "prediction_cases": 16
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-11-399031",
+          "simulated_time_note": "deepest decision instant exercised by the stage I cases",
+          "simulated_time_ns": 40000,
+          "wall_clock_s": 1.007
+        },
+        "stage": "I",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {
+        "verify_report.json": {
+          "checks_passed": 320,
+          "checks_total": 320,
+          "failed": []
+        }
+      },
+      "run": "2026-11-18_12-57-11-446141",
+      "runner_exit": 0,
+      "stage": "J",
+      "status": "passed",
+      "suite_summary": {
+        "accounting": {
+          "applicable_invariants_failed": [],
+          "consistent": true
+        },
+        "artifacts": {
+          "case_results": "results/case_results.json",
+          "cli": "results/cli/",
+          "expectations": "inputs/expectations.json",
+          "log": "logs/run.log",
+          "meta": "meta.json",
+          "planned_cases": "inputs/planned_cases.json",
+          "raw_cases": "results/j/",
+          "source_manifest": "source_manifest.json"
+        },
+        "checklist": {
+          "consistent": true,
+          "executed": 18,
+          "failed": 0,
+          "failed_cases": [],
+          "invariants": {
+            "executed_equals_passed_plus_failed_plus_skipped": true,
+            "no_failed_cases": true,
+            "no_skipped_required_cases": true,
+            "planned_equals_executed_plus_not_executed": true,
+            "required_cases_executed": true
+          },
+          "not_executed": 0,
+          "not_executed_cases": [],
+          "passed": 18,
+          "planned": 18,
+          "required": 18,
+          "required_failed": 0,
+          "required_not_executed": 0,
+          "required_passed": 18,
+          "required_skipped": 0,
+          "skipped": 0,
+          "skipped_cases": [],
+          "status": "passed"
+        },
+        "conclusion": "Pending KV blocks are ranked by predicted SLO margin with aging and a hard anti-starvation cap; admission, budget and concurrency accounting stay with the stage H gate.  In the designed contention scenario the start order flips against FIFO, every grant stays within budget, and the tight request meets its ITL under SLO while failing under FIFO.",
+        "invariants": {
+          "audit": {
+            "applicable": true,
+            "note": "rankings record scores, per-request predictions, drift, timer wakes and wall cost",
+            "ok": true
+          },
+          "benefit_sample": {
+            "applicable": true,
+            "note": "the designed scenario shows the tight request meeting its ITL under SLO but not FIFO",
+            "ok": true
+          },
+          "budget_integrity": {
+            "applicable": true,
+            "note": "every grant obeys the stage H budget, concurrency and once-only accounting",
+            "ok": true
+          },
+          "hard_reservation": {
+            "applicable": false,
+            "note": "ordering is soft; flowSim keeps max-min sharing and started flows are never preempted",
+            "ok": false
+          },
+          "kv_lifecycle": {
+            "applicable": true,
+            "note": "KV completion still releases references and admits decode under SLO ordering",
+            "ok": true
+          },
+          "no_starvation": {
+            "applicable": true,
+            "note": "waiting past the cap promotes a block; unreachable requests are served last, not dropped",
+            "ok": true
+          },
+          "ordering_only": {
+            "applicable": true,
+            "note": "SLO changes the start order of pending blocks only; FIFO without an orderer is unchanged",
+            "ok": true
+          },
+          "read_only_ranking": {
+            "applicable": true,
+            "note": "ranking predictions add no flows to the real engine",
+            "ok": true
+          },
+          "window_binding": {
+            "applicable": false,
+            "note": "windowed joint binding is stage K",
+            "ok": false
+          }
+        },
+        "limitations": [
+          "Ranking predictions replay a FIFO-ordered shadow, so once SLO ordering diverges the replay drifts; the drift is recorded per ranking as the declared approximation.",
+          "Ordering is a soft decision: flowSim keeps max-min sharing and started flows are never preempted.",
+          "The benefit sample covers one designed contention scenario only; full strategy comparison is stage L.",
+          "Profiles, SLOs and traffic are synthetic; the results prove scheduling causality, not hardware performance."
+        ],
+        "purpose": "Stage J acceptance: runtime KV scheduling by SLO margin",
+        "real_counts": {
+          "assertions": 80,
+          "cases_executed": 18,
+          "cases_planned": 18,
+          "comparison_runs": 9
+        },
+        "run": {
+          "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-11-446141",
+          "simulated_time_note": "deepest decision instant of the stage J scenario family",
+          "simulated_time_ns": 550000,
+          "wall_clock_s": 43.416
+        },
+        "stage": "J",
+        "status": "passed"
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-11-824744",
+      "runner_exit": 0,
+      "stage": "K",
+      "status": "passed",
+      "suite_summary": {
+        "executed": 12,
+        "failed": 0,
+        "not_executed": 0,
+        "passed": 12,
+        "planned": 12,
+        "skipped": 0,
+        "stage": "K",
+        "status": "passed",
+        "wall_clock_s": 4.480215553194284
+      },
+      "verifier_exit": 0
+    },
+    {
+      "independent": {},
+      "run": "2026-11-18_12-57-12-123496",
+      "runner_exit": 0,
+      "stage": "L",
+      "status": "passed",
+      "suite_summary": {
+        "executed": 28,
+        "failed": 0,
+        "groups": {
+          "ablations_and_timeout": 8,
+          "analytic_geometry": 1,
+          "comparison": 16,
+          "ns3_link_cases": 3
+        },
+        "matrix": "results/matrix.json",
+        "model_scope": {
+          "collective_hardware_calibration": "unverified",
+          "compute_hardware_calibration": "unverified",
+          "ns3": "single-hop link drain on 8 Gbps point-to-point with 500 ns delay"
+        },
+        "not_executed": 0,
+        "passed": 28,
+        "planned": 28,
+        "skipped": 0,
+        "stage": "L",
+        "status": "passed",
+        "wall_clock_s": 12.736876135
+      },
+      "verifier_exit": 0
+    }
+  ],
+  "unexecuted": 0
+}

@@ -1,0 +1,127 @@
+{
+  "status": "passed",
+  "stage": "B",
+  "purpose": "Stage B acceptance: flowSim online bridge, dynamic flow submission and unified clock",
+  "checklist": {
+    "status": "passed",
+    "planned": 24,
+    "executed": 24,
+    "not_executed": 0,
+    "passed": 24,
+    "failed": 0,
+    "skipped": 0,
+    "required": 24,
+    "required_passed": 24,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "clock_never_regresses": {
+      "applicable": true,
+      "ok": true,
+      "note": "B22 rejects a backwards advance; step records show monotone clocks"
+    },
+    "callback_exactly_once": {
+      "applicable": true,
+      "ok": true,
+      "note": "four flows, per-flow ledger count 1, callbacks == completed"
+    },
+    "flow_accounting_balanced": {
+      "applicable": true,
+      "ok": true,
+      "note": "submitted == completed + aborted, no outstanding after drain"
+    },
+    "same_instant_settle_first": {
+      "applicable": true,
+      "ok": true,
+      "note": "FLOW_COMPLETE precedes REQUEST_ARRIVAL at the same timestamp"
+    },
+    "dynamic_flow_visible_in_network": {
+      "applicable": true,
+      "ok": true,
+      "note": "in-flight flow completion moves from 10000 to 11000 ns"
+    },
+    "local_and_zero_byte_paths": {
+      "applicable": true,
+      "ok": true,
+      "note": "zero-byte completes after propagation; same-device completes at submit"
+    },
+    "single_active_context": {
+      "applicable": true,
+      "ok": true,
+      "note": "second engine rejected while one is alive, allowed after destroy"
+    },
+    "request_lifecycle_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no request state machine at stage B; stage G owns TTFT/token accounting"
+    },
+    "kv_and_resource_ledger": {
+      "applicable": false,
+      "ok": false,
+      "note": "no KV objects or resource transactions at stage B; stage F owns O/R/M"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 24,
+    "cases_executed": 24,
+    "assertions": 115,
+    "flows_submitted": 25,
+    "flows_completed": 24,
+    "flows_aborted": 1,
+    "engines_created": 27,
+    "requests": "not applicable (no request pipeline at stage B)",
+    "kv_objects": "not applicable (stage F)"
+  },
+  "run": {
+    "simulated_time_ns": 1099511628776,
+    "simulated_time_note": "largest instant reached by any recorded case (B15 advances to 2^40 ns and beyond)",
+    "wall_clock_s": 0.032,
+    "build_wall_clock_s": null,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_20-24-38"
+  },
+  "conclusion": "The Python adapter can inject flows into a running flowSim network, observe completion callbacks exactly once, and coordinate Python events with network events on one clock.",
+  "limitations": [
+    "Only one engine context is supported per process; flowSim keeps static topology/event state.",
+    "flowSim remains a fluid max-min model: no packet queues, PFC/DCQCN or retransmission.",
+    "Same-device transfers complete at submission time; local KV copy cost is not modelled here.",
+    "Bytes above 2^53 are rejected because flowSim tracks remaining size in a double.",
+    "No request lifecycle, KV objects or scheduling at this stage; those counters are declared not applicable."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "expected_values": "inputs/expected_values.json",
+    "case_results": "results/case_results.json",
+    "abi": "results/abi.json",
+    "event_log": "results/event_log_reconcile.jsonl",
+    "event_log_same_tick": "results/event_log_same_tick.jsonl",
+    "steps": "results/steps/",
+    "flows": "results/flows/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_b.py",
+    "status": "passed",
+    "checks_passed": 37,
+    "checks_total": 37,
+    "report": "results/independent_check.json"
+  }
+}

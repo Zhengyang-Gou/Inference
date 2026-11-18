@@ -1,0 +1,105 @@
+{
+  "cases": {
+    "ep32-fifo": {
+      "checks": 2493,
+      "details": {
+        "EP_blocking_events": 4,
+        "EP_blocking_witness": {
+          "at_ns": 4457701,
+          "block": "short/l0/s0",
+          "port": "p2/gpu2->leaf2",
+          "reason": "budget exhausted",
+          "start_ns": 4860317
+        },
+        "SLO_attained": 1,
+        "completed_KV_blocks": 12,
+        "ep_exchanges": 142,
+        "ep_flows": 948,
+        "flows": 960,
+        "prediction_max_abs_error_ns": 0,
+        "requests": 3,
+        "simulated_ns": 43035754,
+        "tokens": 18,
+        "wall_ns": 916468216
+      },
+      "status": "passed"
+    },
+    "ep32-slo": {
+      "checks": 2493,
+      "details": {
+        "EP_blocking_events": 4,
+        "EP_blocking_witness": {
+          "at_ns": 4457701,
+          "block": "short/l0/s0",
+          "port": "p2/gpu2->leaf2",
+          "reason": "budget exhausted",
+          "start_ns": 4860317
+        },
+        "SLO_attained": 1,
+        "completed_KV_blocks": 12,
+        "ep_exchanges": 142,
+        "ep_flows": 948,
+        "flows": 960,
+        "prediction_max_abs_error_ns": 0,
+        "requests": 3,
+        "simulated_ns": 43864203,
+        "tokens": 18,
+        "wall_ns": 4575800402
+      },
+      "status": "passed"
+    },
+    "layout-and-mapping": {
+      "checks": 104,
+      "details": {
+        "directed_links": 288,
+        "ep_groups": 2,
+        "gpus": 64,
+        "physical_switches": 16
+      },
+      "status": "passed"
+    },
+    "network-and-routing": {
+      "checks": 9,
+      "details": {
+        "native": {
+          "active_by_spine": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "finish_ns": {
+            "1": 201000,
+            "2": 103000,
+            "3": 103000,
+            "4": 103000,
+            "5": 199000
+          }
+        },
+        "shadow": {
+          "active_by_spine": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "finish_ns": {
+            "1": 201000,
+            "2": 103000,
+            "3": 103000,
+            "4": 103000,
+            "5": 199000
+          }
+        }
+      },
+      "status": "passed"
+    }
+  },
+  "checks_passed": 5099,
+  "executed": 4,
+  "failed": 0,
+  "passed": 4,
+  "planned": 4,
+  "skipped": 0,
+  "unexecuted": 0
+}

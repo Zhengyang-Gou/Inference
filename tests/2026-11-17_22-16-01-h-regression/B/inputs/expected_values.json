@@ -1,0 +1,38 @@
+{
+  "B04": {
+    "finish_ns": 1000,
+    "derivation": "100000 B / (800 Gbps / 8 = 100 B/ns) = 1000 ns, latency 0"
+  },
+  "B05": {
+    "finish_ns": 1500,
+    "derivation": "ceil(0.5 us * 1000) + 100000/100 = 500 + 1000 ns"
+  },
+  "B06": {
+    "finish_ns": 500,
+    "derivation": "zero bytes: only the 0.5 us propagation delay, ceil(500 ns)"
+  },
+  "B07": {
+    "finish_ns": 0,
+    "derivation": "src == dst: route has one device, no link and no latency"
+  },
+  "B11": {
+    "solo_finish_ns": 10000,
+    "a_finish_ns": 11000,
+    "b_finish_ns": 7000,
+    "derivation": "100 B/ns link. A=1e6 B alone: 10000 ns. B=1e5 B at t=5000: both share 50 B/ns; B needs 2000 ns (done 7000); A has 400000 B left at 100 B/ns (4000 ns, done 11000)."
+  },
+  "B12": {
+    "first_ns": 1000,
+    "second_ns": 2000,
+    "derivation": "independent links, no sharing"
+  },
+  "B14": {
+    "finish_ns": 4294967296,
+    "derivation": "2^32 B at 8 Gbps (1 B/ns), latency 0"
+  },
+  "B15": {
+    "base_ns": 1099511627776,
+    "finish_ns": 1099511628776,
+    "derivation": "2^40 + 1000 B / 1 B/ns"
+  }
+}

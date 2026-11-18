@@ -1,0 +1,13 @@
+{
+  "status": "passed_before_diagnostic_update",
+  "actual_counts": {
+    "planned": 72,
+    "executed": 72,
+    "passed": 72,
+    "failed": 0,
+    "skipped": 0,
+    "not_executed": 0
+  },
+  "superseded_by": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-00",
+  "reason": "Final source changes only EP unsupported-feature diagnostic and capability note; repeated 72 checks after update."
+}

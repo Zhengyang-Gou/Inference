@@ -1,0 +1,26 @@
+{
+  "purpose": "Repair verification: original 10 boundary failures plus expanded regressions",
+  "started_at": "2026-11-17T19:42:46.114803+08:00",
+  "timezone": "Asia/Shanghai",
+  "commands": [
+    "conda run -n simai --no-capture-output python scripts/boundary_probes.py",
+    "conda run -n simai --no-capture-output python scripts/extended_checks.py"
+  ],
+  "exit_status": {
+    "boundary": 0,
+    "extended": 1
+  },
+  "actual_counts": {
+    "planned": 72,
+    "executed": 72,
+    "passed": 65,
+    "failed": 7,
+    "skipped": 0,
+    "not_executed": 0
+  },
+  "environment": {
+    "python": "3.12.16 in simai",
+    "networkx_at_attempt": "not installed"
+  },
+  "source_identity": "source_manifest.json"
+}

@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "All 27 cases and 29 independent checks passed here. This record included simulation/tests/README.md in source_manifest source_hashes; that documentation file changed during the documentation update, so the recorded hash no longer matches the current tree. Functional code and configuration are unchanged. Superseded by tests/2026-11-17_16-18-11, which hashes source and configuration only and is the authoritative stage A record.",
+  "superseded_by": "tests/2026-11-17_16-18-11"
+}

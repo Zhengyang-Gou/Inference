@@ -1,0 +1,6 @@
+{
+  "status": "passed_superseded",
+  "note": "Harness 24/24 and independent verification 37/37 passed here. Superseded because two defensive fixes landed afterwards: fs_engine_destroy now owns outstanding per-flow tokens explicitly (destroying flag prevents a theoretical double free) and the Python completion sink no longer calls into the engine while inside the C++ callback. The library hash therefore changed; the authoritative record is the later timestamped directory.",
+  "library_sha256": "f8a52fc5e4fc312be7fa853d69e72af55b72c42349752b1cdf5116c2555dc009",
+  "superseded_by": "tests/2026-11-17_17-04-44"
+}

@@ -1,0 +1,27 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "scenario-e02",
+  "stage": "E",
+  "seed": 1,
+  "includes": [
+    "model.json",
+    "slo.json",
+    "policy.json",
+    "workload.json",
+    "topology.json",
+    "deployment.json"
+  ],
+  "workload": "e02-w",
+  "policy": "fixed-ready",
+  "bindings": [
+    {
+      "request": "r0",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 60000
+  }
+}

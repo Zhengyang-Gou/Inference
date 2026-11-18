@@ -1,0 +1,39 @@
+{
+  "kind": "topology",
+  "schema_version": 1,
+  "id": "node",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage E fixture"
+  },
+  "nodes": [
+    {
+      "id": "node0",
+      "rack": "rack0",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        },
+        {
+          "index": 1,
+          "memory_bytes": 85899345920
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "src": "node0/gpu0",
+      "dst": "node0/gpu1",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node0/gpu1",
+      "dst": "node0/gpu0",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    }
+  ]
+}

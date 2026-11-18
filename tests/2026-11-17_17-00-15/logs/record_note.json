@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "Harness 24/24 passed, but the summary reported simulated_time_ns=11000 and flows_submitted=4 because only some cases wrote step traces and only one case wrote a ledger file. Fixed by writing step traces in B14/B15 and by adding process-wide adapter counters. Superseded by a directory with corrected accounting.",
+  "superseded_by": "tests/2026-11-17_17-04-44"
+}

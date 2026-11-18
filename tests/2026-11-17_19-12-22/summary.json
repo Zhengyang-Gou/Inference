@@ -1,0 +1,176 @@
+{
+  "status": "failed",
+  "purpose": "Current-source A-E independent reacceptance",
+  "stage_statuses": [
+    {
+      "stage": "A",
+      "run_dir": "simulation/tests/2026-11-17_19-12-58",
+      "regression_cases": 27,
+      "regression_assertions": 111,
+      "independent_checks": 29,
+      "acceptance_status": "passed",
+      "note": ""
+    },
+    {
+      "stage": "B",
+      "run_dir": "simulation/tests/2026-11-17_19-13-03",
+      "regression_cases": 24,
+      "regression_assertions": 115,
+      "independent_checks": 37,
+      "acceptance_status": "needs_revalidation",
+      "note": ""
+    },
+    {
+      "stage": "C",
+      "run_dir": "simulation/tests/2026-11-17_19-13-45",
+      "regression_cases": 20,
+      "regression_assertions": 107,
+      "independent_checks": 24,
+      "acceptance_status": "needs_revalidation",
+      "note": "C mapping regression passed; hard dependency B is blocked"
+    },
+    {
+      "stage": "D",
+      "run_dir": "simulation/tests/2026-11-17_19-13-50",
+      "regression_cases": 18,
+      "regression_assertions": 83,
+      "independent_checks": 31,
+      "acceptance_status": "needs_revalidation",
+      "note": ""
+    },
+    {
+      "stage": "E",
+      "run_dir": "simulation/tests/2026-11-17_19-14-33",
+      "regression_cases": 18,
+      "regression_assertions": 82,
+      "independent_checks": 44,
+      "acceptance_status": "needs_revalidation",
+      "note": ""
+    }
+  ],
+  "regression": {
+    "planned": 107,
+    "executed": 107,
+    "passed": 107,
+    "failed": 0,
+    "skipped": 0,
+    "not_executed": 0,
+    "assertions_passed": 498,
+    "independent_checks_passed": 165
+  },
+  "supplementary_boundary_checks": {
+    "planned": 10,
+    "executed": 10,
+    "passed": 0,
+    "failed_expectations": 10,
+    "errors": 0,
+    "skipped": 0,
+    "not_executed": 0,
+    "implementation_failure_probes": [
+      "P01",
+      "P02",
+      "P03",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      "P09",
+      "P10"
+    ],
+    "contract_conflict_probes": [
+      "P04"
+    ],
+    "note": "P04 contradicts existing in-flight-only ABI uniqueness and is not an independent implementation blocker."
+  },
+  "findings": [
+    {
+      "id": "F01",
+      "priority": "P1",
+      "stages": [
+        "B",
+        "D"
+      ],
+      "probes": [
+        "P01",
+        "P02",
+        "P03",
+        "P09"
+      ],
+      "problem": "Unchecked ctypes integer conversion silently changes time, endpoints, identities and collective payload."
+    },
+    {
+      "id": "F02",
+      "priority": "P1",
+      "stages": [
+        "E"
+      ],
+      "probes": [
+        "P06",
+        "P07"
+      ],
+      "problem": "Execution TP size and communication group are not validated against physical deployment."
+    },
+    {
+      "id": "F03",
+      "priority": "P2",
+      "stages": [
+        "B"
+      ],
+      "probes": [
+        "P10"
+      ],
+      "problem": "New same-tick network events are deferred beyond Python DECIDE."
+    },
+    {
+      "id": "F04",
+      "priority": "P2",
+      "stages": [
+        "D"
+      ],
+      "probes": [
+        "P05"
+      ],
+      "problem": "Legal external flows pollute collective manager violations."
+    },
+    {
+      "id": "F05",
+      "priority": "P2",
+      "stages": [
+        "D"
+      ],
+      "probes": [
+        "P08"
+      ],
+      "problem": "Repeated plans lose algorithm/protocol metadata."
+    }
+  ],
+  "evidence_verification": "passed",
+  "real_counts": {
+    "regression_cases_executed": 107,
+    "regression_assertions": 498,
+    "regression_independent_checks": 165,
+    "supplementary_probes": 10
+  },
+  "run": {
+    "timezone": "Asia/Shanghai",
+    "wall_clock_note": "Per-command build/harness/verifier wall time in meta.json; synthetic simulated times in child summaries and raw reports.",
+    "simulated_time_ns": null,
+    "simulated_time_note": "Independent scenarios are not added into one simulated duration."
+  },
+  "conclusion": "A-E overall not accepted. A functionality passed; B/D/E require fixes, C needs B prerequisite restored.",
+  "limitations": [
+    "No functional code was changed.",
+    "No request/token pipeline, KV objects or capacity ledger exists.",
+    "Synthetic compute profiles do not prove hardware performance.",
+    "E Vidur batch/scheduler reuse and EP execution coverage remain scope gaps."
+  ],
+  "artifacts": {
+    "report": "simulation/docs/inference/ae_acceptance_review.md",
+    "boundary_plan": "inputs/boundary_plan.json",
+    "boundary_results": "results/boundary_results.json",
+    "regressions": "results/regression.json",
+    "evidence_check": "results/acceptance_evidence_check.json",
+    "source_manifest": "source_manifest.json",
+    "meta": "meta.json"
+  }
+}

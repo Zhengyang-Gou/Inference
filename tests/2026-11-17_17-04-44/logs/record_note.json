@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "B evidence recorded before stage C. Stage C added CLUSTER_* error codes to contracts.py and stage C capabilities to config.py, so the recorded source hashes drifted even though the bridge library and adapter are unchanged. Re-run against current source in tests/2026-11-17_18-00-29 with a fresh build: 24/24 cases, 37/37 independent checks.",
+  "superseded_by": "tests/2026-11-17_18-00-29"
+}

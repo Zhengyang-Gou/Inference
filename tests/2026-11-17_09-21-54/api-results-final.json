@@ -1,0 +1,207 @@
+{
+  "build_command": [
+    "/home/s223/miniconda3/envs/simai/bin/x86_64-conda-linux-gnu-c++",
+    "-std=c++17",
+    "-g",
+    "-I/home/s223/m0nesy/Inference/simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim",
+    "-I/home/s223/m0nesy/Inference/simulation/astra-sim-alibabacloud",
+    "-I/home/s223/m0nesy/Inference/simulation",
+    "-I/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/api_cases.cc",
+    "-Wl,--start-group",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/libFlowSimNetwork.a",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/libFlowSimEngine.a",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/AstraSim/libAstraSim.a",
+    "-Wl,--end-group",
+    "-pthread",
+    "-o",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final"
+  ],
+  "build_exit_code": 0,
+  "executed": 10,
+  "passed": 10,
+  "failed": 0,
+  "skipped": 0,
+  "cases": [
+    {
+      "name": "receive-first-fifo",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "receive-first-fifo"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.005047350190579891,
+      "observed": {
+        "name": "receive-first-fifo",
+        "passed": true,
+        "submitted": 2,
+        "completed": 2,
+        "sender_callbacks": 2,
+        "receiver_callbacks": 2
+      }
+    },
+    {
+      "name": "late-receive",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "late-receive"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.004639420658349991,
+      "observed": {
+        "name": "late-receive",
+        "passed": true,
+        "submitted": 1,
+        "completed": 1,
+        "sender_callbacks": 1,
+        "receiver_callbacks": 1
+      }
+    },
+    {
+      "name": "partial-match",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "partial-match"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.0030900314450263977,
+      "observed": {
+        "name": "partial-match",
+        "passed": true,
+        "submitted": 2,
+        "completed": 2,
+        "sender_callbacks": 2,
+        "receiver_callbacks": 1
+      }
+    },
+    {
+      "name": "64bit-api",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "64bit-api"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.004002212546765804,
+      "observed": {
+        "name": "64bit-api",
+        "passed": true,
+        "submitted": 1,
+        "completed": 1,
+        "sender_callbacks": 1,
+        "receiver_callbacks": 1
+      }
+    },
+    {
+      "name": "unmatched-receive",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "unmatched-receive"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.003934011794626713,
+      "observed": {
+        "name": "unmatched-receive",
+        "passed": true,
+        "submitted": 0,
+        "completed": 0,
+        "sender_callbacks": 0,
+        "receiver_callbacks": 0
+      }
+    },
+    {
+      "name": "online-run-until",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "online-run-until"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.0049765221774578094,
+      "observed": {
+        "name": "online-run-until",
+        "passed": true,
+        "submitted": 2,
+        "completed": 2,
+        "sender_callbacks": 2,
+        "receiver_callbacks": 0
+      }
+    },
+    {
+      "name": "callback-reentrancy",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "callback-reentrancy"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.0036103399470448494,
+      "observed": {
+        "name": "callback-reentrancy",
+        "passed": true,
+        "submitted": 2,
+        "completed": 2,
+        "sender_callbacks": 2,
+        "receiver_callbacks": 2
+      }
+    },
+    {
+      "name": "event-cancel",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "event-cancel"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.005387572571635246,
+      "observed": {
+        "name": "event-cancel",
+        "passed": true,
+        "submitted": 0,
+        "completed": 0,
+        "sender_callbacks": 1,
+        "receiver_callbacks": 0
+      }
+    },
+    {
+      "name": "zero-api",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "zero-api"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.003482353873550892,
+      "observed": {
+        "name": "zero-api",
+        "passed": true,
+        "submitted": 1,
+        "completed": 1,
+        "sender_callbacks": 1,
+        "receiver_callbacks": 1
+      }
+    },
+    {
+      "name": "time-units",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases_final",
+        "time-units"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "wall_seconds": 0.004248498938977718,
+      "observed": {
+        "name": "time-units",
+        "passed": true,
+        "submitted": 0,
+        "completed": 0,
+        "sender_callbacks": 1,
+        "receiver_callbacks": 0
+      }
+    }
+  ]
+}

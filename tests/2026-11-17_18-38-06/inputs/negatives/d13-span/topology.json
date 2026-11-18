@@ -1,0 +1,237 @@
+{
+  "kind": "topology",
+  "schema_version": 1,
+  "id": "d13-span",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage D fixture"
+  },
+  "nodes": [
+    {
+      "id": "node0",
+      "rack": "rack0",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        },
+        {
+          "index": 1,
+          "memory_bytes": 85899345920
+        }
+      ]
+    },
+    {
+      "id": "node1",
+      "rack": "rack0",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        },
+        {
+          "index": 1,
+          "memory_bytes": 85899345920
+        }
+      ]
+    },
+    {
+      "id": "node2",
+      "rack": "rack1",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        },
+        {
+          "index": 1,
+          "memory_bytes": 85899345920
+        }
+      ]
+    },
+    {
+      "id": "node3",
+      "rack": "rack1",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        },
+        {
+          "index": 1,
+          "memory_bytes": 85899345920
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "src": "node0/gpu0",
+      "dst": "node0/gpu1",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node0/gpu1",
+      "dst": "node0/gpu0",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node1/gpu0",
+      "dst": "node1/gpu1",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node1/gpu1",
+      "dst": "node1/gpu0",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node2/gpu0",
+      "dst": "node2/gpu1",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node2/gpu1",
+      "dst": "node2/gpu0",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node3/gpu0",
+      "dst": "node3/gpu1",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node3/gpu1",
+      "dst": "node3/gpu0",
+      "bandwidth_gbps": 450,
+      "latency_us": 0.5
+    },
+    {
+      "src": "node0/gpu0",
+      "dst": "node1/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node1/gpu0",
+      "dst": "node0/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node0/gpu0",
+      "dst": "node1/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node1/gpu1",
+      "dst": "node0/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node0/gpu1",
+      "dst": "node1/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node1/gpu0",
+      "dst": "node0/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node0/gpu1",
+      "dst": "node1/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node1/gpu1",
+      "dst": "node0/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node2/gpu0",
+      "dst": "node3/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node3/gpu0",
+      "dst": "node2/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node2/gpu0",
+      "dst": "node3/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node3/gpu1",
+      "dst": "node2/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node2/gpu1",
+      "dst": "node3/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node3/gpu0",
+      "dst": "node2/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node2/gpu1",
+      "dst": "node3/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node3/gpu1",
+      "dst": "node2/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node0/gpu0",
+      "dst": "node2/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node0/gpu1",
+      "dst": "node2/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node1/gpu0",
+      "dst": "node3/gpu0",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    },
+    {
+      "src": "node1/gpu1",
+      "dst": "node3/gpu1",
+      "bandwidth_gbps": 200,
+      "latency_us": 2.0
+    }
+  ]
+}

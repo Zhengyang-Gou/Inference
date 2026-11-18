@@ -1,0 +1,25 @@
+{
+  "purpose": "Measure Qwen3 BF16 pure compute kernels without network time",
+  "head": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "started": "2026-11-18T14:22:47.521560+08:00",
+  "finished": "2026-11-18T14:22:57.941591+08:00",
+  "runtime": "simai",
+  "command": [
+    "python",
+    "tests/2026-11-18_14-22-43/scripts/measure.py",
+    "tests/2026-11-18_14-22-43"
+  ],
+  "torch": "2.5.1+cu121",
+  "cuda_runtime": "12.1",
+  "gpu_uuid": "GPU-1b33e8d8-9da0-24c7-9cae-dfa29864c0b8",
+  "exit_code": 0,
+  "files_sha256": {
+    "tests/2026-11-18_14-22-43/results/measurements.json": "c559f2bf7e36389267f0329526023f6122f6bee6b791b4e66075d7f2b108bc41",
+    "tests/2026-11-18_14-22-43/scripts/measure.py": "6f907b04b7494762886c9403708e4470116be0c7866503030808a81478a6bbb7",
+    "tests/2026-11-18_14-22-43/inputs/qwen3-235B-A22B_config.json": "422d40cc0ceb9eb33c4976da7f12dddda27f6f60e42ffe307e6deb61c1ccdf23",
+    "tests/2026-11-18_14-22-43/logs/before.csv": "34c278f758bc9f7c0e2290504ed57f199e4cfd1352eaa61052529ea82c690835",
+    "tests/2026-11-18_14-22-43/logs/after.csv": "2946d459cb8f5dd55f01c0d3559fd374118d8625ce8ccb350bf2d8f648d7f3be",
+    "tests/2026-11-18_14-13-43/logs/runtime-install.log": "4de10ce1303628b4503c8a36d25eab58329bd972c985420be6b2bca265b8769a",
+    "tests/2026-11-18_14-13-43/scripts/install_probe_runtime.sh": "32b41526b1862acd756b480cbdc188ae831bad4e40400f48b9f4abb8fc6c887e"
+  }
+}

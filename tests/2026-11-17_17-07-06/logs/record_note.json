@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "A evidence recorded against the source before stage C. Stage C added CLUSTER_* error codes to contracts.py and stage C capabilities to config.py, so this directory source_manifest hashes no longer match the tree. The same plan was re-run against current source in tests/2026-11-17_17-57-50 (27/27 cases, 29/29 checks, identical results).",
+  "superseded_by": "tests/2026-11-17_17-57-50"
+}

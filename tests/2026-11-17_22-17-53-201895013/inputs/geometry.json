@@ -1,0 +1,33 @@
+{
+  "local": {
+    "layers": 4,
+    "shards": 2,
+    "kv_heads": 8,
+    "heads_per_shard": 4,
+    "head_dim": 128,
+    "element_bytes": 2,
+    "bytes_per_token_layer_shard": 2048,
+    "bytes_per_token": 16384
+  },
+  "capacity_bytes": 65536,
+  "object_bytes": 16384,
+  "model": {
+    "kind": "model",
+    "schema_version": 1,
+    "id": "llama-3.1-8b",
+    "description": "Structure-only entry for Llama-3.1-8B. Values are taken from the public model card; no measured latency or bandwidth is implied by this file.",
+    "source": {
+      "type": "public_model_card",
+      "reference": "meta-llama/Llama-3.1-8B-Instruct model card (public), accessed 2026-11-17"
+    },
+    "num_layers": 32,
+    "hidden_size": 4096,
+    "num_attention_heads": 32,
+    "num_kv_heads": 8,
+    "head_dim": 128,
+    "vocab_size": 128256,
+    "max_context_tokens": 131072,
+    "dtype": "bf16",
+    "kv_dtype": "bf16"
+  }
+}

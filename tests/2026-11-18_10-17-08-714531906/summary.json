@@ -1,0 +1,127 @@
+{
+  "status": "passed",
+  "stage": "G",
+  "purpose": "Stage G acceptance: fixed P/D request loop, TTFT/token accounting and the real entry point",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "token_accounting": {
+      "applicable": true,
+      "ok": true,
+      "note": "prefill emits exactly one token; decode emits the rest; single-token requests skip decode"
+    },
+    "decode_gating": {
+      "applicable": true,
+      "ok": true,
+      "note": "decode starts only after the last required KV arrives"
+    },
+    "as_ready_transfer": {
+      "applicable": true,
+      "ok": true,
+      "note": "layer l is transferred at its own completion, before prefill ends"
+    },
+    "capacity_reconciled": {
+      "applicable": true,
+      "ok": true,
+      "note": "every reservation reaches release or rollback; no bytes leak"
+    },
+    "lifecycle_order": {
+      "applicable": true,
+      "ok": true,
+      "note": "events follow the state machine; illegal transitions are rejected"
+    },
+    "cli_contract": {
+      "applicable": true,
+      "ok": true,
+      "note": "the entry point writes artifacts and never reports success for an incomplete run"
+    },
+    "windowed_binding": {
+      "applicable": false,
+      "ok": false,
+      "note": "stage K implements windowed P/D binding; stage G only runs a fixed pair"
+    },
+    "kv_start_gating": {
+      "applicable": false,
+      "ok": false,
+      "note": "stage H/I decide how much KV to start; stage G sends every ready layer"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 87,
+    "request_records": 12,
+    "requests": "stage G requests are counted per case in the per-case records"
+  },
+  "run": {
+    "simulated_time_ns": 87646,
+    "simulated_time_note": "latest request finish recorded by a stage G case",
+    "wall_clock_s": 0.583,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906"
+  },
+  "conclusion": "A fixed P/D pair carries a request from arrival to finish with one token from prefill and the rest from decode, transfers each layer's KV as soon as it is ready, gates decode on the last arrival, and reports incomplete runs instead of success.",
+  "limitations": [
+    "One fixed P/D pair per process; windowed binding and multiple pairs are stage K.",
+    "Decode runs one token per step through the same layer pipeline; there is no continuous batching across requests.",
+    "The compute profile is synthetic, so timings prove causality, not hardware speed.",
+    "KV transfer uses the stage D point-to-point path; no prefix reuse or start gating yet (H/I).",
+    "Cancellation is supported only before prefill starts."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "expectations": "inputs/expectations.json",
+    "case_results": "results/case_results.json",
+    "diagnostics": "results/diagnostics.json",
+    "request_records": "results/requests/",
+    "cli_outputs": "results/cli/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_g.py",
+    "status": "passed",
+    "checks_passed": 47,
+    "checks_total": 47,
+    "report": "results/independent_check.json"
+  },
+  "reacceptance": {
+    "status": "passed",
+    "build_exit_code": 0,
+    "suite_exit_code": 0,
+    "verifier_exit_code": 0,
+    "verifier": "results/independent_check.json",
+    "independent_checks": {
+      "checks_total": 47,
+      "checks_passed": 47,
+      "checks_failed": 0
+    }
+  }
+}

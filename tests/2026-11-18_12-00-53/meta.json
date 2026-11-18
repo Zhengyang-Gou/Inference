@@ -1,0 +1,17 @@
+{
+  "purpose": "flowSim native build for the 64 GPU multi-hop and EP test",
+  "command": "/home/s223/miniconda3/bin/conda run -n simai --no-capture-output bash scripts/build.sh -c flowsim --build-dir /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim --jobs 12",
+  "environment": "simai",
+  "started": "2026-11-18T12:00:53.337668+08:00",
+  "finished": "2026-11-18T12:01:14.800815+08:00",
+  "head": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "submodules": [
+    " 4a91f8b655224c0b1d1c300aa09c7058f4da2707 SimAI-CLEM (heads/master)",
+    " fd7cd57d16f9bd42e3ccb70911c977e18ec294b9 SimCCL (heads/master)",
+    " 23eec3c48ca2d2d93dd888a4c7b22ab4421e782f aicb (heads/master)",
+    " 3e0c7c1bfbbe9f77890ddcf5e5b9c79fc6dd7437 ns-3-alibabacloud (heads/master)"
+  ],
+  "native_source_manifest": "logs/native-source.sha256",
+  "native_library_manifest": "logs/native-libraries.sha256",
+  "exit_code": 0
+}

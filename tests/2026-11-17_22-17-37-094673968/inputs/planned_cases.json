@@ -1,0 +1,128 @@
+[
+  {
+    "case_id": "C01",
+    "title": "baseline scenario maps four GPUs on one node",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "ranks": 4
+    }
+  },
+  {
+    "case_id": "C02",
+    "title": "two instances may share a local rank without collision",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C03",
+    "title": "rank to GPU and back is exact for every rank",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C04",
+    "title": "TP domain membership and world domain size",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C05",
+    "title": "KV shard paths match topology links",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "shards": 2
+    }
+  },
+  {
+    "case_id": "C06",
+    "title": "memory domains are one per GPU with topology capacity",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C07",
+    "title": "same-rack deployment spanning two nodes",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C08",
+    "title": "cross-rack KV path is flagged and traced",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C09",
+    "title": "unreachable KV shards fail with CLUSTER_UNREACHABLE",
+    "required": true,
+    "expectation": "error:CLUSTER_UNREACHABLE"
+  },
+  {
+    "case_id": "C10",
+    "title": "sharing one GPU between instances is rejected",
+    "required": true,
+    "expectation": "error:CONFIG_DUPLICATE_ID"
+  },
+  {
+    "case_id": "C11",
+    "title": "num_layers not divisible by pp is rejected",
+    "required": true,
+    "expectation": "error:CLUSTER_PARALLEL"
+  },
+  {
+    "case_id": "C12",
+    "title": "num_kv_heads not divisible by tp is rejected",
+    "required": true,
+    "expectation": "error:CLUSTER_KV_SHARDING"
+  },
+  {
+    "case_id": "C13",
+    "title": "gpu count must equal tp*pp*ep*dp (config rejects it before mapping)",
+    "required": true,
+    "expectation": "error:CONFIG_OUT_OF_RANGE"
+  },
+  {
+    "case_id": "C14",
+    "title": "EP=2 domain memberships and reachability",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C15",
+    "title": "mismatched prefill/decode TP is rejected",
+    "required": true,
+    "expectation": "error:CLUSTER_KV_SHARDING"
+  },
+  {
+    "case_id": "C16",
+    "title": "snapshot is versioned, stable and digest-sensitive",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C17",
+    "title": "building a layout does not move or mutate the deployment",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C18",
+    "title": "every hop is traceable to a topology link",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C19",
+    "title": "snapshot documents are read-only copies",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "C20",
+    "title": "domain ids are unique and instance-qualified",
+    "required": true,
+    "expectation": "pass"
+  }
+]

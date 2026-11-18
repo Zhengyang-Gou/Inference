@@ -1,0 +1,317 @@
+{
+  "executed": 8,
+  "exit_code": 0,
+  "failed": 0,
+  "passed": 8,
+  "planned": 8,
+  "run": "2026-11-18_11-42-47",
+  "skipped": 0,
+  "target_64gpu_end_to_end": "blocked",
+  "tests": [
+    {
+      "name": "target-leaf-spine",
+      "result": {
+        "attempted": true,
+        "blocked_before_request_execution": true,
+        "diagnostics": [
+          {
+            "code": "CONFIG_INVALID_DOCUMENT",
+            "detail": "allowed fields: ['description', 'id', 'kind', 'links', 'nodes', 'schema_version', 'source']",
+            "message": "unknown field",
+            "path": "scenario.includes[1]:topology.switches"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[0].dst"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[1].src"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[4].dst"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[5].src"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[8].dst"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[9].src"
+          },
+          {
+            "code": "CONFIG_UNRESOLVED_REFERENCE",
+            "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+            "message": "endpoint references an unknown node",
+            "path": "scenario.includes[1]:topology.links[12].dst"
+          }
+        ],
+        "diagnostics_total": 321,
+        "requests_executed": 0
+      },
+      "status": "passed",
+      "wall_ns": 192334957
+    },
+    {
+      "name": "target-ep32",
+      "result": {
+        "attempted": true,
+        "blocked_before_request_execution": true,
+        "diagnostics": [
+          {
+            "code": "CONFIG_UNSUPPORTED_FEATURE",
+            "detail": "ep=32 > 1; requires stage D for EP communication",
+            "message": "expert parallelism is not supported at this stage",
+            "path": "deployment.instance.p0.parallel.ep"
+          },
+          {
+            "code": "CONFIG_UNSUPPORTED_FEATURE",
+            "detail": "ep=32 > 1; requires stage D for EP communication",
+            "message": "expert parallelism is not supported at this stage",
+            "path": "deployment.instance.d0.parallel.ep"
+          }
+        ],
+        "diagnostics_total": 2,
+        "requests_executed": 0
+      },
+      "status": "passed",
+      "wall_ns": 180675175
+    },
+    {
+      "name": "native-cross-leaf",
+      "result": {
+        "active_by_spine_at_4000ns": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "completion_ns": {
+          "1": 103000
+        },
+        "expected_ns": {
+          "1": 103000
+        },
+        "flights_at_p0_gpu0_egress": {
+          "active_flows": 1,
+          "bandwidth_milli_bytes_per_ns": 50000,
+          "dst": 64,
+          "in_flight_bytes": 4950000,
+          "latency_ns": 500,
+          "pending_bytes": 0,
+          "pending_flows": 0,
+          "reserved": 0,
+          "reserved2": 0,
+          "share_milli_bytes_per_ns": 50000,
+          "src": 0
+        },
+        "flows_completed": 1
+      },
+      "status": "passed",
+      "wall_ns": 14395025
+    },
+    {
+      "name": "native-shared-egress",
+      "result": {
+        "active_by_spine_at_4000ns": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "completion_ns": {
+          "1": 201000,
+          "2": 199000
+        },
+        "expected_ns": {
+          "1": 201000,
+          "2": 199000
+        },
+        "flights_at_p0_gpu0_egress": {
+          "active_flows": 2,
+          "bandwidth_milli_bytes_per_ns": 50000,
+          "dst": 64,
+          "in_flight_bytes": 9850000,
+          "latency_ns": 500,
+          "pending_bytes": 0,
+          "pending_flows": 0,
+          "reserved": 0,
+          "reserved2": 0,
+          "share_milli_bytes_per_ns": 50000,
+          "src": 0
+        },
+        "flows_completed": 2
+      },
+      "status": "passed",
+      "wall_ns": 1360902
+    },
+    {
+      "name": "native-independent-egress",
+      "result": {
+        "active_by_spine_at_4000ns": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "completion_ns": {
+          "1": 103000,
+          "2": 101000
+        },
+        "expected_ns": {
+          "1": 103000,
+          "2": 101000
+        },
+        "flights_at_p0_gpu0_egress": {
+          "active_flows": 1,
+          "bandwidth_milli_bytes_per_ns": 50000,
+          "dst": 64,
+          "in_flight_bytes": 4950000,
+          "latency_ns": 500,
+          "pending_bytes": 0,
+          "pending_flows": 0,
+          "reserved": 0,
+          "reserved2": 0,
+          "share_milli_bytes_per_ns": 50000,
+          "src": 0
+        },
+        "flows_completed": 2
+      },
+      "status": "passed",
+      "wall_ns": 1293345
+    },
+    {
+      "name": "native-four-cross-leaf",
+      "result": {
+        "active_by_spine_at_4000ns": [
+          4,
+          0,
+          0,
+          0
+        ],
+        "completion_ns": {
+          "1": 103000,
+          "2": 103000,
+          "3": 103000,
+          "4": 103000
+        },
+        "expected_ns": {
+          "1": 103000,
+          "2": 103000,
+          "3": 103000,
+          "4": 103000
+        },
+        "flights_at_p0_gpu0_egress": {
+          "active_flows": 1,
+          "bandwidth_milli_bytes_per_ns": 50000,
+          "dst": 64,
+          "in_flight_bytes": 4950000,
+          "latency_ns": 500,
+          "pending_bytes": 0,
+          "pending_flows": 0,
+          "reserved": 0,
+          "reserved2": 0,
+          "share_milli_bytes_per_ns": 50000,
+          "src": 0
+        },
+        "flows_completed": 4
+      },
+      "status": "passed",
+      "wall_ns": 1398606
+    },
+    {
+      "name": "burst-fifo",
+      "result": {
+        "flows_completed": 12,
+        "gate": "fifo",
+        "gate_decisions": 32,
+        "prediction_samples": 8,
+        "requests": [
+          {
+            "handoff_ns": 1307740,
+            "max_later_itl_ns": null,
+            "request": "r0",
+            "slo_met": false,
+            "ttft_ns": 7118
+          },
+          {
+            "handoff_ns": 785812,
+            "max_later_itl_ns": 880,
+            "request": "r1",
+            "slo_met": true,
+            "ttft_ns": 4000
+          },
+          {
+            "handoff_ns": 1675917,
+            "max_later_itl_ns": 880,
+            "request": "r2",
+            "slo_met": false,
+            "ttft_ns": 3360
+          }
+        ],
+        "requests_finished": 3,
+        "simulated_ns": 1711214,
+        "slo_met": 1,
+        "tokens": 9
+      },
+      "status": "passed",
+      "wall_ns": 227123049
+    },
+    {
+      "name": "burst-slo",
+      "result": {
+        "flows_completed": 12,
+        "gate": "slo",
+        "gate_decisions": 33,
+        "prediction_samples": 8,
+        "requests": [
+          {
+            "handoff_ns": 684148,
+            "max_later_itl_ns": null,
+            "request": "r0",
+            "slo_met": true,
+            "ttft_ns": 7118
+          },
+          {
+            "handoff_ns": 1705316,
+            "max_later_itl_ns": 880,
+            "request": "r1",
+            "slo_met": true,
+            "ttft_ns": 4000
+          },
+          {
+            "handoff_ns": 1183397,
+            "max_later_itl_ns": 880,
+            "request": "r2",
+            "slo_met": false,
+            "ttft_ns": 3360
+          }
+        ],
+        "requests_finished": 3,
+        "simulated_ns": 2001138,
+        "slo_met": 2,
+        "tokens": 9
+      },
+      "status": "passed",
+      "wall_ns": 636011968
+    }
+  ],
+  "unexecuted": 0
+}

@@ -1,0 +1,72 @@
+[
+  {
+    "case_id": "P01",
+    "stage": "B",
+    "expected": "Time beyond uint64 must reject before conversion",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P02",
+    "stage": "B",
+    "expected": "Endpoint beyond uint32 must reject instead of aliasing GPU 0",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P03",
+    "stage": "B",
+    "expected": "Flow identity beyond uint64 must reject rather than change callback identity",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P04",
+    "stage": "B",
+    "expected": "Completed flow identity may not be reused within one run",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P05",
+    "stage": "D",
+    "expected": "A legal non-collective flow must not contaminate manager violations",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P06",
+    "stage": "E",
+    "expected": "Executor TP must match the validated deployment",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P07",
+    "stage": "E",
+    "expected": "Executor must reject a TP group owned by another instance",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P08",
+    "stage": "D",
+    "expected": "Repeated identical collective plans must retain algorithm/protocol metadata",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P09",
+    "stage": "D",
+    "expected": "Collective bytes beyond uint64 must reject rather than wrap",
+    "mandatory": true,
+    "tolerance": 0
+  },
+  {
+    "case_id": "P10",
+    "stage": "B",
+    "expected": "Same-tick zero-latency completion created in READY must settle before DECIDE",
+    "mandatory": true,
+    "tolerance": 0
+  }
+]

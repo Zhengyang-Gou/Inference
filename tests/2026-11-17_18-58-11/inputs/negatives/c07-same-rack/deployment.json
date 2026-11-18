@@ -1,0 +1,63 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "pd-two-nodes",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage C mapping fixture"
+  },
+  "instances": [
+    {
+      "role": "prefill",
+      "model": "llama-3.1-8b",
+      "topology": "same-rack",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            0
+          ]
+        },
+        {
+          "node": "node1",
+          "gpus": [
+            0
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      },
+      "id": "p0"
+    },
+    {
+      "role": "decode",
+      "model": "llama-3.1-8b",
+      "topology": "same-rack",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            1
+          ]
+        },
+        {
+          "node": "node1",
+          "gpus": [
+            1
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      },
+      "id": "d0"
+    }
+  ]
+}

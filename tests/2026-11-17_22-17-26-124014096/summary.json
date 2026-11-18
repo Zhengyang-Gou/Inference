@@ -1,0 +1,128 @@
+{
+  "status": "passed",
+  "stage": "A",
+  "purpose": "Stage A acceptance: configuration, identities, event contracts and recording foundation",
+  "checklist": {
+    "status": "passed",
+    "planned": 27,
+    "executed": 27,
+    "not_executed": 0,
+    "passed": 27,
+    "failed": 0,
+    "skipped": 0,
+    "required": 27,
+    "required_passed": 27,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "configuration_roundtrip_identity": {
+      "applicable": true,
+      "ok": true,
+      "note": "A02 byte-identical canonical round-trip"
+    },
+    "same_tick_class_order": {
+      "applicable": true,
+      "ok": true,
+      "note": "settle -> ready -> decide, stable seq inside a class"
+    },
+    "time_never_regresses": {
+      "applicable": true,
+      "ok": true,
+      "note": "append with earlier timestamp is rejected"
+    },
+    "terminal_event_uniqueness": {
+      "applicable": true,
+      "ok": true,
+      "note": "validator flags a second terminal event per request"
+    },
+    "identity_uniqueness": {
+      "applicable": true,
+      "ok": true,
+      "note": "registry rejects duplicates; local ranks are instance-qualified"
+    },
+    "unit_conversion_exactness": {
+      "applicable": true,
+      "ok": true,
+      "note": "decimal bandwidth and integer nanosecond conversions"
+    },
+    "records_resolve_to_inputs": {
+      "applicable": true,
+      "ok": true,
+      "note": "event log config digest and meta input hashes match files"
+    },
+    "request_lifecycle_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no request execution pipeline at stage A; stage G owns request/token accounting"
+    },
+    "flow_and_callback_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no bridge/network submission at stage A; stage B/D own flow and callback accounting"
+    },
+    "kv_and_resource_ledger": {
+      "applicable": false,
+      "ok": false,
+      "note": "no KV objects or resource transactions at stage A; stage F owns O/R/M accounting"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 27,
+    "cases_executed": 27,
+    "assertions": 111,
+    "event_records_written": 10,
+    "config_documents_validated": 7,
+    "negative_scenarios": 12,
+    "requests": "not applicable (no execution pipeline)",
+    "flows": "not applicable (no bridge submission)",
+    "callbacks": "not applicable (no bridge submission)"
+  },
+  "run": {
+    "simulated_time_ns": null,
+    "simulated_time_note": "no runtime at stage A; event timestamps in results/ are contract samples",
+    "wall_clock_s": 0.243,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-17-26-124014096"
+  },
+  "conclusion": "Configuration, identity, unit, event and recording contracts are implemented and validated; no request execution pipeline exists at stage A.",
+  "limitations": [
+    "Stage A provides contracts and recording only; request, flow, callback and KV/resource counters are not applicable yet.",
+    "Templates under simulation/configs are synthetic except the model card structure; they must not be used as performance evidence.",
+    "Capability gate currently admits fixed binding, ready-then-send KV, TP-only parallelism and no prediction."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "scenario_snapshot": "inputs/scenario_snapshot.json",
+    "case_results": "results/case_results.json",
+    "diagnostics": "results/diagnostics.json",
+    "event_log": "results/event_log_recording.jsonl",
+    "event_log_tick_order": "results/event_log_tick_order.jsonl",
+    "log": "logs/run.log",
+    "script": "scripts/run_stage_a.py"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_a.py",
+    "status": "passed",
+    "checks_passed": 29,
+    "checks_total": 29,
+    "report": "results/independent_check.json"
+  }
+}

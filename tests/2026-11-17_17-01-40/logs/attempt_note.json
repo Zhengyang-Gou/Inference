@@ -1,0 +1,7 @@
+{
+  "status": "harness_passed_audit_failed_superseded",
+  "note": "The harness passed 24/24 cases (115 assertions) in this directory. The independent verifier then failed twice: first on a KeyError while reading ledger records, then on a wrong expected flow count (it assumed 24 submitted flows; case B11 submits three flows because it also runs a solo baseline engine, so the true count is 25 submitted / 24 completed / 1 aborted). The verifier also downgraded summary.json during those attempts. Kept as an audit-failure record; the authoritative stage B record is the later timestamped directory.",
+  "harness_summary": "logs/summary_attempt2.json",
+  "failed_audit_report": "results/independent_check_attempt2.json",
+  "superseded_by": "later tests/2026-11-17_* directory with independent_verification.status == passed"
+}

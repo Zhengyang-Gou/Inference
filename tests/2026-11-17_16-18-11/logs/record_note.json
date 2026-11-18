@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "A evidence recorded against the source at 16:18. metrics/runinfo.py later gained set serialisation support during stage B, so this directory source_manifest hash no longer matches the tree. The same plan was re-run against current source in tests/2026-11-17_17-07-06 (27/27 cases, 29/29 independent checks). Results are identical; only the recorded source hash changed.",
+  "superseded_by": "tests/2026-11-17_17-07-06"
+}

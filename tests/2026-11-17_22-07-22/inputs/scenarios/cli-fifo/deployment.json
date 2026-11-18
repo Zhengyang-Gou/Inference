@@ -1,0 +1,51 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "h-deployment",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage H fixture"
+  },
+  "instances": [
+    {
+      "id": "p0",
+      "role": "prefill",
+      "model": "tiny",
+      "topology": "node",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            0
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 1,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      }
+    },
+    {
+      "id": "d0",
+      "role": "decode",
+      "model": "tiny",
+      "topology": "node",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            1
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 1,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      }
+    }
+  ]
+}

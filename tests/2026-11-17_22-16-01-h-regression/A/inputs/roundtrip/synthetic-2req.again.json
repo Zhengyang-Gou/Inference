@@ -1,0 +1,30 @@
+{
+  "arrival_model": "explicit",
+  "description": "Two synthetic requests. Arrival times are in milliseconds and converted to integer nanoseconds at the configuration boundary (2.5 ms -> 2500000 ns).",
+  "id": "synthetic-2req",
+  "kind": "workload",
+  "requests": [
+    {
+      "arrival": 0,
+      "id": "r0",
+      "max_output_tokens": 16,
+      "prompt_tokens": 128,
+      "slo": "interactive"
+    },
+    {
+      "arrival": 2.5,
+      "id": "r1",
+      "max_output_tokens": 8,
+      "prompt_tokens": 512,
+      "slo": "interactive"
+    }
+  ],
+  "schema_version": 1,
+  "seed": 7,
+  "slo": "interactive",
+  "source": {
+    "reference": "stage A template",
+    "type": "synthetic"
+  },
+  "time_unit": "ms"
+}

@@ -1,0 +1,114 @@
+{
+  "status": "passed",
+  "stage": "F",
+  "purpose": "Stage F acceptance: KV objects, shard geometry, capacity ledger and atomic transactions",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "capacity_bound": {
+      "applicable": true,
+      "ok": true,
+      "note": "occupied + reserved + new <= capacity, enforced atomically"
+    },
+    "single_physical_accounting": {
+      "applicable": true,
+      "ok": true,
+      "note": "a shared prefix is one allocation; the ledger counts it once"
+    },
+    "transaction_atomic": {
+      "applicable": true,
+      "ok": true,
+      "note": "a failing transaction rolls back every object it already reserved"
+    },
+    "in_flight_read_protection": {
+      "applicable": true,
+      "ok": true,
+      "note": "release is refused while a read is in flight, even after prefill finished"
+    },
+    "state_machine": {
+      "applicable": true,
+      "ok": true,
+      "note": "reserved -> committed -> released or reserved -> rolled_back, nothing else"
+    },
+    "shard_arithmetic": {
+      "applicable": true,
+      "ok": true,
+      "note": "bytes per token per layer per shard match the model and stage A formula"
+    },
+    "request_lifecycle_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no request state machine until stage G"
+    },
+    "flow_level_kv_transfer": {
+      "applicable": false,
+      "ok": false,
+      "note": "KV transfer flows are submitted in stage G/H; stage F only tracks objects and bytes"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 95,
+    "ledger_snapshots": 15,
+    "requests": "not applicable (stage G)",
+    "kv_transfer_flows": "not applicable (stage G/H)"
+  },
+  "run": {
+    "simulated_time_ns": 0,
+    "simulated_time_note": "stage F is a book-keeping layer; it has no clock of its own",
+    "wall_clock_s": 0.013,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_22-17-53-201895013"
+  },
+  "conclusion": "KV objects are sized from the model and shard layout, every byte is accounted for once by the capacity ledger, and reserve/commit/rollback/release are atomic with an auditable trail.",
+  "limitations": [
+    "No KV transfer flow is submitted here; only objects, bytes and references exist.",
+    "Shared prefixes are modelled as one object with holder counts; prefix matching itself is not implemented.",
+    "The ledger is in-memory only; there is no persistence or recovery.",
+    "No request lifecycle, so cancellation is exercised at object level rather than request level."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "geometry": "inputs/geometry.json",
+    "case_results": "results/case_results.json",
+    "diagnostics": "results/diagnostics.json",
+    "ledgers": "results/ledgers/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_f.py",
+    "status": "passed",
+    "checks_passed": 41,
+    "checks_total": 41,
+    "report": "results/independent_check.json"
+  }
+}

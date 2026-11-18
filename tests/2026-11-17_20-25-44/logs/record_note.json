@@ -1,0 +1,7 @@
+{
+  "stage": "D",
+  "status": "superseded",
+  "reason": "Stage H changed the native bridge/ABI observation surface; re-verified under current source.",
+  "superseded_by": "tests/2026-11-17_22-17-42-468991822",
+  "recorded_at": "2026-11-17T22:18:19+08:00"
+}

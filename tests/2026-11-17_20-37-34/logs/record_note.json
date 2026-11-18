@@ -1,0 +1,7 @@
+{
+  "stage": "H",
+  "status": "superseded",
+  "reason": "Initial stage H directory contains only build attempts; acceptance, byte-unit fix and independent verification are in 2026-11-17_22-07-22.",
+  "superseded_by": "tests/2026-11-17_22-07-22",
+  "recorded_at": "2026-11-17T22:18:19+08:00"
+}

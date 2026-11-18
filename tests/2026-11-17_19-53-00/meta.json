@@ -1,0 +1,51 @@
+{
+  "purpose": "Final repair boundary verification including accurate EP diagnostic",
+  "started_at": "2026-11-17T19:53:00.216955+08:00",
+  "timezone": "Asia/Shanghai",
+  "status": "completed",
+  "previous_attempt": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-49-19",
+  "commands": [
+    {
+      "command": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-00/scripts/boundary_probes.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-00",
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-00/scripts/extended_checks.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-53-00",
+      "exit_code": 0
+    }
+  ],
+  "environment": {
+    "python": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "networkx": "3.1"
+  },
+  "finished_at": "2026-11-17T19:54:44.053340+08:00",
+  "actual_counts": {
+    "planned": 72,
+    "executed": 72,
+    "passed": 72,
+    "failed": 0,
+    "skipped": 0,
+    "not_executed": 0
+  },
+  "source_identity": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-29-46/source_manifest.json"
+}

@@ -1,0 +1,11 @@
+{
+  "status": "passed",
+  "stage": "K",
+  "planned": 1,
+  "executed": 1,
+  "passed": 1,
+  "failed": 0,
+  "skipped": 0,
+  "not_executed": 0,
+  "actual_requests_finished": 2
+}

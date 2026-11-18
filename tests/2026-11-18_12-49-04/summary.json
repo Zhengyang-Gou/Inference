@@ -1,0 +1,1502 @@
+{
+  "planned": 10,
+  "executed": 10,
+  "passed": 10,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 0,
+  "setup_error": null,
+  "description": "Paired mode comparison using prior sweep inputs; no SLO targets or gate.",
+  "comparisons": [
+    {
+      "rate_rps": 25,
+      "prefill_done_minus_layer_ready": {
+        "all": {
+          "first_itl_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 251658,
+            "max_ns": 251658
+          },
+          "ttft_ns": {
+            "n": 96,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 251658,
+            "max_ns": 251658
+          }
+        },
+        "1024": {
+          "first_itl_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 15729,
+            "max_ns": 15729
+          },
+          "ttft_ns": {
+            "n": 72,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 15729,
+            "max_ns": 15729
+          }
+        },
+        "16384": {
+          "first_itl_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 251658,
+            "max_ns": 251658
+          },
+          "ttft_ns": {
+            "n": 24,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 251658,
+            "max_ns": 251658
+          }
+        }
+      }
+    },
+    {
+      "rate_rps": 75,
+      "prefill_done_minus_layer_ready": {
+        "all": {
+          "first_itl_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 251658,
+            "max_ns": 261100
+          },
+          "ttft_ns": {
+            "n": 96,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 251658,
+            "max_ns": 252969
+          }
+        },
+        "1024": {
+          "first_itl_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 16334,
+            "max_ns": 26210
+          },
+          "ttft_ns": {
+            "n": 72,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 16334,
+            "max_ns": 16334
+          }
+        },
+        "16384": {
+          "first_itl_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 253917,
+            "max_ns": 261100
+          },
+          "ttft_ns": {
+            "n": 24,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 252958,
+            "max_ns": 252969
+          }
+        }
+      }
+    },
+    {
+      "rate_rps": 125,
+      "prefill_done_minus_layer_ready": {
+        "all": {
+          "first_itl_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 252969,
+            "max_ns": 257761
+          },
+          "ttft_ns": {
+            "n": 96,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 252969,
+            "max_ns": 254310
+          }
+        },
+        "1024": {
+          "first_itl_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 18179,
+            "max_ns": 29678
+          },
+          "ttft_ns": {
+            "n": 72,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 15729,
+            "max_ns": 16334
+          }
+        },
+        "16384": {
+          "first_itl_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 256709,
+            "max_ns": 257761
+          },
+          "ttft_ns": {
+            "n": 24,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 254290,
+            "max_ns": 254310
+          }
+        }
+      }
+    },
+    {
+      "rate_rps": 200,
+      "prefill_done_minus_layer_ready": {
+        "all": {
+          "first_itl_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 257761,
+            "max_ns": 277112
+          },
+          "ttft_ns": {
+            "n": 96,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 254279,
+            "max_ns": 254360
+          }
+        },
+        "1024": {
+          "first_itl_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 17646,
+            "max_ns": 22916
+          },
+          "ttft_ns": {
+            "n": 72,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 16334,
+            "max_ns": 16334
+          }
+        },
+        "16384": {
+          "first_itl_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 265144,
+            "max_ns": 277112
+          },
+          "ttft_ns": {
+            "n": 24,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 254350,
+            "max_ns": 254360
+          }
+        }
+      }
+    },
+    {
+      "rate_rps": 400,
+      "prefill_done_minus_layer_ready": {
+        "all": {
+          "first_itl_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 257761,
+            "max_ns": 277112
+          },
+          "ttft_ns": {
+            "n": 96,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 96,
+            "p50_ns": 15729,
+            "p95_ns": 254279,
+            "max_ns": 254360
+          }
+        },
+        "1024": {
+          "first_itl_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 17646,
+            "max_ns": 22916
+          },
+          "ttft_ns": {
+            "n": 72,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 72,
+            "p50_ns": 15729,
+            "p95_ns": 16334,
+            "max_ns": 16334
+          }
+        },
+        "16384": {
+          "first_itl_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 265144,
+            "max_ns": 277112
+          },
+          "ttft_ns": {
+            "n": 24,
+            "p50_ns": 0,
+            "p95_ns": 0,
+            "max_ns": 0
+          },
+          "handoff_ns": {
+            "n": 24,
+            "p50_ns": 251658,
+            "p95_ns": 254350,
+            "max_ns": 254360
+          }
+        }
+      }
+    }
+  ],
+  "seed": 29,
+  "output_tokens_per_request": 16,
+  "percentile_method": "nearest-rank; ITL pools all adjacent output-token intervals",
+  "runs": [
+    {
+      "rate_rps": 25,
+      "mode": "layer_ready",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 16.46053,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 3802187618,
+      "last_arrival_ns": 3800000000,
+      "flow_count": 43674,
+      "network_bytes": 7912313856,
+      "kv_transfers": 384,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 6243,
+        "p95_ns": 84887,
+        "max_ns": 84887
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 1604092,
+          "p95_ns": 25365400,
+          "max_ns": 25365400
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 39302,
+          "p95_ns": 44996,
+          "max_ns": 129219
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 47531,
+          "p95_ns": 127717,
+          "max_ns": 129219
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 39275,
+          "p95_ns": 43834,
+          "max_ns": 45328
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 1580636,
+            "p95_ns": 1604092,
+            "max_ns": 1604092
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 39302,
+            "p95_ns": 44830,
+            "max_ns": 50575
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 45525,
+            "p95_ns": 50575,
+            "max_ns": 50575
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 39276,
+            "p95_ns": 43834,
+            "max_ns": 45328
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 25365400,
+            "p95_ns": 25365400,
+            "max_ns": 25365400
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 39301,
+            "p95_ns": 122650,
+            "max_ns": 129219
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 123691,
+            "p95_ns": 129219,
+            "max_ns": 129219
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39262,
+            "p95_ns": 44328,
+            "max_ns": 44830
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 1604092,
+          "p95_ns": 25365400,
+          "max_ns": 25365400
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 1604092,
+          "p95_ns": 25365400,
+          "max_ns": 25365400
+        }
+      }
+    },
+    {
+      "rate_rps": 25,
+      "mode": "prefill_done",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 17.015333,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 3802203347,
+      "last_arrival_ns": 3800000000,
+      "flow_count": 43386,
+      "network_bytes": 7912313856,
+      "kv_transfers": 96,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 21972,
+        "p95_ns": 336545,
+        "max_ns": 336545
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 1604092,
+          "p95_ns": 25365400,
+          "max_ns": 25365400
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 39302,
+          "p95_ns": 60267,
+          "max_ns": 380877
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 63260,
+          "p95_ns": 379375,
+          "max_ns": 380877
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 39275,
+          "p95_ns": 43834,
+          "max_ns": 45328
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 1580636,
+            "p95_ns": 1604092,
+            "max_ns": 1604092
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 39305,
+            "p95_ns": 59756,
+            "max_ns": 66304
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 61254,
+            "p95_ns": 66304,
+            "max_ns": 66304
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 39276,
+            "p95_ns": 43834,
+            "max_ns": 45328
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 25365400,
+            "p95_ns": 25365400,
+            "max_ns": 25365400
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 39301,
+            "p95_ns": 374308,
+            "max_ns": 380877
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 375349,
+            "p95_ns": 380877,
+            "max_ns": 380877
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39262,
+            "p95_ns": 44328,
+            "max_ns": 44830
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 1604092,
+          "p95_ns": 25365400,
+          "max_ns": 25365400
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 1604092,
+          "p95_ns": 25365400,
+          "max_ns": 25365400
+        }
+      }
+    },
+    {
+      "rate_rps": 75,
+      "mode": "layer_ready",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 16.882555,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 1268854284,
+      "last_arrival_ns": 1266666666,
+      "flow_count": 43674,
+      "network_bytes": 7912313856,
+      "kv_transfers": 384,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 6243,
+        "p95_ns": 84887,
+        "max_ns": 84907
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 1604092,
+          "p95_ns": 32715932,
+          "max_ns": 37479899
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 39325,
+          "p95_ns": 46678,
+          "max_ns": 133540
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 48473,
+          "p95_ns": 128219,
+          "max_ns": 133540
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 39301,
+          "p95_ns": 44332,
+          "max_ns": 51710
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 1604092,
+            "p95_ns": 12923517,
+            "max_ns": 13162483
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 39321,
+            "p95_ns": 45328,
+            "max_ns": 51710
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 45544,
+            "p95_ns": 50575,
+            "max_ns": 50575
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 39295,
+            "p95_ns": 44332,
+            "max_ns": 51710
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 25577560,
+            "p95_ns": 37479899,
+            "max_ns": 37479899
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 39761,
+            "p95_ns": 122650,
+            "max_ns": 133540
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 123691,
+            "p95_ns": 131050,
+            "max_ns": 133540
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39302,
+            "p95_ns": 46209,
+            "max_ns": 50057
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 7658765,
+          "p95_ns": 33396745,
+          "max_ns": 37479899
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 1604092,
+          "p95_ns": 25577560,
+          "max_ns": 33385555
+        }
+      }
+    },
+    {
+      "rate_rps": 75,
+      "mode": "prefill_done",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 16.882918,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 1268870013,
+      "last_arrival_ns": 1266666666,
+      "flow_count": 43386,
+      "network_bytes": 7912313856,
+      "kv_transfers": 96,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 21972,
+        "p95_ns": 336545,
+        "max_ns": 337856
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 1604092,
+          "p95_ns": 32715932,
+          "max_ns": 37479899
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 39325,
+          "p95_ns": 60267,
+          "max_ns": 386919
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 64300,
+          "p95_ns": 380877,
+          "max_ns": 386919
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 39301,
+          "p95_ns": 44332,
+          "max_ns": 52988
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 1604092,
+            "p95_ns": 12923517,
+            "max_ns": 13162483
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 39321,
+            "p95_ns": 59756,
+            "max_ns": 76200
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 61273,
+            "p95_ns": 66304,
+            "max_ns": 76200
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 39291,
+            "p95_ns": 44328,
+            "max_ns": 51031
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 25577560,
+            "p95_ns": 37479899,
+            "max_ns": 37479899
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 39761,
+            "p95_ns": 374323,
+            "max_ns": 386919
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 375368,
+            "p95_ns": 383750,
+            "max_ns": 386919
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39302,
+            "p95_ns": 44830,
+            "max_ns": 52988
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 7658765,
+          "p95_ns": 33396745,
+          "max_ns": 37479899
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 1604092,
+          "p95_ns": 25577560,
+          "max_ns": 33385555
+        }
+      }
+    },
+    {
+      "rate_rps": 125,
+      "mode": "layer_ready",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 16.976045,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 774777979,
+      "last_arrival_ns": 760000000,
+      "flow_count": 43674,
+      "network_bytes": 7912313856,
+      "kv_transfers": 384,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 6243,
+        "p95_ns": 84887,
+        "max_ns": 86928
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 9092799,
+          "p95_ns": 40612746,
+          "max_ns": 50556782
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 39799,
+          "p95_ns": 47769,
+          "max_ns": 134403
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 48575,
+          "p95_ns": 128219,
+          "max_ns": 134403
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 39306,
+          "p95_ns": 45189,
+          "max_ns": 54959
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 7710999,
+            "p95_ns": 32918251,
+            "max_ns": 48186645
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 39793,
+            "p95_ns": 46734,
+            "max_ns": 56057
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 45544,
+            "p95_ns": 50647,
+            "max_ns": 56057
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 39306,
+            "p95_ns": 44877,
+            "max_ns": 54959
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 30976376,
+            "p95_ns": 48692064,
+            "max_ns": 50556782
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 39803,
+            "p95_ns": 122665,
+            "max_ns": 134403
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 123710,
+            "p95_ns": 132764,
+            "max_ns": 134403
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39312,
+            "p95_ns": 46178,
+            "max_ns": 50010
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 20778778,
+          "p95_ns": 48186645,
+          "max_ns": 50556782
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 7714842,
+          "p95_ns": 29768034,
+          "max_ns": 36517723
+        }
+      }
+    },
+    {
+      "rate_rps": 125,
+      "mode": "prefill_done",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 16.241238,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 774793708,
+      "last_arrival_ns": 760000000,
+      "flow_count": 43386,
+      "network_bytes": 7912313856,
+      "kv_transfers": 96,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 21972,
+        "p95_ns": 337856,
+        "max_ns": 339207
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 9092799,
+          "p95_ns": 40612746,
+          "max_ns": 50556782
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 39830,
+          "p95_ns": 60725,
+          "max_ns": 385358
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 64304,
+          "p95_ns": 382188,
+          "max_ns": 385358
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 39654,
+          "p95_ns": 45709,
+          "max_ns": 53451
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 7710999,
+            "p95_ns": 32918251,
+            "max_ns": 48186645
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 39804,
+            "p95_ns": 60240,
+            "max_ns": 78589
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 61280,
+            "p95_ns": 67221,
+            "max_ns": 78589
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 39325,
+            "p95_ns": 45219,
+            "max_ns": 53451
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 30976376,
+            "p95_ns": 48692064,
+            "max_ns": 50556782
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 40229,
+            "p95_ns": 374323,
+            "max_ns": 385358
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 376164,
+            "p95_ns": 383579,
+            "max_ns": 385358
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39804,
+            "p95_ns": 46431,
+            "max_ns": 53124
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 20778778,
+          "p95_ns": 48186645,
+          "max_ns": 50556782
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 7714842,
+          "p95_ns": 29768034,
+          "max_ns": 36517723
+        }
+      }
+    },
+    {
+      "rate_rps": 200,
+      "mode": "layer_ready",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 16.849813,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 597430577,
+      "last_arrival_ns": 475000000,
+      "flow_count": 43674,
+      "network_bytes": 7912313856,
+      "kv_transfers": 384,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 6243,
+        "p95_ns": 84887,
+        "max_ns": 85057
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 101769508,
+          "p95_ns": 128293660,
+          "max_ns": 134782661
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 41432,
+          "p95_ns": 55594,
+          "max_ns": 132888
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 49055,
+          "p95_ns": 128219,
+          "max_ns": 132888
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 40301,
+          "p95_ns": 51255,
+          "max_ns": 70626
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 100864062,
+            "p95_ns": 119517902,
+            "max_ns": 129962508
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 41699,
+            "p95_ns": 51000,
+            "max_ns": 70626
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 46515,
+            "p95_ns": 52941,
+            "max_ns": 67255
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 40332,
+            "p95_ns": 50708,
+            "max_ns": 70626
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 116645350,
+            "p95_ns": 133090632,
+            "max_ns": 134782661
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 40425,
+            "p95_ns": 122650,
+            "max_ns": 132888
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 123691,
+            "p95_ns": 129219,
+            "max_ns": 132888
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39810,
+            "p95_ns": 55554,
+            "max_ns": 68405
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 66391632,
+          "p95_ns": 118226819,
+          "max_ns": 122084350
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 112922508,
+          "p95_ns": 132170321,
+          "max_ns": 134782661
+        }
+      }
+    },
+    {
+      "rate_rps": 200,
+      "mode": "prefill_done",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 17.729518,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 597446306,
+      "last_arrival_ns": 475000000,
+      "flow_count": 43386,
+      "network_bytes": 7912313856,
+      "kv_transfers": 96,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 21972,
+        "p95_ns": 339166,
+        "max_ns": 339247
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 101769508,
+          "p95_ns": 128293660,
+          "max_ns": 134782661
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 41830,
+          "p95_ns": 62514,
+          "max_ns": 392319
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 64640,
+          "p95_ns": 383915,
+          "max_ns": 392319
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 40302,
+          "p95_ns": 50791,
+          "max_ns": 66165
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 100864062,
+            "p95_ns": 119517902,
+            "max_ns": 129962508
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 42270,
+            "p95_ns": 61273,
+            "max_ns": 70752
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 61802,
+            "p95_ns": 67221,
+            "max_ns": 70752
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 40679,
+            "p95_ns": 50459,
+            "max_ns": 66165
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 116645350,
+            "p95_ns": 133090632,
+            "max_ns": 134782661
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 40799,
+            "p95_ns": 374846,
+            "max_ns": 392319
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 376929,
+            "p95_ns": 391716,
+            "max_ns": 392319
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39823,
+            "p95_ns": 56020,
+            "max_ns": 65374
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 66391632,
+          "p95_ns": 118226819,
+          "max_ns": 122084350
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 112922508,
+          "p95_ns": 132170321,
+          "max_ns": 134782661
+        }
+      }
+    },
+    {
+      "rate_rps": 400,
+      "mode": "layer_ready",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 17.886099,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 589279459,
+      "last_arrival_ns": 237500000,
+      "flow_count": 43674,
+      "network_bytes": 7912313856,
+      "kv_transfers": 384,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 6243,
+        "p95_ns": 84887,
+        "max_ns": 86934
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 209884944,
+          "p95_ns": 351172477,
+          "max_ns": 356631543
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 41432,
+          "p95_ns": 55594,
+          "max_ns": 132888
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 49055,
+          "p95_ns": 129043,
+          "max_ns": 132888
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 40301,
+          "p95_ns": 51255,
+          "max_ns": 70626
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 214438701,
+            "p95_ns": 334001390,
+            "max_ns": 354311390
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 41699,
+            "p95_ns": 51000,
+            "max_ns": 70626
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 46515,
+            "p95_ns": 52941,
+            "max_ns": 67255
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 40332,
+            "p95_ns": 50708,
+            "max_ns": 70626
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 206433232,
+            "p95_ns": 351519203,
+            "max_ns": 356631543
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 40425,
+            "p95_ns": 122650,
+            "max_ns": 132888
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 123691,
+            "p95_ns": 130266,
+            "max_ns": 132888
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39810,
+            "p95_ns": 55554,
+            "max_ns": 68405
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 103583390,
+          "p95_ns": 207634701,
+          "max_ns": 223494232
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 283861390,
+          "p95_ns": 352524701,
+          "max_ns": 356631543
+        }
+      }
+    },
+    {
+      "rate_rps": 400,
+      "mode": "prefill_done",
+      "status": "passed",
+      "exit_code": 0,
+      "simulation_wall_s": 17.622494,
+      "requests_planned": 96,
+      "requests_completed": 96,
+      "output_tokens": 1536,
+      "simulated_ns": 589295188,
+      "last_arrival_ns": 237500000,
+      "flow_count": 43386,
+      "network_bytes": 7912313856,
+      "kv_transfers": 96,
+      "kv_bytes": 478150656,
+      "handoff": {
+        "n": 96,
+        "p50_ns": 21972,
+        "p95_ns": 339166,
+        "max_ns": 339247
+      },
+      "all": {
+        "ttft": {
+          "n": 96,
+          "p50_ns": 209884944,
+          "p95_ns": 351172477,
+          "max_ns": 356631543
+        },
+        "itl": {
+          "n": 1440,
+          "p50_ns": 41830,
+          "p95_ns": 62514,
+          "max_ns": 392319
+        },
+        "first_itl": {
+          "n": 96,
+          "p50_ns": 64640,
+          "p95_ns": 383915,
+          "max_ns": 392319
+        },
+        "later_itl": {
+          "n": 1344,
+          "p50_ns": 40302,
+          "p95_ns": 50791,
+          "max_ns": 66165
+        }
+      },
+      "by_prompt_tokens": {
+        "1024": {
+          "ttft": {
+            "n": 72,
+            "p50_ns": 214438701,
+            "p95_ns": 334001390,
+            "max_ns": 354311390
+          },
+          "itl": {
+            "n": 1080,
+            "p50_ns": 42270,
+            "p95_ns": 61273,
+            "max_ns": 70752
+          },
+          "first_itl": {
+            "n": 72,
+            "p50_ns": 61802,
+            "p95_ns": 67221,
+            "max_ns": 70752
+          },
+          "later_itl": {
+            "n": 1008,
+            "p50_ns": 40679,
+            "p95_ns": 50459,
+            "max_ns": 66165
+          }
+        },
+        "16384": {
+          "ttft": {
+            "n": 24,
+            "p50_ns": 206433232,
+            "p95_ns": 351519203,
+            "max_ns": 356631543
+          },
+          "itl": {
+            "n": 360,
+            "p50_ns": 40799,
+            "p95_ns": 374846,
+            "max_ns": 392319
+          },
+          "first_itl": {
+            "n": 24,
+            "p50_ns": 376929,
+            "p95_ns": 391716,
+            "max_ns": 392319
+          },
+          "later_itl": {
+            "n": 336,
+            "p50_ns": 39823,
+            "p95_ns": 56020,
+            "max_ns": 65374
+          }
+        }
+      },
+      "ttft_by_half": {
+        "first": {
+          "n": 48,
+          "p50_ns": 103583390,
+          "p95_ns": 207634701,
+          "max_ns": 223494232
+        },
+        "second": {
+          "n": 48,
+          "p50_ns": 283861390,
+          "p95_ns": 352524701,
+          "max_ns": 356631543
+        }
+      }
+    }
+  ]
+}

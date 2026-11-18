@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "C evidence recorded before stage D. contracts.py gained COMM_* error codes, so the recorded source hash drifted although the mapping code is unchanged. Re-run in tests/2026-11-17_18-40-14: 20/20 cases, 24/24 checks.",
+  "superseded_by": "tests/2026-11-17_18-40-14"
+}

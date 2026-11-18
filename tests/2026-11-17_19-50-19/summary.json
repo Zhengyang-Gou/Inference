@@ -1,0 +1,12 @@
+{
+  "status": "passed",
+  "actual_counts": {
+    "planned": 18,
+    "executed": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "not_executed": 0
+  },
+  "independent_verification": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-29-46/results/independent_repair_checks.json"
+}

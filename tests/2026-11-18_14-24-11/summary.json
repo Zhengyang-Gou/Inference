@@ -1,0 +1,207 @@
+{
+  "planned": 7,
+  "executed": 7,
+  "passed": 7,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 0,
+  "cases": [
+    {
+      "name": "registered-model",
+      "status": "passed",
+      "details": {
+        "vidur_class": "Qwen3Moe235BA22BModelConfig",
+        "model": "qwen3-235b-a22b",
+        "layers": 94,
+        "experts": 128,
+        "top_k": 8,
+        "bytes_per_token_per_layer": 2048,
+        "num_layers": 94,
+        "hidden_size": 4096,
+        "num_attention_heads": 64,
+        "num_kv_heads": 4,
+        "head_dim": 128,
+        "max_context_tokens": 262144,
+        "vocab_size": 151936
+      }
+    },
+    {
+      "name": "projection-schema",
+      "status": "passed",
+      "details": {
+        "negative_cases": [
+          {
+            "path": "model.hidden_size",
+            "code": "CONFIG_OUT_OF_RANGE"
+          },
+          {
+            "path": "model.query_projection_size",
+            "code": "CONFIG_OUT_OF_RANGE"
+          }
+        ],
+        "legacy_roundtrip": true
+      }
+    },
+    {
+      "name": "attention-overlap",
+      "status": "passed",
+      "details": {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "-m",
+          "inference_sim",
+          "run",
+          "--stage",
+          "M",
+          "--scenario",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/inputs/configs/scenarios/dp32-concurrent-attention.json",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/results/attention-overlap",
+          "--build-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+          "--predict"
+        ],
+        "first_attention_start_ns": [
+          0,
+          0
+        ],
+        "audited_segments": 1128
+      },
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/inputs/configs/scenarios/dp32-concurrent-attention.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/results/attention-overlap",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+        "--predict"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "invalid-inputs",
+      "status": "passed",
+      "details": {
+        "shape_rejected": true,
+        "out_of_range_context_rejected": true
+      }
+    },
+    {
+      "name": "layer_ready",
+      "status": "passed",
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/inputs/configs/scenarios/qwen3-235b-64gpu-ready.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/results/layer_ready",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim"
+      ],
+      "exit_code": 0,
+      "wall_s": 9.947474154643714,
+      "simulated_ns": 21328436700,
+      "requests": 3,
+      "tokens": 18,
+      "ep_exchanges": 3384,
+      "flows": 25314,
+      "network_bytes": 410015973376,
+      "kv_bytes": 6505365504,
+      "per_request": [
+        {
+          "id": "long-29",
+          "prompt_tokens": 16384,
+          "ttft_ns": 21176972439,
+          "first_itl_ns": 65865197,
+          "kv_transfers": 94,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "long-37",
+          "prompt_tokens": 16384,
+          "ttft_ns": 21193081067,
+          "first_itl_ns": 69820400,
+          "kv_transfers": 94,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "short",
+          "prompt_tokens": 1024,
+          "ttft_ns": 4461352126,
+          "first_itl_ns": 51174509,
+          "kv_transfers": 94,
+          "kv_bytes": 197132288
+        }
+      ]
+    },
+    {
+      "name": "prefill_done",
+      "status": "passed",
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/inputs/configs/scenarios/qwen3-235b-64gpu-ready.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_14-24-11/results/prefill_done",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+        "--kv-after-prefill"
+      ],
+      "exit_code": 0,
+      "wall_s": 9.339660407975316,
+      "simulated_ns": 21434997062,
+      "requests": 3,
+      "tokens": 18,
+      "ep_exchanges": 3384,
+      "flows": 25035,
+      "network_bytes": 410015973376,
+      "kv_bytes": 6505365504,
+      "per_request": [
+        {
+          "id": "long-29",
+          "prompt_tokens": 16384,
+          "ttft_ns": 21174120315,
+          "first_itl_ns": 175277683,
+          "kv_transfers": 1,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "long-37",
+          "prompt_tokens": 16384,
+          "ttft_ns": 21190228943,
+          "first_itl_ns": 179232886,
+          "kv_transfers": 1,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "short",
+          "prompt_tokens": 1024,
+          "ttft_ns": 4458164458,
+          "first_itl_ns": 55073900,
+          "kv_transfers": 1,
+          "kv_bytes": 197132288
+        }
+      ]
+    },
+    {
+      "name": "equal-bytes",
+      "status": "passed"
+    }
+  ]
+}

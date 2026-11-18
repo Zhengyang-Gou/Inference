@@ -1,0 +1,10 @@
+{
+  "status": "failed_attempt_superseded",
+  "note": "First stage B harness run crashed while writing results/case_results.json because an assertion value was a Python set (not JSON serialisable). It also exposed expectation bugs: activation events at the submission instant make fixed step indices invalid, next_event_ns reflects the activation event before the completion event, and now_ns was rejected before start. Build artifacts in this directory are valid but the record is superseded by the next timestamped directory.",
+  "build_logs": [
+    "logs/build-attempt-1.log",
+    "logs/build-attempt-2.log",
+    "logs/build-attempt-3.log"
+  ],
+  "superseded_by": "later tests/2026-11-17_* directory with independent_verification.status == passed"
+}

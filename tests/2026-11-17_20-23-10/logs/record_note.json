@@ -1,0 +1,7 @@
+{
+  "stage": "A",
+  "status": "superseded",
+  "reason": "Stage H changed shared config.py; re-verified under current source.",
+  "superseded_by": "tests/2026-11-17_22-17-26-124014096",
+  "recorded_at": "2026-11-17T22:18:19+08:00"
+}

@@ -1,0 +1,533 @@
+{
+  "purpose": "Integrate third-party SimAI flowSim network backend into official SimAI baseline; verify bandwidth sharing, dynamic flow events and callbacks",
+  "started_at": "2026-11-17T09:21:54.794966+08:00",
+  "timezone": "Asia/Shanghai",
+  "source_root": "/home/s223/m0nesy/Inference/simulation",
+  "base_commit": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "environment": {
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "python": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "effective_cxx_compiler": "/home/s223/miniconda3/envs/simai/bin/x86_64-conda-linux-gnu-c++",
+    "effective_cxx_version": "x86_64-conda-linux-gnu-c++ (conda-forge gcc 13.4.0-20) 13.4.0",
+    "cmake_version": "cmake version 3.31.10"
+  },
+  "commands": [
+    {
+      "argv": [
+        "git",
+        "clone",
+        "--depth",
+        "1",
+        "--branch",
+        "main",
+        "https://github.com/liecn/SimAI.git",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/upstream-simai"
+      ],
+      "purpose": "Fetch source reference for port, no upstream build",
+      "exit_code": 128
+    },
+    {
+      "purpose": "Fetch pinned source archive after Git HTTPS transport failure",
+      "url": "https://codeload.github.com/liecn/SimAI/tar.gz/446d78d",
+      "started_at": 1794878650.9072044,
+      "sha256": "74ef871c51861ac17a1d246abdeff87d78729b59ed408dc30a364aba81937d2e",
+      "exit_code": 0
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build.log",
+      "started_wall": 1794879277.5365758,
+      "exit_code": 2,
+      "wall_seconds": 27.08524441719055
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build-retry.log",
+      "started_wall": 1794879397.905995,
+      "exit_code": 0,
+      "wall_seconds": 6.216207265853882
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "validate.log",
+      "started_wall": 1794879494.418397,
+      "exit_code": 1,
+      "wall_seconds": 0.8384737968444824
+    },
+    {
+      "argv": [
+        "gdb",
+        "-batch",
+        "-ex",
+        "set environment AS_NVLS_ENABLE 0",
+        "-ex",
+        "set environment AS_SEND_LAT 0",
+        "-ex",
+        "run",
+        "-ex",
+        "bt",
+        "--args",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/cases/simccl-allreduce/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/debug-results",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/cases/simccl-allreduce/workload.txt"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "debug-allreduce.log",
+      "started_wall": 1794879520.1678133,
+      "exit_code": 0,
+      "wall_seconds": 0.8687734603881836
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build-initialize-simccl.log",
+      "started_wall": 1794879609.2677274,
+      "exit_code": 0,
+      "wall_seconds": 28.70903754234314
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "validate-02.log",
+      "started_wall": 1794879749.8746462,
+      "exit_code": 1,
+      "wall_seconds": 0.3163187503814697
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build-alltoall-receive.log",
+      "started_wall": 1794879869.0668142,
+      "exit_code": 0,
+      "wall_seconds": 3.0542876720428467
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "validate-03.log",
+      "started_wall": 1794879875.5213127,
+      "exit_code": 0,
+      "wall_seconds": 0.32217955589294434
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/x86_64-conda-linux-gnu-c++",
+        "-std=c++17",
+        "-g",
+        "-I/home/s223/m0nesy/Inference/simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim",
+        "-I/home/s223/m0nesy/Inference/simulation/astra-sim-alibabacloud",
+        "-I/home/s223/m0nesy/Inference/simulation",
+        "-I/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/api_cases.cc",
+        "-Wl,--start-group",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/libFlowSimNetwork.a",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/libFlowSimEngine.a",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/AstraSim/libAstraSim.a",
+        "-Wl,--end-group",
+        "-pthread",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "api-build.log",
+      "started_wall": 1794879916.5116134,
+      "exit_code": 0,
+      "wall_seconds": 1.4386358261108398
+    },
+    {
+      "argv": [
+        "cmake",
+        "-S",
+        "/home/s223/m0nesy/Inference/simulation/astra-sim-alibabacloud/build/simai_analytical",
+        "-B",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/analytical",
+        "-DUSE_ANALYTICAL=TRUE",
+        "-DCMAKE_BUILD_TYPE=Release"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "analytical-configure.log",
+      "started_wall": 1794879976.1407511,
+      "exit_code": 0,
+      "wall_seconds": 0.8087451457977295
+    },
+    {
+      "argv": [
+        "cmake",
+        "--build",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/analytical",
+        "--parallel",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "analytical-build.log",
+      "started_wall": 1794879977.0038004,
+      "exit_code": 0,
+      "wall_seconds": 26.35880136489868
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "collective-extra.log",
+      "started_wall": 1794880082.744644,
+      "exit_code": 1,
+      "wall_seconds": 0.5983150005340576
+    },
+    {
+      "argv": [
+        "gdb",
+        "-batch",
+        "-ex",
+        "set environment AS_NVLS_ENABLE 0",
+        "-ex",
+        "run",
+        "-ex",
+        "bt",
+        "--args",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/debug-allgather-results",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/workload.txt"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "debug-allgather.log",
+      "started_wall": 1794880117.9163926,
+      "exit_code": 0,
+      "wall_seconds": 0.7756657600402832
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build-pat-boundary.log",
+      "started_wall": 1794880216.7480571,
+      "exit_code": 0,
+      "wall_seconds": 14.298226594924927
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "collective-extra-02.log",
+      "started_wall": 1794880324.5770857,
+      "exit_code": -15,
+      "wall_seconds": 102.38578462600708
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build-guard-cleanup.log",
+      "started_wall": 1794880427.14567,
+      "exit_code": 0,
+      "wall_seconds": 8.08344578742981
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "collective-extra-03.log",
+      "started_wall": 1794880471.231392,
+      "exit_code": 0,
+      "wall_seconds": 0.12631916999816895
+    },
+    {
+      "argv": [
+        "bash",
+        "/home/s223/m0nesy/Inference/simulation/scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--jobs",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "build-final.log",
+      "started_wall": 1794880629.3596861,
+      "exit_code": 0,
+      "wall_seconds": 11.89198350906372
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "validate-final.log",
+      "started_wall": 1794880793.8279116,
+      "exit_code": 0,
+      "wall_seconds": 0.33579254150390625
+    },
+    {
+      "argv": [
+        "cmake",
+        "--build",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--parallel",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "flow-build-source-final.log",
+      "started_wall": 1794880861.3985434,
+      "exit_code": 0,
+      "wall_seconds": 8.018587350845337
+    },
+    {
+      "argv": [
+        "cmake",
+        "--build",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/analytical",
+        "--parallel",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "analytical-build-final.log",
+      "started_wall": 1794880869.4776075,
+      "exit_code": 0,
+      "wall_seconds": 7.890787363052368
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "validate-release.log",
+      "started_wall": 1794880973.4375737,
+      "exit_code": 0,
+      "wall_seconds": 0.3345835208892822
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_api.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "api-release.log",
+      "started_wall": 1794880973.8225615,
+      "exit_code": 0,
+      "wall_seconds": 1.4708786010742188
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "collective-release.log",
+      "started_wall": 1794880975.34663,
+      "exit_code": 0,
+      "wall_seconds": 0.13442182540893555
+    },
+    {
+      "argv": [
+        "cmake",
+        "--build",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim",
+        "--parallel",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "flow-build-acceptance.log",
+      "started_wall": 1794881065.2943342,
+      "exit_code": 0,
+      "wall_seconds": 8.44548773765564
+    },
+    {
+      "argv": [
+        "cmake",
+        "--build",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/analytical",
+        "--parallel",
+        "4"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "analytical-build-acceptance.log",
+      "started_wall": 1794881073.7938378,
+      "exit_code": 0,
+      "wall_seconds": 8.243297815322876
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "network-acceptance.log",
+      "started_wall": 1794881132.898961,
+      "exit_code": 0,
+      "wall_seconds": 0.34034180641174316
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_api.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "api-acceptance.log",
+      "started_wall": 1794881133.2939427,
+      "exit_code": 0,
+      "wall_seconds": 1.5606250762939453
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "collective-acceptance.log",
+      "started_wall": 1794881134.9052286,
+      "exit_code": 1,
+      "wall_seconds": 0.025174617767333984
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "collective-acceptance-retry.log",
+      "started_wall": 1794881194.9809039,
+      "exit_code": 0,
+      "wall_seconds": 0.14395904541015625
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_analytical.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54",
+      "log": "analytical-acceptance.log",
+      "started_wall": 1794881195.1808388,
+      "exit_code": 0,
+      "wall_seconds": 0.0612030029296875
+    }
+  ],
+  "tests_executed": 42,
+  "status": "passed",
+  "flowsim_upstream_commit": "446d78dbc07d2a6f7e4ef96a250a13ca0c4c2042",
+  "port_started": true,
+  "finished_at": "2026-11-17T10:07:30.501109+08:00",
+  "source_id_sha256": "d0b2ce8a422670d377703d22fb00f432fcc38cdaeed03dc8a24a502c62f70d9f",
+  "source_manifest": "source_manifest.json",
+  "submodules": [
+    " 4a91f8b655224c0b1d1c300aa09c7058f4da2707 SimAI-CLEM (heads/master)",
+    " fd7cd57d16f9bd42e3ccb70911c977e18ec294b9 SimCCL (heads/master)",
+    " 23eec3c48ca2d2d93dd888a4c7b22ab4421e782f aicb (heads/master)",
+    " 3e0c7c1bfbbe9f77890ddcf5e5b9c79fc6dd7437 ns-3-alibabacloud (heads/master)"
+  ],
+  "final_suites": [
+    {
+      "name": "network",
+      "record": "validation-results-acceptance.json",
+      "executed": 23,
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "api",
+      "record": "api-results-final.json",
+      "executed": 10,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "collectives",
+      "record": "collective-acceptance-results.json",
+      "executed": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "name": "analytical",
+      "record": "analytical-results-final.json",
+      "executed": 1,
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "exit_code": 0
+}

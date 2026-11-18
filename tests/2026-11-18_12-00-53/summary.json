@@ -1,0 +1,15 @@
+{
+  "planned": 1,
+  "executed": 1,
+  "passed": 1,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 0,
+  "artifacts": [
+    "SimAI_flowsim",
+    "libflowsim_bridge.so",
+    "libsimccl_plan.so"
+  ],
+  "exit_code": 0,
+  "wall_clock_seconds": 21.463147
+}

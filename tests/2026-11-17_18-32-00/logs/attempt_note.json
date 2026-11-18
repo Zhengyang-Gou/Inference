@@ -1,0 +1,9 @@
+{
+  "status": "failed_attempt",
+  "note": "The harness passed all 18 cases here, then crashed while writing meta.json: REPO_DIR became a local variable in main() after adding a --sim-dir override, so build_source_manifest() raised UnboundLocalError and summary.json was never written. Build artifacts (attempt 1 GPUType error, attempt 2 success) are valid. Superseded by the next timestamped directory.",
+  "build_logs": [
+    "logs/build-attempt-1.log",
+    "logs/build-attempt-2.log"
+  ],
+  "superseded_by": "later tests/2026-11-17_* stage D directory"
+}

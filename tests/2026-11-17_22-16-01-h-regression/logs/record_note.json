@@ -1,0 +1,7 @@
+{
+  "stage": "A-G",
+  "status": "superseded",
+  "reason": "Subdirectory names did not satisfy independent verifiers that require timestamp-named run directories; per-stage reruns were created as 2026-11-17_22-17-* directories.",
+  "superseded_by": "tests/2026-11-17_22-17-*",
+  "recorded_at": "2026-11-17T22:18:24+08:00"
+}

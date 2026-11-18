@@ -1,0 +1,161 @@
+{
+  "planned": 5,
+  "executed": 5,
+  "passed": 5,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 0,
+  "cases": [
+    {
+      "name": "registered-model",
+      "status": "passed",
+      "details": {
+        "vidur_class": "Qwen3Moe235BA22BModelConfig",
+        "model": "qwen3-235b-a22b",
+        "layers": 94,
+        "experts": 128,
+        "top_k": 8,
+        "bytes_per_token_per_layer": 2048,
+        "num_layers": 94,
+        "hidden_size": 4096,
+        "num_attention_heads": 64,
+        "num_kv_heads": 4,
+        "head_dim": 128,
+        "max_context_tokens": 262144,
+        "vocab_size": 151936
+      }
+    },
+    {
+      "name": "projection-schema",
+      "status": "passed",
+      "details": {
+        "negative_cases": [
+          {
+            "path": "model.hidden_size",
+            "code": "CONFIG_OUT_OF_RANGE"
+          },
+          {
+            "path": "model.query_projection_size",
+            "code": "CONFIG_OUT_OF_RANGE"
+          }
+        ],
+        "legacy_roundtrip": true
+      }
+    },
+    {
+      "name": "layer_ready",
+      "status": "passed",
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-08/inputs/configs/scenarios/qwen3-235b-64gpu-ready.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-08/results/layer_ready",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+        "--profile",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-08/inputs/profiles/compute/linear-synthetic.json"
+      ],
+      "exit_code": 0,
+      "wall_s": 10.014433364383876,
+      "simulated_ns": 6555594543,
+      "requests": 3,
+      "tokens": 18,
+      "ep_exchanges": 3384,
+      "flows": 25314,
+      "network_bytes": 410015973376,
+      "kv_bytes": 6505365504,
+      "per_request": [
+        {
+          "id": "long-29",
+          "prompt_tokens": 16384,
+          "ttft_ns": 6548669863,
+          "first_itl_ns": 1846070,
+          "kv_transfers": 94,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "long-37",
+          "prompt_tokens": 16384,
+          "ttft_ns": 6552602483,
+          "first_itl_ns": 1834490,
+          "kv_transfers": 94,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "short",
+          "prompt_tokens": 1024,
+          "ttft_ns": 494089908,
+          "first_itl_ns": 1228178,
+          "kv_transfers": 94,
+          "kv_bytes": 197132288
+        }
+      ]
+    },
+    {
+      "name": "prefill_done",
+      "status": "passed",
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-08/inputs/configs/scenarios/qwen3-235b-64gpu-ready.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-08/results/prefill_done",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+        "--profile",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-08/inputs/profiles/compute/linear-synthetic.json",
+        "--kv-after-prefill"
+      ],
+      "exit_code": 0,
+      "wall_s": 9.189159574918449,
+      "simulated_ns": 6601069414,
+      "requests": 3,
+      "tokens": 18,
+      "ep_exchanges": 3384,
+      "flows": 25035,
+      "network_bytes": 410015973376,
+      "kv_bytes": 6505365504,
+      "per_request": [
+        {
+          "id": "long-29",
+          "prompt_tokens": 16384,
+          "ttft_ns": 6472368064,
+          "first_itl_ns": 123300978,
+          "kv_transfers": 1,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "long-37",
+          "prompt_tokens": 16384,
+          "ttft_ns": 6476464564,
+          "first_itl_ns": 123447280,
+          "kv_transfers": 1,
+          "kv_bytes": 3154116608
+        },
+        {
+          "id": "short",
+          "prompt_tokens": 1024,
+          "ttft_ns": 479882670,
+          "first_itl_ns": 5128880,
+          "kv_transfers": 1,
+          "kv_bytes": 197132288
+        }
+      ]
+    },
+    {
+      "name": "equal-bytes",
+      "status": "passed"
+    }
+  ]
+}

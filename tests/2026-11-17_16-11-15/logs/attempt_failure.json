@@ -1,0 +1,16 @@
+{
+  "attempt": 1,
+  "status": "incomplete",
+  "reason": "harness crashed while writing results/case_results.json because a Decimal assertion value was not JSON serialisable",
+  "observed_case_failures": [
+    "A15 prediction_disabled_default expected False but the applied default is recorded at policy.prediction",
+    "A18 rank_token expectation used the instance prefix instead of the rank kind"
+  ],
+  "note": "Directory kept as the failed first attempt; a separate timestamped directory records the fixed re-run.",
+  "missing_artifacts": [
+    "meta.json",
+    "summary.json",
+    "results/case_results.json"
+  ],
+  "traceback_tail": "TypeError: Object of type Decimal is not JSON serializable at checklist.write_case_documents"
+}

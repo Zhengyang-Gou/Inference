@@ -1,0 +1,49 @@
+{
+  "purpose": "Repair verification after explicit Vidur dependency installation; original boundary and expanded checks",
+  "started_at": "2026-11-17T19:49:19.045461+08:00",
+  "timezone": "Asia/Shanghai",
+  "status": "completed",
+  "previous_attempt": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-42-46",
+  "commands": [
+    {
+      "command": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-49-19/scripts/boundary_probes.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-49-19",
+      "exit_code": 0
+    },
+    {
+      "command": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-49-19/scripts/extended_checks.py"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-49-19",
+      "exit_code": 0
+    }
+  ],
+  "environment": {
+    "conda": "simai",
+    "SIMAI_DUMP_DETAILED_FLOWS": "0",
+    "networkx": "3.1"
+  },
+  "actual_counts": {
+    "planned": 72,
+    "executed": 72,
+    "passed": 72,
+    "failed": 0,
+    "skipped": 0,
+    "not_executed": 0
+  },
+  "source_identity": "source_manifest.json"
+}

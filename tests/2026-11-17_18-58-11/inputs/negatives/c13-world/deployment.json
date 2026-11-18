@@ -1,0 +1,53 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "world-mismatch",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage C mapping fixture"
+  },
+  "instances": [
+    {
+      "role": "prefill",
+      "model": "llama-3.1-8b",
+      "topology": "node",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            0,
+            1
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 2,
+        "ep": 1,
+        "dp": 1
+      },
+      "id": "p0"
+    },
+    {
+      "role": "decode",
+      "model": "llama-3.1-8b",
+      "topology": "node",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            2,
+            3
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      },
+      "id": "d0"
+    }
+  ]
+}

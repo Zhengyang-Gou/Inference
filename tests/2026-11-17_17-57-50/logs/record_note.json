@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "A evidence recorded before stage D. Stage D added COMM_* error codes to contracts.py, so this directory source_manifest hash no longer matches the tree. Re-run of the same plan against current source is tests/2026-11-17_18-39-12 (27/27 cases, 29/29 checks).",
+  "superseded_by": "tests/2026-11-17_18-39-12"
+}

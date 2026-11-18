@@ -1,0 +1,55 @@
+{
+  "planned": 41,
+  "executed": 41,
+  "passed": 41,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 0,
+  "total_cuda_samples": 369,
+  "profile": "qwen3-235b-a5000-bf16",
+  "device": "NVIDIA RTX A5000",
+  "held_out_interpolation": [
+    {
+      "series": "attention_prefill",
+      "input": 1536,
+      "observed_ns": 3708928,
+      "estimated_ns": 3923456,
+      "absolute_relative_error_pct": 5.7840971838763116
+    },
+    {
+      "series": "attention_prefill",
+      "input": 12288,
+      "observed_ns": 61910015,
+      "estimated_ns": 66879488,
+      "absolute_relative_error_pct": 8.026929084090836
+    },
+    {
+      "series": "attention_decode",
+      "input": 1536,
+      "observed_ns": 291840,
+      "estimated_ns": 293824,
+      "absolute_relative_error_pct": 0.6798245614035088
+    },
+    {
+      "series": "attention_decode",
+      "input": 12288,
+      "observed_ns": 331456,
+      "estimated_ns": 330592,
+      "absolute_relative_error_pct": 0.2606680826414366
+    },
+    {
+      "series": "experts",
+      "input": 192,
+      "observed_ns": 579584,
+      "estimated_ns": 576848,
+      "absolute_relative_error_pct": 0.47206272084805656
+    },
+    {
+      "series": "experts",
+      "input": 3072,
+      "observed_ns": 1355776,
+      "estimated_ns": 1337232,
+      "absolute_relative_error_pct": 1.3677775679758308
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "run_id": "stage-e-2026-11-17_19-14-33",
+  "stage": "E",
+  "purpose": "Stage E acceptance: layer compute segments, dependency-driven execution, local batch overlap and per-layer KV readiness",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T19:15:13.197358+08:00",
+  "finished_at": "2026-11-17T19:15:13.417437+08:00",
+  "wall_clock_s": 0.127999,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33/scripts/run_stage_e.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33/build/flowsim"
+      ],
+      "started_at": "2026-11-17T19:15:13.197358+08:00",
+      "finished_at": "2026-11-17T19:15:13.409955+08:00",
+      "exit_code": 0,
+      "wall_clock_s": 0.212597,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/configs/models/llama-3.1-8b.yaml": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552",
+    "simulation/profiles/compute/linear-synthetic.json": "ab5cfcc7d13ee869e91400040793fa7f114fb755e0bceae2c677bcc7d61bc2ba",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e01/scenario.json": "098d6e69665f3095ab23a5e972502e6fa0d6b1a92fb826ae100175c67d1af9fd",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e02/scenario.json": "45d476e072c7dd242852c11c5a9c5827f02f7717445c91a0543e41d2338cd848",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e03/scenario.json": "44677ed1355da50b4cddd9822bcb4ed2ca43cf5ab073540a228afa19014a5220",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e04/scenario.json": "439f87af97f27cc8ea22bbacc3e81a1b59c831a7ccba34f0f7f660f2f1235d57",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e05/scenario.json": "c669471e96165565e55a70284a1b8c26bcf6ec574000cb5984aa23e778f9467c",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e06/scenario.json": "dbf47471ff23e540899ebfc3975301799e12134c879d341c68890fc67e622165",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e07/scenario.json": "3d0f8811d6b4a66ce2a3a33d0fa84bc32fae2475ef6bb1980a021633f21accec",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e08/scenario.json": "4ffa531779164f5b8c4c5bc8e801e1feee7afc50e070d06ef41efede45aaa180",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e09/scenario.json": "22ceb8de4022d48c0842e298f2f874d47a3567ecf2b46581709d834067ce6987",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e10/scenario.json": "8a86008213f100792dd9072ad3bebb8a77b69b9a4cd222bca0cc6b869f51c353",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e13/scenario.json": "d82755127a731a880f4295703e3361c0df1e058c802d2bdcaf6b97057cd611bb",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e14/scenario.json": "590c12d687be7e2d242f5458c239794d75efeae89609ec520a801ea3622377d8",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e15/scenario.json": "dd17174a25535013fee24bdeafe30c030c071b22fe0af0930a4de9acdcc68c8c",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e17/scenario.json": "87ffbaac5878b20d17b3f9c0abf94d8e70d564fcc0a52b0dab8e814283cfb246",
+    "simulation/tests/2026-11-17_19-14-33/inputs/negatives/e18/scenario.json": "1d93a82bad4304b15d455418bd31fd9893a34291fe2166aaa09a9b4712890a03"
+  },
+  "seed": 1,
+  "exit_statuses": [
+    0
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33",
+  "bridge_sha256": "1e7b2be126e7ffb59eff6b58a1565204d0009f9c658a55050dd8b3a976dafa28",
+  "plan_sha256": "b244ee5eaec7edc1c4eb27be7cc4a918512392cae42f8e536fe1c13a9d194b85",
+  "bridge_path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33/build/flowsim/simai_flowsim/libflowsim_bridge.so",
+  "plan_path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33/build/flowsim/simai_flowsim/libsimccl_plan.so",
+  "compute_profiles": {
+    "hand": {
+      "kind": "linear",
+      "id": "e-hand-1000-2000",
+      "source": "synthetic",
+      "includes_communication": false,
+      "attention_base_ns": 1000,
+      "attention_per_token_ns": 0,
+      "mlp_base_ns": 2000,
+      "mlp_per_token_ns": 0,
+      "description": "fixed per-layer cost, hand-checkable"
+    },
+    "zero": {
+      "kind": "linear",
+      "id": "e-zero-compute",
+      "source": "synthetic",
+      "includes_communication": false,
+      "attention_base_ns": 0,
+      "attention_per_token_ns": 0,
+      "mlp_base_ns": 0,
+      "mlp_per_token_ns": 0,
+      "description": "zero compute cost; isolates the network path"
+    },
+    "scaled": {
+      "kind": "linear",
+      "id": "e-scaled",
+      "source": "synthetic",
+      "includes_communication": false,
+      "attention_base_ns": 1000,
+      "attention_per_token_ns": 250,
+      "mlp_base_ns": 2000,
+      "mlp_per_token_ns": 500,
+      "description": "linear in tokens, still synthetic"
+    }
+  },
+  "build": {
+    "command": [
+      "bash",
+      "scripts/build.sh",
+      "-c",
+      "flowsim",
+      "--build-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-14-33/build/flowsim",
+      "--jobs",
+      "4"
+    ],
+    "exit_code": 0,
+    "log": "logs/build-attempt-1.log",
+    "note": "built in this directory before the harness ran"
+  },
+  "build_logs": [
+    "logs/build-attempt-1.log"
+  ],
+  "independent_verification": {
+    "script": "scripts/verify_stage_e.py",
+    "status": "passed",
+    "checks_passed": 44,
+    "checks_total": 44,
+    "report": "results/independent_check.json"
+  }
+}

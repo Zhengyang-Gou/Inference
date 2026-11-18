@@ -1,0 +1,21 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "c15-tp-mismatch-w",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage C mapping fixture"
+  },
+  "seed": 1,
+  "time_unit": "ms",
+  "arrival_model": "explicit",
+  "slo": "interactive",
+  "requests": [
+    {
+      "id": "r0",
+      "arrival": 0.0,
+      "prompt_tokens": 128,
+      "max_output_tokens": 8
+    }
+  ]
+}
