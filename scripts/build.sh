@@ -76,10 +76,15 @@ case "$1" in
 -l|--clean)
     cleanup_build "$2";;
 -c|--compile)
-    compile "$2";;
+    if [ "$2" = "flowsim" ]; then
+        shift 2
+        "${SCRIPT_DIR}/build_flowsim.sh" "$@"
+    else
+        compile "$2"
+    fi;;
 -h|--help|*)
     printf -- "help message\n"
-    printf -- "-c|--compile mode supported ns3/phy/analytical  (example:./build.sh -c ns3)\n"
+    printf -- "-c|--compile mode supported ns3/phy/analytical/flowsim  (example:./build.sh -c ns3)\n"
     printf -- "-l|--clean  (example:./build.sh -l ns3)\n"
     printf -- "-lr|--clean-result mode  (example:./build.sh -lr ns3)\n"
 esac
