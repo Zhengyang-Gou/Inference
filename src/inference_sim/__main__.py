@@ -1,0 +1,520 @@
+"""Application entry point: run one scenario end to end.
+
+    python -m inference_sim run --scenario configs/scenarios/<name>.yaml \\
+        --run-dir <dir> --build-dir <dir> [--stage G]
+
+The command writes a configuration snapshot, per-request and per-token records,
+and a summary.  It exits non-zero when a request did not finish: an incomplete
+run must never look like a successful one.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .bridge import FlowEngine, UnifiedClock, load_default_library
+from .cluster import build_layout
+from .communication import CommunicationManager, load_planner_library
+from .config import load_scenario
+from .execution import ComputeProfile, StageExecutor, load_compute_profile
+from .kv import KvCatalog, KvGeometry
+from .network import GatePolicy, KvStartGate, NetworkObserver
+from .metrics.eventlog import EventLog
+from .prediction import LatencyPredictor, RequestPlan, build_snapshot
+from .requests import FixedBindingPipeline, InstanceRuntime, RequestSpec
+from .resources import MemoryLedger
+
+
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_json(path: Path, payload) -> None:
+    from .metrics.runinfo import write_json
+
+    write_json(path, payload)
+
+
+def _profile(path: Path | None) -> ComputeProfile:
+    if path is None:
+        path = Path(__file__).resolve().parents[2] / "profiles" / "compute" / "linear-synthetic.json"
+    return load_compute_profile(_read_json(path))
+
+
+def run(args: argparse.Namespace) -> int:
+    scenario_path = Path(args.scenario).resolve()
+    run_dir = Path(args.run_dir).resolve()
+    build_dir = Path(args.build_dir).resolve()
+    (run_dir / "logs").mkdir(parents=True, exist_ok=True)
+    (run_dir / "results").mkdir(parents=True, exist_ok=True)
+
+    bundle = load_scenario(scenario_path, stage=args.stage)
+    kv_after_prefill = getattr(args, "kv_after_prefill", False)
+    if kv_after_prefill and (bundle.active_policy.kv_gate_mode != "ready"
+                             or getattr(args, "gate_window_ns", None)):
+        raise SystemExit("--kv-after-prefill requires ready mode without a KV gate")
+    layout = build_layout(bundle)
+    profile_path = Path(args.profile).resolve() if args.profile else None
+    if profile_path is None and bundle.scenario.compute_profile:
+        profile_path = (scenario_path.parent / bundle.scenario.compute_profile).resolve()
+    profile = _profile(profile_path)
+
+    bridge_lib = load_default_library(build_dir)
+    planner_lib = load_planner_library(build_dir)
+
+    fabric = layout.fabric
+    engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count)
+    fabric.start(engine)
+    log = EventLog(run_id=f"run-{run_dir.name}", config_digest=bundle.digest)
+    log.begin_run(payload={"scenario": scenario_path.name, "stage": bundle.stage})
+    clock = UnifiedClock(engine, log=log, flow_prefix="g")
+    manager = CommunicationManager(clock=clock, layout=layout, library_path=planner_lib)
+
+    domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
+    ledger = MemoryLedger(domains)
+
+    bindings = {item.request: item for item in bundle.scenario.bindings}
+    policy = bundle.active_policy
+    joint = policy.binding_mode == "window"
+    current_stage = args.stage in ("K", "L", "M")
+    deploy = tuple(bundle.instance(item.value) for item in layout.instances)
+    if joint:
+        if bindings:
+            raise SystemExit("window mode requires an empty scenario.bindings list")
+        prefill_instance = next((item for item in deploy if item.role == "prefill"), None)
+        decode_instance = next((item for item in deploy if item.role == "decode"), None)
+        if prefill_instance is None or decode_instance is None:
+            raise SystemExit("window mode requires prefill and decode instances")
+    else:
+        if not bindings:
+            raise SystemExit("scenario has no fixed P/D bindings; stage G requires them")
+        first = next(iter(bindings.values()))
+        prefill_instance = bundle.instance(first.prefill_instance)
+        decode_instance = bundle.instance(first.decode_instance)
+        if not current_stage and any((item.prefill_instance, item.decode_instance)
+                != (prefill_instance.id, decode_instance.id) for item in bindings.values()):
+            raise SystemExit("stage G runs one fixed P/D pair per process")
+    model = bundle.model(prefill_instance.model)
+    instances = deploy if current_stage else (prefill_instance, decode_instance)
+    if any(item.model != model.id or item.parallel.tp != prefill_instance.parallel.tp
+           for item in instances):
+        raise SystemExit("P/D instances must share a model and tensor-parallel layout")
+    prefill_id, decode_id = prefill_instance.id, decode_instance.id
+
+    geometry = KvGeometry.from_model(model, shards=prefill_instance.parallel.tp)
+    layers = tuple(range(model.num_layers))
+
+    def executor_for(instance) -> StageExecutor:
+        return StageExecutor(
+            clock=clock,
+            layout=layout,
+            manager=manager,
+            instance=instance,
+            model=model,
+            stage=0,
+            layers=layers,
+            profile=profile,
+            tp_size=instance.parallel.tp,
+            tp_group=f"{instance.id}/tp/dp0-pp0-ep0" if instance.parallel.tp > 1 else None,
+            overlap="across_batches",
+        )
+
+    runtimes = {
+        instance.id: InstanceRuntime(
+            instance=instance, executor=executor_for(instance),
+            catalog=KvCatalog(ledger, geometry), ledger=ledger, layers=layers,
+        )
+        for instance in instances
+    }
+    prefill_runtime = runtimes[prefill_id]
+    decode_runtime = runtimes[decode_id]
+    gate = None
+    scheduler = None
+    gate_mode = getattr(args, "gate_mode", "fifo") or "fifo"
+    gate_window = getattr(args, "gate_window_ns", None)
+    if current_stage and gate_window is None:
+        from .contracts import time_to_ns
+
+        gate_mode = policy.kv_gate_mode
+        if gate_mode != "ready":
+            gate_window = time_to_ns(policy.kv_budget_window_ms, "ms")
+    gate_policy = None
+    if gate_window:
+        explicit_gate = bool(getattr(args, "gate_window_ns", None))
+        gate_policy = GatePolicy(
+            window_ns=gate_window,
+            safety_margin_milli=args.gate_safety_milli if explicit_gate else round(policy.kv_safety_margin * 1000),
+            collective_reserve_milli=args.gate_reserve_milli,
+            max_concurrent_flows=args.gate_concurrency if explicit_gate else policy.kv_concurrency,
+        )
+        gate = KvStartGate(NetworkObserver(engine, layout), gate_policy, on_start=lambda block: None)
+    observer = NetworkObserver(engine, layout)
+
+    pipeline = FixedBindingPipeline(
+        clock=clock,
+        layout=layout,
+        model=model,
+        geometry=geometry,
+        prefill=prefill_runtime,
+        decode=decode_runtime,
+        log=log,
+        gate=gate,
+        runtimes=runtimes,
+        kv_after_prefill=kv_after_prefill,
+    )
+
+    workload = bundle.active_workload
+    timeout_ns = getattr(args, "request_timeout_ns", None)
+    joint_binder = None
+    if joint or (gate is not None and gate_mode == "slo"):
+        default_slo = bundle.slos.get(workload.slo)
+        if default_slo is None:
+            raise SystemExit("window scheduling and SLO ordering require a default workload SLO")
+        request_limits = {
+            request.id: (bundle.slos[request.slo or workload.slo].ttft_ns,
+                         bundle.slos[request.slo or workload.slo].itl_ns)
+            for request in workload.requests
+        }
+
+        def make_predictor():
+            return LatencyPredictor(
+                layout=layout, model=model, profile=profile,
+                prefill=prefill_instance, decode=decode_instance, build_dir=build_dir,
+                gate_policy=gate_policy, instances=instances if current_stage else None,
+                kv_after_prefill=kv_after_prefill,
+            )
+
+    if gate is not None and gate_mode == "slo":
+        from .scheduling import SloKvOrderer, SloOrderPolicy
+
+        scheduler = SloKvOrderer(
+            policy=SloOrderPolicy(
+                default_ttft_limit_ns=default_slo.ttft_ns,
+                default_itl_limit_ns=default_slo.itl_ns,
+                aging_milli=getattr(args, "gate_slo_aging_milli", 1000),
+                max_wait_ns=int(getattr(args, "gate_slo_max_wait_ms", 10.0) * 1_000_000),
+                poll_interval_ns=int(getattr(args, "gate_slo_poll_ms", 1.0) * 1_000_000),
+                request_limits=request_limits,
+            ),
+            predictor=make_predictor(), clock=clock, pipeline=pipeline,
+            observer=observer, gate=gate,
+        )
+
+    prefixes = {}
+    if joint:
+        from .contracts import time_to_ns
+        from .scheduling.binding import WindowBinder, WindowPolicy
+
+        if getattr(args, "predict", False):
+            raise SystemExit("window mode writes per-decision predictions to binding_decisions.json")
+        if args.binding_prefixes:
+            prefixes = _read_json(Path(args.binding_prefixes))
+            request_ids = {request.id for request in workload.requests}
+            if not isinstance(prefixes, dict) or not prefixes.keys() <= request_ids or any(
+                not isinstance(value, str) or not value for value in prefixes.values()
+            ):
+                raise SystemExit("binding prefixes must map known request IDs to nonempty identical-prompt labels")
+        joint_binder = WindowBinder(
+            pipeline=pipeline, clock=clock, observer=observer, predictor=make_predictor(),
+            policy=WindowPolicy(
+                window_ns=time_to_ns(policy.binding_window_ms, "ms"),
+                max_wait_ns=time_to_ns(policy.binding_max_wait_ms, "ms"),
+                early_ns=args.binding_early_ns,
+                dispatch_cost_ns=args.binding_dispatch_ns,
+                evaluation_budget=args.binding_budget,
+                protect_existing=not args.binding_no_protection,
+            ),
+            limits=request_limits,
+        )
+
+    for request in workload.requests:
+        binding = bindings.get(request.id)
+        if not joint and binding is None:
+            raise SystemExit(f"request {request.id} has no fixed binding")
+        arrival = workload.arrival_ns(request)
+        spec = RequestSpec(
+            id=request.id, arrival_ns=arrival, prompt_tokens=request.prompt_tokens,
+            max_output_tokens=request.max_output_tokens,
+            prefill_instance=binding.prefill_instance if binding else "",
+            decode_instance=binding.decode_instance if binding else "",
+            deadline_ns=None if timeout_ns is None else arrival + timeout_ns,
+            prefix=prefixes.get(request.id),
+        )
+        if joint_binder is not None:
+            joint_binder.submit(spec)
+        else:
+            pipeline.submit(spec)
+
+    prediction = None
+    if getattr(args, "predict", False):
+        predictor = LatencyPredictor(
+            layout=layout,
+            model=model,
+            profile=profile,
+            prefill=prefill_instance,
+            decode=decode_instance,
+            build_dir=build_dir,
+            gate_policy=gate_policy,
+            overlap="across_batches",
+            instances=instances if current_stage else None,
+            kv_after_prefill=kv_after_prefill,
+        )
+        candidates = [
+            RequestPlan(
+                id=request.id,
+                arrival_ns=workload.arrival_ns(request),
+                prompt_tokens=request.prompt_tokens,
+                max_output_tokens=request.max_output_tokens,
+                prefill_instance=bindings[request.id].prefill_instance,
+                decode_instance=bindings[request.id].decode_instance,
+            )
+            for request in workload.requests
+        ]
+        snapshot = build_snapshot(clock, pipeline, observer, gate)
+        prediction = predictor.predict(replay=[], candidates=candidates, snapshot=snapshot)
+        _write_json(
+            run_dir / "predictions.json",
+            {
+                "snapshot": snapshot,
+                "prediction": prediction.to_document(),
+                "shadow_runs": predictor.shadow_runs,
+                "shadow_python_events": predictor.wall_clock_events,
+            },
+        )
+
+    report = pipeline.run()
+    log.end_run(clock.now_ns())
+
+    _write_json(
+        run_dir / "config_snapshot.json",
+        {
+            "scenario": bundle.snapshot(),
+            "layout": layout.snapshot(),
+            "profile": profile.to_document(),
+            "geometry": geometry.to_document(),
+            "kv_transfer_timing": "prefill_done" if kv_after_prefill else "layer_ready",
+            "memory_domains": {name: domain.to_document() for name, domain in ledger.domains.items()},
+        },
+    )
+    _write_json(run_dir / "requests.json", report.to_document())
+    with (run_dir / "tokens.jsonl").open("w", encoding="utf-8") as handle:
+        for record in report.requests:
+            for token_index, when in enumerate(record.token_ns):
+                handle.write(
+                    json.dumps(
+                        {"request": record.id, "token": token_index, "emit_ns": when},
+                        sort_keys=True,
+                    )
+                    + "\n"
+                )
+    with (run_dir / "results" / "event_log.jsonl").open("w", encoding="utf-8") as handle:
+        for event in log.events:
+            handle.write(
+                json.dumps(
+                    {
+                        "seq": event.seq,
+                        "sim_time_ns": event.sim_time_ns,
+                        "kind": event.kind.value,
+                        "request": event.request.token if event.request else None,
+                        "kv_block": event.kv_block.token if event.kv_block else None,
+                        "batch": event.batch.token if event.batch else None,
+                        "layer": event.layer.token if event.layer else None,
+                        "operation": event.operation.token if event.operation else None,
+                        "payload": dict(event.payload),
+                    },
+                    sort_keys=True,
+                )
+                + "\n"
+            )
+
+    violations = report.events.get("violations", [])
+    incomplete = [record.id for record in report.requests if not record.terminal]
+    failed = [
+        record.id for record in report.requests if record.state.value in ("cancelled", "timed_out")
+    ]
+    rejected = sorted(item for item, result in joint_binder.outcomes.items()
+                      if result["state"] == "rejected") if joint_binder is not None else []
+    summary = {
+        "scenario": scenario_path.name,
+        "stage": bundle.stage,
+        "requests": len(workload.requests),
+        "finished": sum(1 for record in report.requests if record.state.value == "finished"),
+        "incomplete": incomplete,
+        "cancelled_or_timed_out": failed,
+        "tokens": sum(record.emitted for record in report.requests),
+        "simulated_time_ns": clock.now_ns(),
+        "complete": report.complete and not rejected,
+        "violations": violations,
+        "ledger": ledger.snapshot(),
+        "requests_detail": [record.to_document() for record in report.requests],
+    }
+    if current_stage:
+        summary["engine"] = engine.stats()
+        summary["ledger_peaks"] = {
+            domain: max((entry["occupied_bytes"] + entry["reserved_bytes"]
+                         for entry in ledger.audit() if entry["domain"] == domain), default=0)
+            for domain in ledger.domains
+        }
+        summary["rejected"] = rejected
+        _write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
+    if args.stage == "M":
+        _write_json(run_dir / "results" / "expert_exchanges.json", [operation.to_document()
+                    for operation in manager.operations if operation.op in ("ep_dispatch", "ep_combine")])
+        _write_json(run_dir / "results" / "execution.json", {
+            name: runtime.executor.report().to_document() for name, runtime in runtimes.items()
+        })
+    if joint_binder is not None:
+        _write_json(run_dir / "binding_decisions.json", joint_binder.to_document())
+    if gate is not None:
+        summary["gate"] = gate.to_document()
+    if scheduler is not None:
+        summary["kv_scheduler"] = scheduler.to_document()
+    if prediction is not None:
+        summary["prediction"] = _prediction_errors(report, prediction)
+    _write_json(run_dir / "run_summary.json", summary)
+    if prediction is not None:
+        _write_json(
+            run_dir / "results" / "prediction_errors.json",
+            summary["prediction"],
+        )
+
+    manager.close()
+    if not engine.destroyed:
+        engine.destroy()
+
+    if violations:
+        print(f"inference_sim: {len(violations)} internal violations", file=sys.stderr)
+        return 3
+    if incomplete:
+        print(
+            "inference_sim: run incomplete; requests without a terminal state: " + ", ".join(incomplete),
+            file=sys.stderr,
+        )
+        return 2
+    if failed or rejected:
+        print(
+            "inference_sim: run finished with non-completed requests: " + ", ".join(failed + rejected),
+            file=sys.stderr,
+        )
+        return 4
+    return 0
+
+
+def _prediction_errors(report, prediction) -> dict:
+    """Compare predicted F/H/I against the finished run; N/A for the rest."""
+
+    by_request = {item.request: item for item in prediction.requests}
+    entries = []
+    for record in report.requests:
+        predicted = by_request.get(record.id)
+        if predicted is None:
+            continue
+        actual_inter = record.inter_token_ns()
+        actual = {
+            "ttft_ns": record.ttft_ns if record.token_ns else None,
+            "handoff_ns": actual_inter[0] if len(actual_inter) >= 1 else None,
+            "max_itl_ns": max(actual_inter[1:]) if len(actual_inter) >= 2 else None,
+        }
+        row = {
+            "request": record.id,
+            "state": record.state.value,
+            "predicted_state": predicted.final_state,
+            "metrics": {},
+        }
+        for metric, value in actual.items():
+            predicted_value = getattr(
+                predicted,
+                {
+                    "ttft_ns": "predicted_ttft_ns",
+                    "handoff_ns": "predicted_handoff_ns",
+                    "max_itl_ns": "predicted_max_itl_ns",
+                }[metric],
+            )
+            if value is None or predicted_value is None or record.state.value != "finished":
+                row["metrics"][metric] = {
+                    "actual_ns": value,
+                    "predicted_ns": predicted_value,
+                    "applicable": False,
+                }
+                continue
+            absolute = predicted_value - value
+            row["metrics"][metric] = {
+                "actual_ns": value,
+                "predicted_ns": predicted_value,
+                "applicable": True,
+                "error_ns": absolute,
+                "relative": (absolute / value) if value else None,
+                "within_margin": abs(absolute) <= predicted.margin_ns,
+            }
+        entries.append(row)
+    applicable = [
+        metric
+        for row in entries
+        for metric in row["metrics"].values()
+        if metric.get("applicable")
+    ]
+    return {
+        "requests": entries,
+        "samples": len(applicable),
+        "max_abs_error_ns": max((abs(m["error_ns"]) for m in applicable), default=0),
+        "all_within_margin": all(m.get("within_margin", False) for m in applicable),
+        "agreement": dict(prediction.agreement),
+    }
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="inference_sim", description="P/D inference simulator")
+    sub = parser.add_subparsers(dest="command", required=True)
+    run_parser = sub.add_parser("run", help="execute one scenario end to end")
+    run_parser.add_argument("--scenario", required=True, help="scenario YAML/JSON path")
+    run_parser.add_argument("--run-dir", required=True, help="directory for outputs")
+    run_parser.add_argument("--build-dir", required=True, help="directory holding the flowSim libraries")
+    run_parser.add_argument("--stage", default="G", help="capability stage to load the scenario under")
+    run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
+    run_parser.add_argument("--kv-after-prefill", action="store_true",
+                            help="send one full-prompt KV flow per shard after prefill (ready mode)")
+    run_parser.add_argument("--gate-window-ns", type=int, default=None,
+                            help="enable KV start gating with this byte window (nanoseconds)")
+    run_parser.add_argument("--gate-safety-milli", type=int, default=200)
+    run_parser.add_argument("--gate-reserve-milli", type=int, default=300)
+    run_parser.add_argument("--gate-concurrency", type=int, default=4)
+    run_parser.add_argument(
+        "--gate-mode",
+        choices=("fifo", "slo"),
+        default="fifo",
+        help="pending-KV ordering: fifo (stage H) or slo margin ranking (stage J)",
+    )
+    run_parser.add_argument("--gate-slo-aging-milli", type=int, default=1000)
+    run_parser.add_argument("--gate-slo-max-wait-ms", type=float, default=10.0)
+    run_parser.add_argument("--gate-slo-poll-ms", type=float, default=1.0)
+    run_parser.add_argument(
+        "--predict",
+        action="store_true",
+        help="predict F/H/I for the whole workload before running and record the error report (stage I)",
+    )
+    run_parser.add_argument(
+        "--request-timeout-ns",
+        type=int,
+        default=None,
+        help="per-request deadline after arrival; a missed deadline makes the run non-successful",
+    )
+    run_parser.add_argument("--binding-early-ns", type=int, default=0)
+    run_parser.add_argument("--binding-dispatch-ns", type=int, default=0)
+    run_parser.add_argument("--binding-budget", type=int, default=64)
+    run_parser.add_argument("--binding-no-protection", action="store_true")
+    run_parser.add_argument("--binding-prefixes", help="JSON request-to-identical-prompt labels")
+    run_parser.set_defaults(func=run)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

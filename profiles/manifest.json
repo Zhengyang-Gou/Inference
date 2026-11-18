@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "status": "synthetic_and_measured",
+  "entries": [
+    {
+      "id": "linear-synthetic-1000ns",
+      "path": "compute/linear-synthetic.json",
+      "kind": "compute",
+      "source": "synthetic",
+      "model": "none (applies to any model structure)",
+      "hardware": "none",
+      "unit": "nanosecond",
+      "scope": "layer execute-time dependency checks in stage E only",
+      "includes_communication": false,
+      "validated_by": "simulation/tests/<stage E run>/summary.json",
+      "note": "Invented round numbers. No measurement, no calibration, no hardware claim."
+    },
+    {
+      "id": "qwen3-235b-a5000-bf16",
+      "path": "compute/qwen3-235b-a5000-bf16.json",
+      "kind": "compute",
+      "source": "measured",
+      "model": "Qwen3-235B-A22B",
+      "hardware": "single NVIDIA RTX A5000 (SM86)",
+      "unit": "nanosecond",
+      "scope": "BF16 TP1 per-layer kernel timings, local expert shapes for EP32",
+      "includes_communication": false,
+      "validated_by": "simulation/tests/2026-11-18_14-24-11/summary.json",
+      "raw_measurements": "simulation/tests/2026-11-18_14-22-43/results/measurements.json",
+      "note": "9 CUDA-event samples per shape, 35 profile shapes and 6 held-out shapes. Random BF16 tensors; PyTorch FlashAttention GQA and batched GEMM. No router, endpoint-stack, or cluster calibration."
+    }
+  ],
+  "description": "Pure compute profiles exclude communication, which flowSim simulates separately."
+}

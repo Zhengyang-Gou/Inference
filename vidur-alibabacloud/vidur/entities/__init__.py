@@ -1,14 +1,17 @@
-from vidur.entities.batch import Batch
-from vidur.entities.batch_stage import BatchStage
-from vidur.entities.cluster import Cluster
-from vidur.entities.execution_time import ExecutionTime
-from vidur.entities.replica import Replica
-from vidur.entities.request import Request
-# >
-from vidur.entities.task import Task
-from vidur.entities.node import Node
-from vidur.entities.flow import Flow
-# from vidur.entities.interconnect import Interc
+"""Public entities, imported on demand to avoid unrelated predictor side effects."""
+from importlib import import_module
 
-# __all__ = [Request, Replica, Batch, Cluster, BatchStage, ExecutionTime]
-__all__ = [Request, Replica, Batch, Cluster, BatchStage, ExecutionTime,Task,Node, Flow]
+_MODULES = {
+    "Batch": "batch", "BatchStage": "batch_stage", "Cluster": "cluster",
+    "ExecutionTime": "execution_time", "Replica": "replica", "Request": "request",
+    "Task": "task", "Node": "node", "Flow": "flow",
+}
+__all__ = list(_MODULES)
+
+
+def __getattr__(name):
+    if name not in _MODULES:
+        raise AttributeError(name)
+    value = getattr(import_module(f"vidur.entities.{_MODULES[name]}"), name)
+    globals()[name] = value
+    return value

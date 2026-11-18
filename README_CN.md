@@ -292,3 +292,12 @@ bash vidur-alibabacloud/examples/vidur-ali-scenarios/run_scenarios.sh --scenario
     <img src="./docs/images/simai_dingtalk.jpg" alt="SimAI 钉钉群" style="width: 300px; height: auto;">
     <img src="./docs/images/simai_wechat.jpeg" alt="SimAI 微信群" style="width: 300px; height: auto;">
 </div>
+
+
+## 本项目新增：flowSim 网络后端
+
+已在当前官方源码上接入 flowSim 网络后端，可执行 SimCCL 集合通信并注入共享链路的 KV 流。构建、模型边界和验证记录见 [flowSim 接入说明](docs/flowsim_backend.md)。
+
+## 本项目新增：请求级推理仿真开发文档
+
+请求级仿真的开发顺序、开发细则和验收要求统一从 [开发文档导航](docs/inference/README.md) 进入。2026-11-17 验收问题修复后 A～E 按实际范围重新验收通过，详见 [修复报告](docs/inference/ae_repair.md)：197 个用例、218 项独立核验通过，E 仅支持 TP 层执行与原生 Vidur 批次接入。F～L 仍待实现。后续按 [A～L 开发顺序](docs/inference/implementation_plan.md) 及用户授权实施。

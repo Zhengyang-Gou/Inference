@@ -1,3 +1,4 @@
+#include <stdexcept>
 /******************************************************************************
 This source code is licensed under the MIT license found in the
 LICENSE file in the root directory of this source tree.
@@ -296,7 +297,7 @@ Sys::Sys(
         "Unable to initialize the workload layer because it can not open the workload file");
     return;
   }
-  #if defined(NS3_MTP) || defined(NS3_MPI) || defined(PHY_MTP)
+  #if defined(NS3_MTP) || defined(NS3_MPI) || defined(PHY_MTP) || defined(SIMAI_FLOWSIM)
   result = mock_nccl_grobal_group_init();
   if(result == false) {
     sys_panic(
@@ -1184,7 +1185,19 @@ CollectivePhase Sys::generate_collective_phase(
               {
                 Sys::sysCriticalSection cs;
                 nccl_info = get_nccl_Info(comm_ps,data_size,collective_type);
-                ptr_FlowModels = generate_flow_model(comm_ps, data_size, collective_type); 
+                ptr_FlowModels = generate_flow_model(comm_ps, data_size, collective_type);
+                #ifdef SIMAI_FLOWSIM
+                if (!nccl_info) {
+                  cs.ExitSection();
+                  std::cerr << "flowSim error: unavailable SimCCL collective flow model" << std::endl;
+                  throw std::runtime_error("flowSim: unavailable SimCCL collective flow model");
+                }
+                if (nccl_info->algorithm == NCCL_ALGO_PAT) {
+                  cs.ExitSection();
+                  std::cerr << "flowSim error: upstream PAT flows lack receive/dependency metadata; use SIMAI_PAT_ENABLE=0 for an explicit Ring baseline" << std::endl;
+                  throw std::runtime_error("flowSim: unsupported PAT flow dependencies");
+                }
+                #endif
                 cs.ExitSection();
               }
               

@@ -1,0 +1,30 @@
+kind: topology
+schema_version: 1
+id: single-node-4gpu
+description: >-
+  Synthetic single-node, four-GPU fabric used only to validate identity, unit and
+  deployment mapping. Link bandwidth/latency are placeholders, not measurements.
+source:
+  type: synthetic
+  reference: "stage A template; replace with measured or documented fabric values before use in performance work"
+nodes:
+  - id: node0
+    rack: rack0
+    gpus:
+      - {index: 0, memory_bytes: 85899345920}
+      - {index: 1, memory_bytes: 85899345920}
+      - {index: 2, memory_bytes: 85899345920}
+      - {index: 3, memory_bytes: 85899345920}
+links:
+  - {src: node0/gpu0, dst: node0/gpu1, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu1, dst: node0/gpu0, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu0, dst: node0/gpu2, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu2, dst: node0/gpu0, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu0, dst: node0/gpu3, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu3, dst: node0/gpu0, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu1, dst: node0/gpu2, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu2, dst: node0/gpu1, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu1, dst: node0/gpu3, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu3, dst: node0/gpu1, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu2, dst: node0/gpu3, bandwidth_gbps: 450, latency_us: 0.5}
+  - {src: node0/gpu3, dst: node0/gpu2, bandwidth_gbps: 450, latency_us: 0.5}

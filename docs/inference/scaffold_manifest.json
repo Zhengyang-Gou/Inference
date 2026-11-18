@@ -1,0 +1,318 @@
+{
+  "created_at": "2026-11-17T10:40:10.095968+08:00",
+  "purpose": "Create approved directory scaffold and documentation only",
+  "status": "scaffold_created_modules_unimplemented",
+  "base_commit": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "new_directories": [
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge",
+    "simulation/configs",
+    "simulation/configs/deployments",
+    "simulation/configs/models",
+    "simulation/configs/policies",
+    "simulation/configs/slos",
+    "simulation/configs/topologies",
+    "simulation/configs/workloads",
+    "simulation/docs/inference",
+    "simulation/profiles",
+    "simulation/profiles/communication",
+    "simulation/profiles/compute",
+    "simulation/src",
+    "simulation/src/inference_sim",
+    "simulation/src/inference_sim/bridge",
+    "simulation/src/inference_sim/cluster",
+    "simulation/src/inference_sim/communication",
+    "simulation/src/inference_sim/execution",
+    "simulation/src/inference_sim/kv",
+    "simulation/src/inference_sim/metrics",
+    "simulation/src/inference_sim/network",
+    "simulation/src/inference_sim/prediction",
+    "simulation/src/inference_sim/requests",
+    "simulation/src/inference_sim/resources",
+    "simulation/src/inference_sim/scheduling",
+    "simulation/src/inference_sim/scheduling/binding",
+    "simulation/src/inference_sim/scheduling/kv"
+  ],
+  "created_files": 52,
+  "updated_existing_documents": 3,
+  "tests_executed": 0,
+  "builds_executed": 0,
+  "installations_executed": 0,
+  "protected_existing_files_unchanged": 21,
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 3569,
+      "sha256": "9100155c23ad342881b0c749d5dcda2ef5b8d0c4a12a047c7d35b324cf5a189b"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2989,
+      "sha256": "d799a9c19fb476a25f504f8eb5cdc6590d551963a04ae1b963b8e37ceb15a098"
+    },
+    {
+      "path": "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/README.md",
+      "bytes": 443,
+      "sha256": "87c98cbe281651fe9f39b83f7e967ed2d59ed5e71e4b41d4c3adec45676cdca5"
+    },
+    {
+      "path": "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.cc",
+      "bytes": 146,
+      "sha256": "f5651c5082f9d12c21ab956ddb9d600a47a0e26fffe60ee28d0deb2654f72868"
+    },
+    {
+      "path": "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.h",
+      "bytes": 158,
+      "sha256": "1d4b745c02916333837391b10af107b9a565d3234765444935ed86b7b45a97cc"
+    },
+    {
+      "path": "simulation/configs/README.md",
+      "bytes": 429,
+      "sha256": "354617e1677ccc0843e53c5998d9d411e62af2efb74c680a494c5c4026a5ab40"
+    },
+    {
+      "path": "simulation/configs/deployments/README.md",
+      "bytes": 260,
+      "sha256": "4bd4e204f18d79ba66b5610cbfdb1db3b474179ee11878bb2089f22b5ad9b028"
+    },
+    {
+      "path": "simulation/configs/models/README.md",
+      "bytes": 251,
+      "sha256": "8a9c4e115b744f239cb278441f209df35e7838a1aa924f1f4d66eeb5a291eb44"
+    },
+    {
+      "path": "simulation/configs/policies/README.md",
+      "bytes": 265,
+      "sha256": "4c698722a292a29e5c74004154169d264119f638b2c0b8f69a8ffeb8e5eaf3c7"
+    },
+    {
+      "path": "simulation/configs/slos/README.md",
+      "bytes": 237,
+      "sha256": "9ccad56f8ae9746e36c3a1dda8a5ac6c9e40f7686c557057810e8ef9a1807a12"
+    },
+    {
+      "path": "simulation/configs/topologies/README.md",
+      "bytes": 273,
+      "sha256": "324d382c8fbf6239811ef28c246ba76c030a76a8de53f145b9f99a961b93b628"
+    },
+    {
+      "path": "simulation/configs/workloads/README.md",
+      "bytes": 254,
+      "sha256": "8706234a72ea605bfc2973f279518a5d9df163a12345aadbc4e7b48e13640327"
+    },
+    {
+      "path": "simulation/docs/inference/README.md",
+      "bytes": 1058,
+      "sha256": "10944698992ee15ae87f6d83ed4d18a0548ed3a4b6395c6268b05044270930fb"
+    },
+    {
+      "path": "simulation/docs/inference/architecture.md",
+      "bytes": 1586,
+      "sha256": "eb7a217d14ff6cdc760029e5f7589713a490a1d71ac7770597c7fce148435d0f"
+    },
+    {
+      "path": "simulation/docs/inference/directory_layout.md",
+      "bytes": 3094,
+      "sha256": "04bddb69e6a0e28d06e44942041aa98f0449df95571b0677adf04f3f546bbfc7"
+    },
+    {
+      "path": "simulation/docs/inference/implementation_plan.md",
+      "bytes": 1743,
+      "sha256": "59205755e1bf07b2ed744f3f32dd83962486a35f42420443fb80a7e287d5fdd9"
+    },
+    {
+      "path": "simulation/docs/inference/interfaces.md",
+      "bytes": 1506,
+      "sha256": "01222ccbe9191adc12c5b060f8b70cc690bb3ac7dc097ff29cb10f36d4503f99"
+    },
+    {
+      "path": "simulation/docs/inference/validation.md",
+      "bytes": 1593,
+      "sha256": "5628934fc714c5c7d1363a611284c869270bc4dc4c4507c736092e92a7098589"
+    },
+    {
+      "path": "simulation/profiles/README.md",
+      "bytes": 435,
+      "sha256": "a479ffa912ab9c5138037c60db3a4c4d16fc5b32f839d73b692a1f47f5319f5d"
+    },
+    {
+      "path": "simulation/profiles/communication/README.md",
+      "bytes": 206,
+      "sha256": "24366aced9ebf930d25af20630d0f45f1431f296393d487ec117c10943752151"
+    },
+    {
+      "path": "simulation/profiles/compute/README.md",
+      "bytes": 179,
+      "sha256": "135f1dbebe8a5e3994eb9998975de75bba387f27aa2e26f7b245f61328374650"
+    },
+    {
+      "path": "simulation/profiles/manifest.json",
+      "bytes": 159,
+      "sha256": "bb146969b549f8fceea57cd0701ab11988a3f9afcfcc8136cbfb7ae5c6ed8b3f"
+    },
+    {
+      "path": "simulation/pyproject.toml",
+      "bytes": 406,
+      "sha256": "65380103e205649aee969d7499faddd2adf79d6f39ecd05a82a63f95a197bc5b"
+    },
+    {
+      "path": "simulation/src/inference_sim/README.md",
+      "bytes": 1018,
+      "sha256": "6bf85019e9792b834609ac660f766e8dc27ff3c986fda22cb8afcb86ba4b5b3b"
+    },
+    {
+      "path": "simulation/src/inference_sim/__init__.py",
+      "bytes": 75,
+      "sha256": "b59eedce307d4693ffe6562a4ef9e7f661959af46a00b942a87556b0293ae910"
+    },
+    {
+      "path": "simulation/src/inference_sim/__main__.py",
+      "bytes": 217,
+      "sha256": "c3c363a657357482daf94221ffd8b5b1524ffc8e7e022f524a83072268fbb377"
+    },
+    {
+      "path": "simulation/src/inference_sim/bridge/README.md",
+      "bytes": 674,
+      "sha256": "c138af56eb64e0bdf1066a8ffb3579237998cccdfd492b1d03c4f7911d967294"
+    },
+    {
+      "path": "simulation/src/inference_sim/bridge/__init__.py",
+      "bytes": 70,
+      "sha256": "87d7e7b0648d670ab6d1b1153ce58ea8e89f70827bad6786cedf04a4e73d2611"
+    },
+    {
+      "path": "simulation/src/inference_sim/cluster/README.md",
+      "bytes": 658,
+      "sha256": "c93b40add6a3c592d2a881778cfd95f2df043b808e1d2cbf2413b76688b47853"
+    },
+    {
+      "path": "simulation/src/inference_sim/cluster/__init__.py",
+      "bytes": 70,
+      "sha256": "adf6fd40b6512f6d34382476a94f47b3aa0d3a4bf03de056a01668f5165e12d4"
+    },
+    {
+      "path": "simulation/src/inference_sim/communication/README.md",
+      "bytes": 698,
+      "sha256": "fd6c363b9616c3ffb24cde6b29b34e030ca9e3a4e0923353936849d3379358f2"
+    },
+    {
+      "path": "simulation/src/inference_sim/communication/__init__.py",
+      "bytes": 76,
+      "sha256": "439a51e19c30be27b61ebcd72006a609be371535838cbad6e53aee4f79ca75e3"
+    },
+    {
+      "path": "simulation/src/inference_sim/config.py",
+      "bytes": 83,
+      "sha256": "6ac70cf62bb843fd99c6b4eb69821fff64cc66fa7c4a590b9aa343b6db8c69f0"
+    },
+    {
+      "path": "simulation/src/inference_sim/contracts.py",
+      "bytes": 87,
+      "sha256": "b22f3d10805d9a9d26bbe19c8fe7ba4c7bdfbf0f56a63705386970064e7d9333"
+    },
+    {
+      "path": "simulation/src/inference_sim/execution/README.md",
+      "bytes": 660,
+      "sha256": "426a487ec82b3e658d0f32683ecc897859fdf3536b78f12dca3d33fb87dd5351"
+    },
+    {
+      "path": "simulation/src/inference_sim/execution/__init__.py",
+      "bytes": 67,
+      "sha256": "06085be48560de0a629b87243d5a1387244bd83c5f2ecfe80896f0378edd23bf"
+    },
+    {
+      "path": "simulation/src/inference_sim/kv/README.md",
+      "bytes": 653,
+      "sha256": "66552fdd55803e72523e608b1d4abecb831d241852f3738d1509e75af950ff6b"
+    },
+    {
+      "path": "simulation/src/inference_sim/kv/__init__.py",
+      "bytes": 76,
+      "sha256": "14582b8b55dbb9405bd494d4e193e8560f646be8ebe9acaf3d6f4a1daa96109b"
+    },
+    {
+      "path": "simulation/src/inference_sim/metrics/README.md",
+      "bytes": 665,
+      "sha256": "93604cd187442f7413c6c99b80092ee05cf22f64c483f30202491b36f509b053"
+    },
+    {
+      "path": "simulation/src/inference_sim/metrics/__init__.py",
+      "bytes": 58,
+      "sha256": "a3cd284e18a320ef4a77e9e419f7c92a04bd620b80dc46740ff2b7a5fa2e8b96"
+    },
+    {
+      "path": "simulation/src/inference_sim/network/README.md",
+      "bytes": 670,
+      "sha256": "d42188813bbb24d99694f376e5cf2e7f220a5729a3a1bbc458c7f2f02cceb6b5"
+    },
+    {
+      "path": "simulation/src/inference_sim/network/__init__.py",
+      "bytes": 73,
+      "sha256": "a100c219f3b74aefa371ad18885652772cbdc7fa77e3f0e45edcf4b54ce26559"
+    },
+    {
+      "path": "simulation/src/inference_sim/prediction/README.md",
+      "bytes": 672,
+      "sha256": "49cbd5c02ee55be42f605a940e7c63eddcf7f456bbef4a9e8de89fb1397405bf"
+    },
+    {
+      "path": "simulation/src/inference_sim/prediction/__init__.py",
+      "bytes": 69,
+      "sha256": "97cb034cd8a9f1034d3f2504dd89749738983b0ba4640a3c581f5a81644ac591"
+    },
+    {
+      "path": "simulation/src/inference_sim/requests/README.md",
+      "bytes": 690,
+      "sha256": "d5f0898f5ca53a0a63c981fe7ab78e119b60f725696b4eff3ee3f929e1c36525"
+    },
+    {
+      "path": "simulation/src/inference_sim/requests/__init__.py",
+      "bytes": 75,
+      "sha256": "df1dadd105d739ca067153c39372dd8a5b45321230b19877e0d44ffb4315911b"
+    },
+    {
+      "path": "simulation/src/inference_sim/resources/README.md",
+      "bytes": 664,
+      "sha256": "af3dd29efb35072854518c434f91be6ffe6db008fa32bbc410a289fb427295dc"
+    },
+    {
+      "path": "simulation/src/inference_sim/resources/__init__.py",
+      "bytes": 70,
+      "sha256": "28898c5eb78d79f27bb971201316354faa8a900bf06b08d02c0c9cd0963104be"
+    },
+    {
+      "path": "simulation/src/inference_sim/scheduling/README.md",
+      "bytes": 588,
+      "sha256": "a94a052f879888702bfe23fe1eb3bfe0edfe55831e5cae70663271a1651082ef"
+    },
+    {
+      "path": "simulation/src/inference_sim/scheduling/__init__.py",
+      "bytes": 61,
+      "sha256": "1d294d3f3f9701c95c8036ad406a700fc26c9aab6f26210acba94f37e1222bfd"
+    },
+    {
+      "path": "simulation/src/inference_sim/scheduling/binding/README.md",
+      "bytes": 660,
+      "sha256": "22b308e3f4caad92f8a3a51a07ab7419d41682c3b7cdf0cbdafdab2b0e239a84"
+    },
+    {
+      "path": "simulation/src/inference_sim/scheduling/binding/__init__.py",
+      "bytes": 66,
+      "sha256": "4bf7c112b2b43210835d19a5038e75b8f6a8ca53639d92e485a133a32747bc18"
+    },
+    {
+      "path": "simulation/src/inference_sim/scheduling/kv/README.md",
+      "bytes": 654,
+      "sha256": "3fd4e92526618df9ca5942f51fc6c91cc798a3f2a2aaf32895ea8192f4f5e145"
+    },
+    {
+      "path": "simulation/src/inference_sim/scheduling/kv/__init__.py",
+      "bytes": 71,
+      "sha256": "8210207e26565d9e318e7ed6afe3197f8ea4406ffd283c396dfb0b8695c070fd"
+    },
+    {
+      "path": "simulation/tests/README.md",
+      "bytes": 1846,
+      "sha256": "390c32fbaec3d8080327658ed8fc5364aafca34e6f501c71af29032952598d38"
+    }
+  ]
+}

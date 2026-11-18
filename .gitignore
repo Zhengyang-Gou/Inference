@@ -26,3 +26,11 @@ astra-sim-alibabacloud/inputs/topo/Rail_Opti_SingleToR_*
 *.swp
 *.swo
 *~
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Per-run build outputs and scratch; the records themselves stay tracked
+tests/*/build/
+tests/*/tmp/

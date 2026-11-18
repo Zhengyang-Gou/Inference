@@ -1,4 +1,5 @@
 from typing import Tuple
+from vidur.stage_queue import StageQueue
 
 from vidur.entities import Batch, BatchStage, ExecutionTime
 from vidur.execution_time_predictor import BaseExecutionTimePredictor
@@ -19,7 +20,7 @@ class ReplicaStageScheduler:
 
         # 在这个PP stage上等待执行的micro-batch队列
         # Queue of micro-batches waiting for execution on this PP stage
-        self._batch_queue = []
+        self._batch_queue = StageQueue()
         self._is_busy = False
 
     @property
