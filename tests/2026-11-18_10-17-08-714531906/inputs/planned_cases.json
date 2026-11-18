@@ -1,0 +1,113 @@
+[
+  {
+    "case_id": "G01",
+    "title": "single request timeline matches hand arithmetic",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "ttft": 36000
+    }
+  },
+  {
+    "case_id": "G02",
+    "title": "token accounting: one from prefill, rest from decode",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G03",
+    "title": "single-token request skips the decode handoff",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G04",
+    "title": "two concurrent requests serialise on prefill compute",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G05",
+    "title": "layer KV is transferred as soon as its layer is ready",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G06",
+    "title": "decode starts only after the last KV arrives",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G07",
+    "title": "tensor parallelism: two shards, real collectives and transfers",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G08",
+    "title": "cancel before prefill leaves no KV reserved",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G09",
+    "title": "timeout withdraws reservations and marks the request timed out",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G10",
+    "title": "duplicate request id is rejected",
+    "required": true,
+    "expectation": "error:REQ_DUPLICATE"
+  },
+  {
+    "case_id": "G11",
+    "title": "binding naming an unknown instance is rejected",
+    "required": true,
+    "expectation": "error:REQ_UNKNOWN_BINDING"
+  },
+  {
+    "case_id": "G12",
+    "title": "shard count must match tensor parallelism",
+    "required": true,
+    "expectation": "error:REQ_INCOMPATIBLE_LAYOUT"
+  },
+  {
+    "case_id": "G13",
+    "title": "illegal state transition is rejected",
+    "required": true,
+    "expectation": "error:REQ_INVALID_TRANSITION"
+  },
+  {
+    "case_id": "G14",
+    "title": "event log records the whole lifecycle in order",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G15",
+    "title": "KV transfer events carry block identities",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G16",
+    "title": "ledger is fully reconciled when the run ends",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G17",
+    "title": "CLI runs a scenario and reports success",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "G18",
+    "title": "CLI reports a timed-out request instead of success",
+    "required": true,
+    "expectation": "pass"
+  }
+]

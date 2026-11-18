@@ -1,0 +1,18 @@
+10 8 1 1 16 H100
+8 9
+0 8 600Gbps 20ns 0
+1 8 600Gbps 20ns 0
+2 8 600Gbps 20ns 0
+3 8 600Gbps 20ns 0
+4 8 600Gbps 20ns 0
+5 8 600Gbps 20ns 0
+6 8 600Gbps 20ns 0
+7 8 600Gbps 20ns 0
+0 9 100Gbps 100ns 0
+1 9 100Gbps 100ns 0
+2 9 100Gbps 100ns 0
+3 9 100Gbps 100ns 0
+4 9 100Gbps 100ns 0
+5 9 100Gbps 100ns 0
+6 9 100Gbps 100ns 0
+7 9 100Gbps 100ns 0

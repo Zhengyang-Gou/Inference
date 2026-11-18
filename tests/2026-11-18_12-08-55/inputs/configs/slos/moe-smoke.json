@@ -1,0 +1,11 @@
+{
+  "kind": "slo",
+  "schema_version": 1,
+  "id": "moe-smoke",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU MoE experiment design (topology_64gpu.md)"
+  },
+  "ttft_ms": 40,
+  "itl_ms": 10
+}

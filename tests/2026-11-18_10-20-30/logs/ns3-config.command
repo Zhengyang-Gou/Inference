@@ -1,0 +1,1 @@
+/home/s223/miniconda3/bin/conda run -n simai --no-capture-output ./ns3 configure --enable-modules=point-to-point --disable-tests --disable-examples --disable-python-bindings --disable-werror --build-profile=optimized 

@@ -1,0 +1,26 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "dp32-concurrent-requests",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU MoE experiment design (topology_64gpu.md)"
+  },
+  "seed": 29,
+  "time_unit": "ns",
+  "arrival_model": "explicit",
+  "requests": [
+    {
+      "id": "parallel-8",
+      "arrival": 0,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 3
+    },
+    {
+      "id": "parallel-71",
+      "arrival": 0,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 3
+    }
+  ]
+}

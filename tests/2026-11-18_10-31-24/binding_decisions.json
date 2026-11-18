@@ -1,0 +1,476 @@
+{
+  "policy": {
+    "window_ns": 500000,
+    "max_wait_ns": 5000000,
+    "early_ns": 200000,
+    "dispatch_cost_ns": 0,
+    "evaluation_budget": 64,
+    "protect_existing": true
+  },
+  "reachable_pairs": [
+    [
+      "p0",
+      "d0"
+    ],
+    [
+      "p0",
+      "d1"
+    ],
+    [
+      "p1",
+      "d0"
+    ],
+    [
+      "p1",
+      "d1"
+    ]
+  ],
+  "decisions": [
+    {
+      "at_ns": 0,
+      "dispatch_ns": 0,
+      "due": [],
+      "early": [],
+      "ledger_version": 0,
+      "free_bytes": {
+        "mem:node0/gpu0": 85899345920,
+        "mem:node0/gpu1": 85899345920,
+        "mem:node0/gpu2": 85899345920,
+        "mem:node0/gpu3": 85899345920
+      },
+      "snapshot_digest": "631bb24ca74b4c5e502069fb7d0ae2116be004e7ff0b754687c4872ad7ef270e",
+      "protected": [],
+      "search": "exact",
+      "evaluations": 4,
+      "trials": [
+        {
+          "bindings": [
+            [
+              "r0",
+              "p0",
+              "d0"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu0": 16777216,
+            "mem:node0/gpu2": 18743296
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "3092/3125",
+            1
+          ],
+          "margins": {
+            "r0": "3092/3125"
+          }
+        },
+        {
+          "bindings": [
+            [
+              "r0",
+              "p0",
+              "d1"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu0": 16777216,
+            "mem:node0/gpu3": 18743296
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "3092/3125",
+            1
+          ],
+          "margins": {
+            "r0": "3092/3125"
+          }
+        },
+        {
+          "bindings": [
+            [
+              "r0",
+              "p1",
+              "d0"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu1": 16777216,
+            "mem:node0/gpu2": 18743296
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "3092/3125",
+            1
+          ],
+          "margins": {
+            "r0": "3092/3125"
+          }
+        },
+        {
+          "bindings": [
+            [
+              "r0",
+              "p1",
+              "d1"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu1": 16777216,
+            "mem:node0/gpu3": 18743296
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "3092/3125",
+            1
+          ],
+          "margins": {
+            "r0": "3092/3125"
+          }
+        }
+      ],
+      "selected": [
+        [
+          "r0",
+          "p0",
+          "d0"
+        ]
+      ],
+      "prediction": {
+        "now_ns": 4977821,
+        "snapshot_digest": "631bb24ca74b4c5e502069fb7d0ae2116be004e7ff0b754687c4872ad7ef270e",
+        "agreement": {
+          "checked_at_ns": 0,
+          "engine_stats": {
+            "submitted": 0,
+            "completed": 0,
+            "bytes_submitted": 0,
+            "outstanding": 0,
+            "callbacks": 0,
+            "aborted": 0,
+            "failed_submits": 0,
+            "duplicate_flow_attempts": 0,
+            "current_time_ns": 0,
+            "last_advance_target_ns": 0,
+            "advances": 0
+          },
+          "exact": true,
+          "differences": []
+        },
+        "requests": [
+          {
+            "request": "r0",
+            "role": "candidate",
+            "predicted": {
+              "ttft_ns": 3168000,
+              "handoff_ns": 129821,
+              "max_itl_ns": 120000
+            },
+            "applicable": {
+              "ttft": true,
+              "handoff": true,
+              "max_itl": true
+            },
+            "token_ns": [
+              3168000,
+              3297821,
+              3417821,
+              3537821,
+              3657821,
+              3777821,
+              3897821,
+              4017821,
+              4137821,
+              4257821,
+              4377821,
+              4497821,
+              4617821,
+              4737821,
+              4857821,
+              4977821
+            ],
+            "components": {
+              "prefill_queue_wait_ns": 0,
+              "prefill_span_ns": 3168000,
+              "handoff_wait_ns": 9821,
+              "first_decode_step_ns": 120000,
+              "decode_tail_ns": 1680000,
+              "kv_bytes_per_layer_shard": 524288
+            },
+            "margin_ns": 96,
+            "final_state": "finished"
+          }
+        ]
+      },
+      "committed": true,
+      "outcomes": {
+        "r0": {
+          "state": "bound_meets",
+          "at_ns": 0,
+          "reason": "",
+          "prefill": "p0",
+          "decode": "d0",
+          "margin": "3092/3125"
+        }
+      },
+      "wall_ns": 346815436
+    },
+    {
+      "at_ns": 2500000,
+      "dispatch_ns": 2500000,
+      "due": [],
+      "early": [],
+      "ledger_version": 139,
+      "free_bytes": {
+        "mem:node0/gpu0": 85895675904,
+        "mem:node0/gpu1": 85899345920,
+        "mem:node0/gpu2": 85880602624,
+        "mem:node0/gpu3": 85899345920
+      },
+      "snapshot_digest": "a10d5fb8ed24499bc134048d6217bf694bb6b98426987e774f5611c978c39c41",
+      "protected": [
+        "r0"
+      ],
+      "search": "exact",
+      "evaluations": 4,
+      "trials": [
+        {
+          "bindings": [
+            [
+              "r1",
+              "p0",
+              "d0"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu0": 67108864,
+            "mem:node0/gpu2": 68026368
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "71737/75000",
+            1
+          ],
+          "margins": {
+            "r1": "71737/75000"
+          }
+        },
+        {
+          "bindings": [
+            [
+              "r1",
+              "p0",
+              "d1"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu0": 67108864,
+            "mem:node0/gpu3": 68026368
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "71737/75000",
+            1
+          ],
+          "margins": {
+            "r1": "71737/75000"
+          }
+        },
+        {
+          "bindings": [
+            [
+              "r1",
+              "p1",
+              "d0"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu1": 67108864,
+            "mem:node0/gpu2": 68026368
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "2996/3125",
+            1
+          ],
+          "margins": {
+            "r1": "2996/3125"
+          }
+        },
+        {
+          "bindings": [
+            [
+              "r1",
+              "p1",
+              "d1"
+            ]
+          ],
+          "bytes": {
+            "mem:node0/gpu1": 67108864,
+            "mem:node0/gpu3": 68026368
+          },
+          "status": "feasible",
+          "score": [
+            0,
+            1,
+            "2996/3125",
+            1
+          ],
+          "margins": {
+            "r1": "2996/3125"
+          }
+        }
+      ],
+      "selected": [
+        [
+          "r1",
+          "p1",
+          "d0"
+        ]
+      ],
+      "prediction": {
+        "now_ns": 15761783,
+        "snapshot_digest": "a10d5fb8ed24499bc134048d6217bf694bb6b98426987e774f5611c978c39c41",
+        "agreement": {
+          "checked_at_ns": 2500000,
+          "engine_stats": {
+            "submitted": 25,
+            "completed": 25,
+            "bytes_submitted": 13107200,
+            "outstanding": 0,
+            "callbacks": 25,
+            "aborted": 0,
+            "failed_submits": 0,
+            "duplicate_flow_attempts": 0,
+            "current_time_ns": 2500000,
+            "last_advance_target_ns": 2500000,
+            "advances": 0
+          },
+          "exact": true,
+          "differences": []
+        },
+        "requests": [
+          {
+            "request": "r0",
+            "role": "replay",
+            "predicted": {
+              "ttft_ns": 3168000,
+              "handoff_ns": 129821,
+              "max_itl_ns": 120000
+            },
+            "applicable": {
+              "ttft": true,
+              "handoff": true,
+              "max_itl": true
+            },
+            "token_ns": [
+              3168000,
+              3297821,
+              3417821,
+              3537821,
+              3657821,
+              3777821,
+              3897821,
+              4017821,
+              4137821,
+              4257821,
+              4377821,
+              4497821,
+              4617821,
+              4737821,
+              4857821,
+              4977821
+            ],
+            "components": {
+              "prefill_queue_wait_ns": 0,
+              "prefill_span_ns": 3168000,
+              "handoff_wait_ns": 9821,
+              "first_decode_step_ns": 120000,
+              "decode_tail_ns": 1680000,
+              "kv_bytes_per_layer_shard": 524288
+            },
+            "margin_ns": 96,
+            "final_state": "finished"
+          },
+          {
+            "request": "r1",
+            "role": "candidate",
+            "predicted": {
+              "ttft_ns": 12384000,
+              "handoff_ns": 157783,
+              "max_itl_ns": 120000
+            },
+            "applicable": {
+              "ttft": true,
+              "handoff": true,
+              "max_itl": true
+            },
+            "token_ns": [
+              14884000,
+              15041783,
+              15161783,
+              15281783,
+              15401783,
+              15521783,
+              15641783,
+              15761783
+            ],
+            "components": {
+              "prefill_queue_wait_ns": 0,
+              "prefill_span_ns": 12384000,
+              "handoff_wait_ns": 37783,
+              "first_decode_step_ns": 120000,
+              "decode_tail_ns": 720000,
+              "kv_bytes_per_layer_shard": 2097152
+            },
+            "margin_ns": 96,
+            "final_state": "finished"
+          }
+        ]
+      },
+      "committed": true,
+      "outcomes": {
+        "r1": {
+          "state": "bound_meets",
+          "at_ns": 2500000,
+          "reason": "",
+          "prefill": "p1",
+          "decode": "d0",
+          "margin": "2996/3125"
+        }
+      },
+      "wall_ns": 574588680
+    }
+  ],
+  "outcomes": {
+    "r0": {
+      "state": "bound_meets",
+      "at_ns": 0,
+      "reason": "",
+      "prefill": "p0",
+      "decode": "d0",
+      "margin": "3092/3125"
+    },
+    "r1": {
+      "state": "bound_meets",
+      "at_ns": 2500000,
+      "reason": "",
+      "prefill": "p1",
+      "decode": "d0",
+      "margin": "2996/3125"
+    }
+  }
+}

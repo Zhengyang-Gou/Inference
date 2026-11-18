@@ -1,0 +1,10 @@
+{
+  "purpose": "Prepare isolated CUDA PyTorch for the operator benchmark",
+  "started_at": "2026-11-18T14:13:43.593978+08:00",
+  "finished_at": "2026-11-18T14:21:40.137256+08:00",
+  "environment": "simai",
+  "command": "tests/2026-11-18_14-13-43/scripts/install_probe_runtime.sh",
+  "target": "tests/2026-11-18_14-13-43/build/python",
+  "exit_code": 0,
+  "install_log_sha256": "4de10ce1303628b4503c8a36d25eab58329bd972c985420be6b2bca265b8769a"
+}

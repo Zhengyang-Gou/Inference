@@ -1,0 +1,8 @@
+{
+  "collective_hardware_calibrated": false,
+  "compute_hardware_calibrated": false,
+  "kv_geometry_absolute_tolerance_bytes": 0,
+  "network_max_abs_error_ns": 200,
+  "network_max_relative_error": 0.01,
+  "quality_improvement_required": false
+}

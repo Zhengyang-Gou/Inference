@@ -1,0 +1,35 @@
+{
+  "regression": {
+    "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+    "commands": [
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-49-32-735147/scripts/run_k.py",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-49-32-735147"
+        ],
+        "exit_code": 0,
+        "label": "suite",
+        "wall_ns": 4574790631
+      },
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-49-32-735147/scripts/verify_k.py",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-49-32-735147"
+        ],
+        "exit_code": 0,
+        "label": "verify",
+        "wall_ns": 114566834
+      }
+    ],
+    "environment": "simai",
+    "finished_at": "2026-11-18T12:49:37.429441+08:00",
+    "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-36-50",
+    "purpose": "M regression for K",
+    "python": "/home/s223/miniconda3/envs/simai/bin/python",
+    "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-49-29-066388599/source_manifest.json",
+    "started_at": "2026-11-18T12:49:32.735147+08:00",
+    "status": "passed"
+  }
+}

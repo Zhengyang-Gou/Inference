@@ -1,0 +1,1 @@
+/home/s223/miniconda3/bin/conda run -n simai --no-capture-output python /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_08-17-10/scripts/run_stage_j.py --run-dir /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_08-17-10 --build-dir /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_08-17-10/build/flowsim 

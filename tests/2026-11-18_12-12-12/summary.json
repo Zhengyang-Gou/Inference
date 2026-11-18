@@ -1,0 +1,94 @@
+{
+  "executed": 12,
+  "failed": 6,
+  "passed": 6,
+  "planned": 12,
+  "skipped": 0,
+  "stages": [
+    {
+      "run": "2026-11-18_12-12-14-339854",
+      "runner_exit": 0,
+      "stage": "A",
+      "status": "passed",
+      "verifier_exit": 0
+    },
+    {
+      "run": "2026-11-18_12-12-14-340337",
+      "runner_exit": 0,
+      "stage": "B",
+      "status": "failed",
+      "verifier_exit": 1
+    },
+    {
+      "run": "2026-11-18_12-12-14-340943",
+      "runner_exit": 0,
+      "stage": "C",
+      "status": "passed",
+      "verifier_exit": 0
+    },
+    {
+      "run": "2026-11-18_12-12-14-341512",
+      "runner_exit": 0,
+      "stage": "D",
+      "status": "failed",
+      "verifier_exit": 1
+    },
+    {
+      "run": "2026-11-18_12-12-14-732496",
+      "runner_exit": 0,
+      "stage": "E",
+      "status": "failed",
+      "verifier_exit": 1
+    },
+    {
+      "run": "2026-11-18_12-12-14-896700",
+      "runner_exit": 0,
+      "stage": "F",
+      "status": "passed",
+      "verifier_exit": 0
+    },
+    {
+      "run": "2026-11-18_12-12-15-010141",
+      "runner_exit": 0,
+      "stage": "G",
+      "status": "passed",
+      "verifier_exit": 0
+    },
+    {
+      "run": "2026-11-18_12-12-15-065600",
+      "runner_exit": 1,
+      "stage": "H",
+      "status": "failed",
+      "verifier_exit": 1
+    },
+    {
+      "run": "2026-11-18_12-12-15-280677",
+      "runner_exit": 0,
+      "stage": "I",
+      "status": "passed",
+      "verifier_exit": 0
+    },
+    {
+      "run": "2026-11-18_12-12-15-379626",
+      "runner_exit": 0,
+      "stage": "J",
+      "status": "passed",
+      "verifier_exit": 0
+    },
+    {
+      "run": "2026-11-18_12-12-15-803551",
+      "runner_exit": 1,
+      "stage": "K",
+      "status": "failed",
+      "verifier_exit": 1
+    },
+    {
+      "run": "2026-11-18_12-12-16-057588",
+      "runner_exit": 1,
+      "stage": "L",
+      "status": "failed",
+      "verifier_exit": 1
+    }
+  ],
+  "unexecuted": 0
+}

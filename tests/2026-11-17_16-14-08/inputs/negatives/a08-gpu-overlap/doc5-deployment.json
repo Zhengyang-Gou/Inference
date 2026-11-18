@@ -1,0 +1,54 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "pd-4gpu",
+  "description": "One prefill instance and one decode instance, TP=2 each, on four distinct GPUs of the single-node template. Same-node placement is deliberate: this template exercises identity and occupancy checks, not inter-node paths.",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage A template"
+  },
+  "instances": [
+    {
+      "id": "p0",
+      "role": "prefill",
+      "model": "llama-3.1-8b",
+      "topology": "single-node-4gpu",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            0,
+            1
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      }
+    },
+    {
+      "id": "d0",
+      "role": "decode",
+      "model": "llama-3.1-8b",
+      "topology": "single-node-4gpu",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            1,
+            2
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      }
+    }
+  ]
+}

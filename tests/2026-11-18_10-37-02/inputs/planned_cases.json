@@ -1,0 +1,186 @@
+{
+  "budget-with": {
+    "reserve": 300,
+    "type": "ablation"
+  },
+  "budget-without": {
+    "reserve": 0,
+    "type": "ablation"
+  },
+  "expired-request": {
+    "timeout": 100,
+    "type": "ablation"
+  },
+  "link-duplex": {
+    "expected_packets": 32,
+    "flow_drain_ns": 17108,
+    "payload_bytes": 32768,
+    "payload_drain_ns": 16884,
+    "type": "ns3"
+  },
+  "link-shared": {
+    "expected_packets": 32,
+    "flow_drain_ns": 33716,
+    "payload_bytes": 32768,
+    "payload_drain_ns": 33268,
+    "type": "ns3"
+  },
+  "link-single": {
+    "expected_packets": 16,
+    "flow_drain_ns": 17108,
+    "payload_bytes": 16384,
+    "payload_drain_ns": 16884,
+    "type": "ns3"
+  },
+  "m-burst-fixed-fifo": {
+    "parameters": [
+      "burst",
+      "fixed",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-fixed-slo": {
+    "parameters": [
+      "burst",
+      "fixed",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-repeat-fixed-fifo": {
+    "parameters": [
+      "burst-repeat",
+      "fixed",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-repeat-fixed-slo": {
+    "parameters": [
+      "burst-repeat",
+      "fixed",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-repeat-window-fifo": {
+    "parameters": [
+      "burst-repeat",
+      "window",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-repeat-window-slo": {
+    "parameters": [
+      "burst-repeat",
+      "window",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-window-fifo": {
+    "parameters": [
+      "burst",
+      "window",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-burst-window-slo": {
+    "parameters": [
+      "burst",
+      "window",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-heterogeneous-fixed-fifo": {
+    "parameters": [
+      "heterogeneous",
+      "fixed",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-heterogeneous-fixed-slo": {
+    "parameters": [
+      "heterogeneous",
+      "fixed",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-heterogeneous-window-fifo": {
+    "parameters": [
+      "heterogeneous",
+      "window",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-heterogeneous-window-slo": {
+    "parameters": [
+      "heterogeneous",
+      "window",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-uniform-fixed-fifo": {
+    "parameters": [
+      "uniform",
+      "fixed",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-uniform-fixed-slo": {
+    "parameters": [
+      "uniform",
+      "fixed",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "m-uniform-window-fifo": {
+    "parameters": [
+      "uniform",
+      "window",
+      "fifo"
+    ],
+    "type": "comparison"
+  },
+  "m-uniform-window-slo": {
+    "parameters": [
+      "uniform",
+      "window",
+      "slo"
+    ],
+    "type": "comparison"
+  },
+  "model-geometry": {
+    "type": "analytic"
+  },
+  "prefix-with": {
+    "prefix": true,
+    "type": "ablation"
+  },
+  "prefix-without": {
+    "prefix": false,
+    "type": "ablation"
+  },
+  "protect-with": {
+    "protect": true,
+    "type": "ablation"
+  },
+  "protect-without": {
+    "protect": false,
+    "type": "ablation"
+  },
+  "shorter-window": {
+    "type": "ablation",
+    "window": 2000
+  }
+}

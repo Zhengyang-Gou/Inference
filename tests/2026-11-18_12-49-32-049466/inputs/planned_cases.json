@@ -1,0 +1,113 @@
+[
+  {
+    "case_id": "H01",
+    "title": "idle link observation is exact and read-only",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "bandwidth_milli": 56250
+    }
+  },
+  {
+    "case_id": "H02",
+    "title": "submitted but not yet activated flow is visible as pending",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H03",
+    "title": "active flow remaining bytes are extrapolated without mutating state",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H04",
+    "title": "observation changes neither completion time nor engine counters",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H05",
+    "title": "invalid endpoint and absent directed link are rejected",
+    "required": true,
+    "expectation": "error:FS_ERR_ARGUMENT"
+  },
+  {
+    "case_id": "H06",
+    "title": "shared bottleneck reports combined share and delayed completions",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H07",
+    "title": "independent bottlenecks keep separate allowances",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H08",
+    "title": "multi-hop path budget uses the least-free hop",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H09",
+    "title": "full-duplex directions are observed independently",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H10",
+    "title": "existing in-flight bytes reduce the startup allowance",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H11",
+    "title": "zero budget is denied, then woken when the competitor drains",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H12",
+    "title": "concurrency cap starts one block at a time",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H13",
+    "title": "FIFO order is preserved after a budget wake",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H14",
+    "title": "every grant is auditable and never over-commits a bottleneck",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H15",
+    "title": "invalid gate policies are rejected",
+    "required": true,
+    "expectation": "error:NET_INVALID_POLICY"
+  },
+  {
+    "case_id": "H16",
+    "title": "invalid block transitions are rejected",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H17",
+    "title": "a fixed-binding request completes with a gated KV transfer",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "H18",
+    "title": "CLI enables FIFO gating and records the decision audit",
+    "required": true,
+    "expectation": "pass"
+  }
+]

@@ -1,0 +1,50 @@
+{
+  "bandwidth_gbps": 450.0,
+  "bandwidth_milli_bytes_per_ns": 56250,
+  "latency_ns": 500,
+  "kv_block_bytes_prompt8": 8192,
+  "kv_block_bytes_prompt32": 32768,
+  "kv_transfer_ns": 646,
+  "profile": {
+    "kind": "linear",
+    "id": "linear-synthetic-1000ns",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 1000,
+    "attention_per_token_ns": 250,
+    "mlp_base_ns": 2000,
+    "mlp_per_token_ns": 500,
+    "description": ""
+  },
+  "gate_profile": {
+    "kind": "linear",
+    "id": "fast-gate",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 100,
+    "attention_per_token_ns": 10,
+    "mlp_base_ns": 100,
+    "mlp_per_token_ns": 10,
+    "description": ""
+  },
+  "gate_policy": {
+    "window_ns": 600,
+    "safety_margin_milli": 200,
+    "collective_reserve_milli": 300,
+    "max_concurrent_flows": 1
+  },
+  "hand_checked": {
+    "tokens_ns": [
+      36000,
+      51646,
+      66646
+    ],
+    "ttft_ns": 36000,
+    "handoff_ns": 15646,
+    "max_itl_ns": 15000
+  },
+  "error_thresholds": {
+    "fh_i_abs_ns": 0,
+    "note": "the shadow replays the identical code path and arithmetic; any deviation is a failure, not a tolerance"
+  }
+}

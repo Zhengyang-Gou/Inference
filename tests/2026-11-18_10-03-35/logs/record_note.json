@@ -1,0 +1,1 @@
+{"link_reference_build":"The vendor point-to-point build also selected Qbb/RDMA sources which depend on undeclared internet headers. The retry builds the unchanged native PointToPoint classes only.","matrix":"not executed"}

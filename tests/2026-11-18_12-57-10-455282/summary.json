@@ -1,0 +1,117 @@
+{
+  "status": "passed",
+  "stage": "C",
+  "purpose": "Stage C acceptance: instance deployment, rank/GPU mapping, communication domains and KV shard paths",
+  "checklist": {
+    "status": "passed",
+    "planned": 20,
+    "executed": 20,
+    "not_executed": 0,
+    "passed": 20,
+    "failed": 0,
+    "skipped": 0,
+    "required": 20,
+    "required_passed": 20,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "gpu_exclusive_ownership": {
+      "applicable": true,
+      "ok": true,
+      "note": "each GPU belongs to exactly one rank; shared GPUs are rejected"
+    },
+    "rank_identity_instance_qualified": {
+      "applicable": true,
+      "ok": true,
+      "note": "p0/r0 and d0/r0 are distinct identities on distinct GPUs"
+    },
+    "kv_path_traceable": {
+      "applicable": true,
+      "ok": true,
+      "note": "every hop resource exists in the topology with matching bandwidth and latency"
+    },
+    "deployment_not_mutated": {
+      "applicable": true,
+      "ok": true,
+      "note": "building a layout leaves the scenario bundle unchanged"
+    },
+    "unreachable_deployment_rejected": {
+      "applicable": true,
+      "ok": true,
+      "note": "no path means no layout"
+    },
+    "request_lifecycle_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no request pipeline at stage C; stage G owns TTFT/token accounting"
+    },
+    "flow_and_callback_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no flows are submitted at stage C; stages B/D own submission and callbacks"
+    },
+    "kv_and_resource_ledger": {
+      "applicable": false,
+      "ok": false,
+      "note": "capacity ledger and KV objects belong to stage F; C only reads capacity"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 20,
+    "cases_executed": 20,
+    "assertions": 107,
+    "ranks_mapped": 4,
+    "memory_domains": 4,
+    "communication_domains": 16,
+    "kv_shard_paths": 2,
+    "requests": "not applicable (no request pipeline at stage C)",
+    "flows": "not applicable (no flow submission at stage C)"
+  },
+  "run": {
+    "simulated_time_ns": null,
+    "simulated_time_note": "stage C performs no simulation; it builds a mapping from the scenario",
+    "wall_clock_s": 0.175,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-57-10-455282"
+  },
+  "conclusion": "Deployments map to explicit ranks, GPUs, memory domains and communication domains; KV shard paths resolve to topology links and unsupported shapes fail explicitly.",
+  "limitations": [
+    "Only direct GPU-to-GPU links are resolvable; flowSim forbids traversing an intermediate NPU and the topology schema cannot express switches yet.",
+    "PP>1 and EP>1 are mapped and validated but not executed; execution needs stages D/E.",
+    "Memory capacity is read-only here; occupancy, reservation and rollback belong to stage F.",
+    "KV transfer cost is not computed; stage C records the directed path and per-link attributes only."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "baseline_layout": "inputs/baseline_layout.json",
+    "case_results": "results/case_results.json",
+    "diagnostics": "results/diagnostics.json",
+    "layouts": "results/layouts/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_c.py",
+    "status": "passed",
+    "checks_passed": 24,
+    "checks_total": 24,
+    "report": "results/independent_check.json"
+  }
+}

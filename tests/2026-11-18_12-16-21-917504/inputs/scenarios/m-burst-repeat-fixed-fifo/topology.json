@@ -1,0 +1,107 @@
+{
+  "id": "mixed",
+  "kind": "topology",
+  "links": [
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu1",
+      "latency_us": 0.5,
+      "src": "node0/gpu0"
+    },
+    {
+      "bandwidth_gbps": 2,
+      "dst": "node0/gpu2",
+      "latency_us": 0.5,
+      "src": "node0/gpu0"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu3",
+      "latency_us": 0.5,
+      "src": "node0/gpu0"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu0",
+      "latency_us": 0.5,
+      "src": "node0/gpu1"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu2",
+      "latency_us": 0.5,
+      "src": "node0/gpu1"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu3",
+      "latency_us": 0.5,
+      "src": "node0/gpu1"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu0",
+      "latency_us": 0.5,
+      "src": "node0/gpu2"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu1",
+      "latency_us": 0.5,
+      "src": "node0/gpu2"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu3",
+      "latency_us": 0.5,
+      "src": "node0/gpu2"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu0",
+      "latency_us": 0.5,
+      "src": "node0/gpu3"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu1",
+      "latency_us": 0.5,
+      "src": "node0/gpu3"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu2",
+      "latency_us": 0.5,
+      "src": "node0/gpu3"
+    }
+  ],
+  "nodes": [
+    {
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 1073741824
+        },
+        {
+          "index": 1,
+          "memory_bytes": 1073741824
+        },
+        {
+          "index": 2,
+          "memory_bytes": 1073741824
+        },
+        {
+          "index": 3,
+          "memory_bytes": 1073741824
+        }
+      ],
+      "id": "node0",
+      "rack": "rack0"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  }
+}

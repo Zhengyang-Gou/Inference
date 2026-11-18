@@ -1,0 +1,128 @@
+[
+  {
+    "case_id": "D01",
+    "title": "planner ABI and config validation",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "abi": 1
+    }
+  },
+  {
+    "case_id": "D02",
+    "title": "AllReduce 2 ranks: ring plan and completion",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "flows": 8,
+      "edges": 8,
+      "bytes_per_flow": 256
+    }
+  },
+  {
+    "case_id": "D03",
+    "title": "AllGather 2 ranks completes",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "flows": 4
+    }
+  },
+  {
+    "case_id": "D04",
+    "title": "ReduceScatter 2 ranks completes",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "flows": 4
+    }
+  },
+  {
+    "case_id": "D05",
+    "title": "AllToAll 4 ranks completes",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "flows": 12,
+      "bytes_per_flow": 256
+    }
+  },
+  {
+    "case_id": "D06",
+    "title": "chunk dependency gates submission",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D07",
+    "title": "operation completes on its last flow, not the first",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D08",
+    "title": "two groups submit at the same instant",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D09",
+    "title": "repeated SimCCL flow ids get globally unique tags",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D10",
+    "title": "interleaved operations on one group",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D11",
+    "title": "operation dependency delays the dependent op",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D12",
+    "title": "collective competes with a KV transfer",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D13",
+    "title": "group spanning nodes with many GPUs per node is rejected",
+    "required": true,
+    "expectation": "error:COMM_UNSUPPORTED_GROUP"
+  },
+  {
+    "case_id": "D14",
+    "title": "unsupported collective op is rejected",
+    "required": true,
+    "expectation": "error:COMM_OPERATION_INVALID"
+  },
+  {
+    "case_id": "D15",
+    "title": "multi-node single-GPU group uses the DP planner",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D16",
+    "title": "native tag exhaustion is rejected",
+    "required": true,
+    "expectation": "error:COMM_TAG_EXHAUSTED"
+  },
+  {
+    "case_id": "D17",
+    "title": "event log reconciles collective submit and completion",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "D18",
+    "title": "each planned flow completes exactly once",
+    "required": true,
+    "expectation": "pass"
+  }
+]

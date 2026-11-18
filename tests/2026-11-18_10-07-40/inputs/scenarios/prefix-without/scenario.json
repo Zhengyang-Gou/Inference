@@ -1,0 +1,22 @@
+{
+  "bindings": [],
+  "id": "case-prefix-without",
+  "includes": [
+    "model.json",
+    "topology.json",
+    "deployment.json",
+    "workload.json",
+    "policy.json",
+    "slo-tight.json",
+    "slo-loose.json"
+  ],
+  "kind": "scenario",
+  "policy": "j-policy",
+  "run": {
+    "drain_timeout_ms": 60000
+  },
+  "schema_version": 1,
+  "seed": 1,
+  "stage": "K",
+  "workload": "w"
+}

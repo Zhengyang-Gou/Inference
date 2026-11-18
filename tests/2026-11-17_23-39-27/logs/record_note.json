@@ -1,0 +1,1 @@
+{"status": "superseded", "reason": "attempt 3: can_meet was judged from the neutral FIFO shadow, demoting requests that priority ordering could still rescue; the scheduler now scores each request under its own prioritised shadow run, and J04 uses a three-request starvation scenario with a higher wait cap", "superseded_by": ""}

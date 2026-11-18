@@ -1,0 +1,19 @@
+{
+  "description": "Structure-only entry for Llama-3.1-8B. Values are taken from the public model card; no measured latency or bandwidth is implied by this file.",
+  "dtype": "bf16",
+  "head_dim": 128,
+  "hidden_size": 4096,
+  "id": "llama-3.1-8b",
+  "kind": "model",
+  "kv_dtype": "bf16",
+  "max_context_tokens": 131072,
+  "num_attention_heads": 32,
+  "num_kv_heads": 8,
+  "num_layers": 32,
+  "schema_version": 1,
+  "source": {
+    "reference": "meta-llama/Llama-3.1-8B-Instruct model card (public), accessed 2026-11-17",
+    "type": "public_model_card"
+  },
+  "vocab_size": 128256
+}

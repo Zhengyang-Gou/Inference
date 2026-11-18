@@ -1,0 +1,153 @@
+{
+  "run_id": "stage-g-2026-11-18_10-17-08-714531906",
+  "stage": "G",
+  "purpose": "Stage G acceptance: fixed P/D request loop, TTFT/token accounting and the real entry point",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-18T10:17:39.776035+08:00",
+  "finished_at": "2026-11-18T10:17:40.432862+08:00",
+  "wall_clock_s": 0.583185,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906/scripts/run_stage_g.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906/build/flowsim"
+      ],
+      "started_at": "2026-11-18T10:17:39.776035+08:00",
+      "finished_at": "2026-11-18T10:17:40.429229+08:00",
+      "exit_code": 0,
+      "wall_clock_s": 0.653194,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/profiles/compute/linear-synthetic.json": "ab5cfcc7d13ee869e91400040793fa7f114fb755e0bceae2c677bcc7d61bc2ba",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/bad-binding/scenario.json": "52749e9e2d8f180e6339e422ad768ace9c3da5146e8ee00860ce83eee8b98b2a",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/cancel/scenario.json": "589baa339c53e087882d9e5fa5a27008263d5e3a664a5fe75f5b634149296924",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/cli-ok/scenario.json": "45ac303da2328d43fb0b476d5607e0cccbdc9050e0ffc4728a34e41d03fd5af5",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/cli-timeout/scenario.json": "6b3dd3d2e819f8b6cc2384655e5ff1a1c938fccf7223acc6bf0f33bb778bcdf7",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/duplicate/scenario.json": "7b08ba4fd547251db772f558f23b9291e2e6fcdbe10a32f2532c89d89151431e",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/shard-mismatch/scenario.json": "a4cd3cd1090fe76abeebcd731187eb676a2d55a5d4e7550b4f3866ccefe40f37",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/single-1-8/scenario.json": "361c77e429ed5844545a88143e6933d949527244cd2dcc88217a4ce236f42b42",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/single-3-8/scenario.json": "19122dc512a2052b5bdb705d28c4781b85161eadfdd19e04d9422aaf89500062",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/single-4-8/scenario.json": "cff37bab145068694803e64c95e6923cb35d2fe654a2029f6056b449a5b56c9a",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/timeout/scenario.json": "82156426a13f3ed38ad64c5c9b5edcaf1396c3132ebbed62c07605a8af96fd21",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/tp2/scenario.json": "3d8f2386bebaa18daf623d855d9df84136fa65eca051cdada35505a5bcbf2004",
+    "simulation/tests/2026-11-18_10-17-08-714531906/inputs/scenarios/two-concurrent/scenario.json": "a67a96445dab4dc48d57aa510d1e2f324a39a3eab794ce461817b35e34a9d474"
+  },
+  "seed": 1,
+  "exit_statuses": [
+    0
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906",
+  "bridge_sha256": "d814e620cba6c246e1a98dc2b838a7de8be21747fdd5969371d18d555528cb13",
+  "plan_sha256": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad",
+  "expectations": {
+    "prefill_ns": 36000,
+    "transfer_ns": 646,
+    "decode_step_ns": 15000
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_g.py",
+    "status": "passed",
+    "checks_passed": 47,
+    "checks_total": 47,
+    "report": "results/independent_check.json"
+  },
+  "reacceptance": {
+    "test_origin": "simulation/tests/2026-11-18_08-18-34",
+    "started_at": "2026-11-18T10:17:08+08:00",
+    "finished_at": "2026-11-18T10:17:43+08:00",
+    "simai_head_log": "logs/simai-head.txt",
+    "submodule_log": "logs/submodules.txt",
+    "test_script_hashes": "inputs/script-sha256.txt",
+    "commands": [
+      {
+        "name": "build-attempt-1",
+        "argv": [
+          "/home/s223/miniconda3/bin/conda",
+          "run",
+          "-n",
+          "simai",
+          "--no-capture-output",
+          "bash",
+          "scripts/build.sh",
+          "-c",
+          "flowsim",
+          "--build-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906/build/flowsim",
+          "--jobs",
+          "8"
+        ],
+        "started_at": "2026-11-18T10:17:08+08:00",
+        "finished_at": "2026-11-18T10:17:37+08:00",
+        "exit_code": 0,
+        "log": "logs/build-attempt-1.log"
+      },
+      {
+        "name": "stdout",
+        "argv": [
+          "/home/s223/miniconda3/bin/conda",
+          "run",
+          "-n",
+          "simai",
+          "--no-capture-output",
+          "python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906/scripts/run_stage_g.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906",
+          "--build-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906/build/flowsim"
+        ],
+        "started_at": "2026-11-18T10:17:37+08:00",
+        "finished_at": "2026-11-18T10:17:40+08:00",
+        "exit_code": 0,
+        "log": "logs/stdout.log"
+      },
+      {
+        "name": "verify-stdout",
+        "argv": [
+          "/home/s223/miniconda3/bin/conda",
+          "run",
+          "-n",
+          "simai",
+          "--no-capture-output",
+          "python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906/scripts/verify_stage_g.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906",
+          "--repo",
+          "/home/s223/m0nesy/Inference",
+          "--harness-exit-code",
+          "0"
+        ],
+        "started_at": "2026-11-18T10:17:40+08:00",
+        "finished_at": "2026-11-18T10:17:43+08:00",
+        "exit_code": 0,
+        "log": "logs/verify-stdout.log"
+      }
+    ]
+  }
+}

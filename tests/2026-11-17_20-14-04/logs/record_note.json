@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "F passed 18/18 with 41/41 checks here. kv/catalog.py gained per-layer commit and pipeline-facing helpers during stage G, so the recorded hashes drifted. Re-run: tests/2026-11-17_20-24-28.",
+  "superseded_by": "tests/2026-11-17_20-24-28"
+}

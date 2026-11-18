@@ -1,0 +1,29 @@
+{
+  "kind": "model",
+  "schema_version": 1,
+  "id": "synthetic-moe-128experts",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU MoE experiment design (topology_64gpu.md)"
+  },
+  "num_layers": 4,
+  "hidden_size": 256,
+  "num_attention_heads": 8,
+  "num_kv_heads": 2,
+  "head_dim": 32,
+  "vocab_size": 32000,
+  "max_context_tokens": 32768,
+  "dtype": "bf16",
+  "kv_dtype": "bf16",
+  "moe": {
+    "experts": 128,
+    "top_k": 4,
+    "layers": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "seed": 29
+  }
+}

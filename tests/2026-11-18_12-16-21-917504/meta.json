@@ -1,0 +1,35 @@
+{
+  "regression": {
+    "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+    "commands": [
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-917504/scripts/run_l.py",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-917504"
+        ],
+        "exit_code": 0,
+        "label": "suite",
+        "wall_ns": 12997444486
+      },
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-917504/scripts/verify_l.py",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-917504"
+        ],
+        "exit_code": 0,
+        "label": "verify",
+        "wall_ns": 164768274
+      }
+    ],
+    "environment": "simai",
+    "finished_at": "2026-11-18T12:16:35.085266+08:00",
+    "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-37-02",
+    "purpose": "M regression for L",
+    "python": "/home/s223/miniconda3/envs/simai/bin/python",
+    "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-17/source_manifest.json",
+    "started_at": "2026-11-18T12:16:21.917504+08:00",
+    "status": "passed"
+  }
+}

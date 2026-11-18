@@ -1,0 +1,7 @@
+[
+  {
+    "code": "CONFIG_MISSING_FIELD",
+    "path": "workload.load-25rps.slo",
+    "message": "workload slo is required for this stage and policy"
+  }
+]

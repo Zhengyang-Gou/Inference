@@ -1,0 +1,108 @@
+{
+  "capacity_bytes": 65536,
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961/scripts/run_stage_f.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-11-18T12:16:20.896139+08:00",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk",
+      "started_at": "2026-11-18T12:16:20.801557+08:00",
+      "stdout_log": "logs/stdout.log",
+      "wall_clock_s": 0.094582
+    }
+  ],
+  "environment": {
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "host": "s223",
+    "machine": "x86_64",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "processor": "x86_64",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "timezone": "Asia/Shanghai"
+  },
+  "exit_statuses": [
+    0
+  ],
+  "finished_at": "2026-11-18T12:16:20.896165+08:00",
+  "geometry": {
+    "bytes_per_token": 16384,
+    "bytes_per_token_layer_shard": 2048,
+    "element_bytes": 2,
+    "head_dim": 128,
+    "heads_per_shard": 4,
+    "kv_heads": 8,
+    "layers": 4,
+    "shards": 2
+  },
+  "independent_verification": {
+    "checks_passed": 41,
+    "checks_total": 41,
+    "report": "results/independent_check.json",
+    "script": "scripts/verify_stage_f.py",
+    "status": "passed"
+  },
+  "inputs": {
+    "simulation/configs/models/llama-3.1-8b.yaml": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552"
+  },
+  "purpose": "Stage F acceptance: KV objects, shard geometry, capacity ledger and atomic transactions",
+  "regression": {
+    "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+    "commands": [
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961/scripts/run_stage_f.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961"
+        ],
+        "exit_code": 0,
+        "label": "suite",
+        "wall_ns": 268696353
+      },
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961/scripts/verify_stage_f.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961",
+          "--repo",
+          "/home/s223/m0nesy/Inference",
+          "--harness-exit-code",
+          "0"
+        ],
+        "exit_code": 0,
+        "label": "verify",
+        "wall_ns": 114622252
+      }
+    ],
+    "environment": "simai",
+    "finished_at": "2026-11-18T12:16:21.044874+08:00",
+    "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-43-21",
+    "purpose": "M regression for F",
+    "python": "/home/s223/miniconda3/envs/simai/bin/python",
+    "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-17/source_manifest.json",
+    "started_at": "2026-11-18T12:16:20.657961+08:00",
+    "status": "passed"
+  },
+  "run_id": "stage-f-2026-11-18_12-16-20-657961",
+  "seed": null,
+  "source_identity": {
+    "dirty": true,
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "source_manifest": "source_manifest.json"
+  },
+  "stage": "F",
+  "started_at": "2026-11-18T12:16:20.801557+08:00",
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-20-657961",
+  "timezone": "Asia/Shanghai",
+  "wall_clock_s": 0.012781,
+  "workdir": "/home/s223/m0nesy/Inference/simulation"
+}

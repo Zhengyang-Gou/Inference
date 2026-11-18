@@ -1,0 +1,1 @@
+/home/s223/miniconda3/bin/conda run -n simai --no-capture-output python /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-24-12-120774170/scripts/run_k.py /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-24-12-120774170 

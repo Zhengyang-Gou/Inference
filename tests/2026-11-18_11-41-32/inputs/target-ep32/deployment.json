@@ -1,0 +1,143 @@
+{
+  "id": "j-deployment",
+  "instances": [
+    {
+      "id": "p0",
+      "model": "tiny",
+      "parallel": {
+        "dp": 1,
+        "ep": 32,
+        "pp": 1,
+        "tp": 1
+      },
+      "placement": [
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "p0"
+        },
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "p1"
+        },
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "p2"
+        },
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "p3"
+        }
+      ],
+      "role": "prefill",
+      "topology": "target64"
+    },
+    {
+      "id": "d0",
+      "model": "tiny",
+      "parallel": {
+        "dp": 1,
+        "ep": 32,
+        "pp": 1,
+        "tp": 1
+      },
+      "placement": [
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "d0"
+        },
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "d1"
+        },
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "d2"
+        },
+        {
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "node": "d3"
+        }
+      ],
+      "role": "decode",
+      "topology": "target64"
+    }
+  ],
+  "kind": "deployment",
+  "schema_version": 1,
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  }
+}

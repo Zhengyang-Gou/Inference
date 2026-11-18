@@ -1,0 +1,550 @@
+{
+  "version": 1,
+  "scenario": "stage-c-smoke",
+  "bundle_digest": "6ca24c67eb669e6823772e649a120e78a6f6da03f130a048e19d14bbb80d0082",
+  "topologies": [
+    "single-node-4gpu"
+  ],
+  "links": 12,
+  "instances": [
+    {
+      "instance": "p0",
+      "role": "prefill",
+      "model": "llama-3.1-8b",
+      "topology": "single-node-4gpu",
+      "world": 2,
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      },
+      "gpus": [
+        "gpu:node0/gpu0",
+        "gpu:node0/gpu1"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ]
+    },
+    {
+      "instance": "d0",
+      "role": "decode",
+      "model": "llama-3.1-8b",
+      "topology": "single-node-4gpu",
+      "world": 2,
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      },
+      "gpus": [
+        "gpu:node0/gpu2",
+        "gpu:node0/gpu3"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ]
+    }
+  ],
+  "ranks": [
+    {
+      "rank": "rank:d0/r0",
+      "instance": "d0",
+      "local_rank": 0,
+      "gpu": "gpu:node0/gpu2",
+      "node": "node0",
+      "rack": "rack0",
+      "memory_domain": "mem:node0/gpu2",
+      "coords": {
+        "dp": 0,
+        "pp": 0,
+        "ep": 0,
+        "tp": 0
+      }
+    },
+    {
+      "rank": "rank:d0/r1",
+      "instance": "d0",
+      "local_rank": 1,
+      "gpu": "gpu:node0/gpu3",
+      "node": "node0",
+      "rack": "rack0",
+      "memory_domain": "mem:node0/gpu3",
+      "coords": {
+        "dp": 0,
+        "pp": 0,
+        "ep": 0,
+        "tp": 1
+      }
+    },
+    {
+      "rank": "rank:p0/r0",
+      "instance": "p0",
+      "local_rank": 0,
+      "gpu": "gpu:node0/gpu0",
+      "node": "node0",
+      "rack": "rack0",
+      "memory_domain": "mem:node0/gpu0",
+      "coords": {
+        "dp": 0,
+        "pp": 0,
+        "ep": 0,
+        "tp": 0
+      }
+    },
+    {
+      "rank": "rank:p0/r1",
+      "instance": "p0",
+      "local_rank": 1,
+      "gpu": "gpu:node0/gpu1",
+      "node": "node0",
+      "rack": "rack0",
+      "memory_domain": "mem:node0/gpu1",
+      "coords": {
+        "dp": 0,
+        "pp": 0,
+        "ep": 0,
+        "tp": 1
+      }
+    }
+  ],
+  "domains": [
+    {
+      "id": "d0/dp/pp0-ep0-tp0",
+      "instance": "d0",
+      "kind": "dp",
+      "members": [
+        "rank:d0/r0"
+      ],
+      "gpus": [
+        "gpu:node0/gpu2"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/dp/pp0-ep0-tp1",
+      "instance": "d0",
+      "kind": "dp",
+      "members": [
+        "rank:d0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu3"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/ep/dp0-pp0-tp0",
+      "instance": "d0",
+      "kind": "ep",
+      "members": [
+        "rank:d0/r0"
+      ],
+      "gpus": [
+        "gpu:node0/gpu2"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/ep/dp0-pp0-tp1",
+      "instance": "d0",
+      "kind": "ep",
+      "members": [
+        "rank:d0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu3"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/pp/dp0-ep0-tp0",
+      "instance": "d0",
+      "kind": "pp",
+      "members": [
+        "rank:d0/r0"
+      ],
+      "gpus": [
+        "gpu:node0/gpu2"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/pp/dp0-ep0-tp1",
+      "instance": "d0",
+      "kind": "pp",
+      "members": [
+        "rank:d0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu3"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/tp/dp0-pp0-ep0",
+      "instance": "d0",
+      "kind": "tp",
+      "members": [
+        "rank:d0/r0",
+        "rank:d0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu2",
+        "gpu:node0/gpu3"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "d0/world/all",
+      "instance": "d0",
+      "kind": "world",
+      "members": [
+        "rank:d0/r0",
+        "rank:d0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu2",
+        "gpu:node0/gpu3"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/dp/pp0-ep0-tp0",
+      "instance": "p0",
+      "kind": "dp",
+      "members": [
+        "rank:p0/r0"
+      ],
+      "gpus": [
+        "gpu:node0/gpu0"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/dp/pp0-ep0-tp1",
+      "instance": "p0",
+      "kind": "dp",
+      "members": [
+        "rank:p0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu1"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/ep/dp0-pp0-tp0",
+      "instance": "p0",
+      "kind": "ep",
+      "members": [
+        "rank:p0/r0"
+      ],
+      "gpus": [
+        "gpu:node0/gpu0"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/ep/dp0-pp0-tp1",
+      "instance": "p0",
+      "kind": "ep",
+      "members": [
+        "rank:p0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu1"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/pp/dp0-ep0-tp0",
+      "instance": "p0",
+      "kind": "pp",
+      "members": [
+        "rank:p0/r0"
+      ],
+      "gpus": [
+        "gpu:node0/gpu0"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/pp/dp0-ep0-tp1",
+      "instance": "p0",
+      "kind": "pp",
+      "members": [
+        "rank:p0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu1"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/tp/dp0-pp0-ep0",
+      "instance": "p0",
+      "kind": "tp",
+      "members": [
+        "rank:p0/r0",
+        "rank:p0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu0",
+        "gpu:node0/gpu1"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    },
+    {
+      "id": "p0/world/all",
+      "instance": "p0",
+      "kind": "world",
+      "members": [
+        "rank:p0/r0",
+        "rank:p0/r1"
+      ],
+      "gpus": [
+        "gpu:node0/gpu0",
+        "gpu:node0/gpu1"
+      ],
+      "nodes": [
+        "node0"
+      ],
+      "racks": [
+        "rack0"
+      ],
+      "cross_node": false,
+      "cross_rack": false,
+      "reachable": true,
+      "unreachable_pairs": []
+    }
+  ],
+  "memory_domains": [
+    {
+      "id": "mem:node0/gpu0",
+      "gpu": "gpu:node0/gpu0",
+      "node": "node0",
+      "rack": "rack0",
+      "capacity_bytes": 85899345920,
+      "instance": "p0"
+    },
+    {
+      "id": "mem:node0/gpu1",
+      "gpu": "gpu:node0/gpu1",
+      "node": "node0",
+      "rack": "rack0",
+      "capacity_bytes": 85899345920,
+      "instance": "p0"
+    },
+    {
+      "id": "mem:node0/gpu2",
+      "gpu": "gpu:node0/gpu2",
+      "node": "node0",
+      "rack": "rack0",
+      "capacity_bytes": 85899345920,
+      "instance": "d0"
+    },
+    {
+      "id": "mem:node0/gpu3",
+      "gpu": "gpu:node0/gpu3",
+      "node": "node0",
+      "rack": "rack0",
+      "capacity_bytes": 85899345920,
+      "instance": "d0"
+    }
+  ],
+  "kv_transfers": [
+    {
+      "prefill": "p0",
+      "decode": "d0",
+      "shard": 0,
+      "path": {
+        "src": "gpu:node0/gpu0",
+        "dst": "gpu:node0/gpu2",
+        "hops": [
+          {
+            "resource": "link:single-node-4gpu:node0/gpu0->node0/gpu2",
+            "src": "node0/gpu0",
+            "dst": "node0/gpu2",
+            "bandwidth_gbps": 450.0,
+            "latency_ns": 500,
+            "bytes_per_ns": "56.2500"
+          }
+        ],
+        "hop_count": 1,
+        "latency_ns": 500,
+        "bottleneck_bytes_per_ns": "56.2500",
+        "cross_node": false,
+        "cross_rack": false
+      }
+    },
+    {
+      "prefill": "p0",
+      "decode": "d0",
+      "shard": 1,
+      "path": {
+        "src": "gpu:node0/gpu1",
+        "dst": "gpu:node0/gpu3",
+        "hops": [
+          {
+            "resource": "link:single-node-4gpu:node0/gpu1->node0/gpu3",
+            "src": "node0/gpu1",
+            "dst": "node0/gpu3",
+            "bandwidth_gbps": 450.0,
+            "latency_ns": 500,
+            "bytes_per_ns": "56.2500"
+          }
+        ],
+        "hop_count": 1,
+        "latency_ns": 500,
+        "bottleneck_bytes_per_ns": "56.2500",
+        "cross_node": false,
+        "cross_rack": false
+      }
+    }
+  ],
+  "digest": "1179259b8e0da52179f4bbeb8de59303cc85866b850b8b44936e06e18e9aa845"
+}

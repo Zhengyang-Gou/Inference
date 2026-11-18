@@ -1,0 +1,33 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "variant-a03-missing-field",
+  "description": "generated negative/edge variant: a03-missing-field",
+  "stage": "A",
+  "seed": 11,
+  "includes": [
+    "doc0-workload.json",
+    "doc1-slo.json",
+    "doc2-policy.json",
+    "doc3-model.json",
+    "doc4-topology.json",
+    "doc5-deployment.json"
+  ],
+  "workload": "synthetic-2req",
+  "policy": "fixed-ready",
+  "bindings": [
+    {
+      "request": "r0",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "r1",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 60000
+  }
+}

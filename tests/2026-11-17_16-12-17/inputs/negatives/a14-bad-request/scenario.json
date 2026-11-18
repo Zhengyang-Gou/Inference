@@ -1,0 +1,33 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "variant-a14-bad-request",
+  "description": "generated negative/edge variant: a14-bad-request",
+  "stage": "A",
+  "seed": 11,
+  "includes": [
+    "doc0-model.json",
+    "doc1-topology.json",
+    "doc2-deployment.json",
+    "doc3-slo.json",
+    "doc4-policy.json",
+    "doc5-workload.json"
+  ],
+  "workload": "synthetic-2req",
+  "policy": "fixed-ready",
+  "bindings": [
+    {
+      "request": "r0",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "r1",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 60000
+  }
+}

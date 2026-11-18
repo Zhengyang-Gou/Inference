@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "E passed 18/18 with 44/44 checks here. runner.py gained layer hooks, clock.py gained kv_block identity and contracts.py gained request errors during stages F and G. Re-run: tests/2026-11-17_20-23-31.",
+  "superseded_by": "tests/2026-11-17_20-23-31"
+}

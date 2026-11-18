@@ -1,0 +1,501 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "load-400rps",
+  "stage": "M",
+  "seed": 29,
+  "includes": [
+    "../topologies/leaf-spine-64gpu.json",
+    "../deployments/pd-ep32-64gpu.json",
+    "../models/synthetic-moe-128experts.json",
+    "../policies/ep32-ready.json",
+    "../workloads/load-400rps.json"
+  ],
+  "policy": "ep32-ready",
+  "workload": "load-400rps",
+  "bindings": [
+    {
+      "request": "req-000",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-001",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-002",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-003",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-004",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-005",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-006",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-007",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-008",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-009",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-010",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-011",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-012",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-013",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-014",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-015",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-016",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-017",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-018",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-019",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-020",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-021",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-022",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-023",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-024",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-025",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-026",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-027",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-028",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-029",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-030",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-031",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-032",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-033",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-034",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-035",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-036",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-037",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-038",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-039",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-040",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-041",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-042",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-043",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-044",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-045",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-046",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-047",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-048",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-049",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-050",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-051",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-052",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-053",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-054",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-055",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-056",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-057",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-058",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-059",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-060",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-061",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-062",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-063",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-064",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-065",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-066",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-067",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-068",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-069",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-070",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-071",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-072",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-073",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-074",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-075",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-076",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-077",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-078",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-079",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-080",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-081",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-082",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-083",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-084",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-085",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-086",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-087",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-088",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-089",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-090",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-091",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-092",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-093",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-094",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "req-095",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 10000
+  }
+}

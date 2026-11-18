@@ -1,0 +1,14 @@
+{
+  "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+  "environment": "simai",
+  "exit_code": 0,
+  "finished_at": "2026-11-18T12:50:16.381286+08:00",
+  "head": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "native_libraries": {
+    "libflowsim_bridge.so": "b19a44942d663472247225bbcf79ad5aba3bdfaf99e7cf724fa02752192b0126",
+    "libsimccl_plan.so": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad"
+  },
+  "purpose": "A through L regression after 64 GPU EP/multi-hop integration",
+  "python": "/home/s223/miniconda3/envs/simai/bin/python",
+  "started_at": "2026-11-18T12:49:31.351390+08:00"
+}

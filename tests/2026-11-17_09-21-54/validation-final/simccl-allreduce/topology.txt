@@ -1,0 +1,18 @@
+11 4 2 1 16 A100
+8 9 10
+0 8 600Gbps 20ns 0
+1 8 600Gbps 20ns 0
+2 8 600Gbps 20ns 0
+3 8 600Gbps 20ns 0
+4 9 600Gbps 20ns 0
+5 9 600Gbps 20ns 0
+6 9 600Gbps 20ns 0
+7 9 600Gbps 20ns 0
+0 10 100Gbps 100ns 0
+1 10 100Gbps 100ns 0
+2 10 100Gbps 100ns 0
+3 10 100Gbps 100ns 0
+4 10 100Gbps 100ns 0
+5 10 100Gbps 100ns 0
+6 10 100Gbps 100ns 0
+7 10 100Gbps 100ns 0

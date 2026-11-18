@@ -1,0 +1,4 @@
+{
+  "status": "superseded",
+  "reason": "Harness CWD was simulation; upstream detailed CSV may be appended outside the test directory. Repeat with CWD inside each test directory. Source also subsequently tightened singleton-stage/layer validation."
+}

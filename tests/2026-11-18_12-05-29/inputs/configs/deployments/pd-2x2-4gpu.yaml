@@ -1,0 +1,32 @@
+kind: deployment
+schema_version: 1
+id: pd-2x2-4gpu
+description: Two prefill and two decode instances on four distinct GPUs.
+source:
+  type: synthetic
+  reference: stage K example
+instances:
+  - id: p0
+    role: prefill
+    model: llama-3.1-8b
+    topology: single-node-4gpu
+    placement: [{node: node0, gpus: [0]}]
+    parallel: {tp: 1, pp: 1, ep: 1, dp: 1}
+  - id: p1
+    role: prefill
+    model: llama-3.1-8b
+    topology: single-node-4gpu
+    placement: [{node: node0, gpus: [1]}]
+    parallel: {tp: 1, pp: 1, ep: 1, dp: 1}
+  - id: d0
+    role: decode
+    model: llama-3.1-8b
+    topology: single-node-4gpu
+    placement: [{node: node0, gpus: [2]}]
+    parallel: {tp: 1, pp: 1, ep: 1, dp: 1}
+  - id: d1
+    role: decode
+    model: llama-3.1-8b
+    topology: single-node-4gpu
+    placement: [{node: node0, gpus: [3]}]
+    parallel: {tp: 1, pp: 1, ep: 1, dp: 1}

@@ -1,0 +1,18 @@
+{
+  "dtype": "bf16",
+  "head_dim": 32,
+  "hidden_size": 256,
+  "id": "tiny",
+  "kind": "model",
+  "kv_dtype": "bf16",
+  "max_context_tokens": 2048,
+  "num_attention_heads": 8,
+  "num_kv_heads": 8,
+  "num_layers": 4,
+  "schema_version": 1,
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  },
+  "vocab_size": 32000
+}

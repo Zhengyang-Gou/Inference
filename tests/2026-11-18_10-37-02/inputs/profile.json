@@ -1,0 +1,11 @@
+{
+  "kind": "linear",
+  "id": "fast-gate",
+  "source": "synthetic",
+  "includes_communication": false,
+  "attention_base_ns": 100,
+  "attention_per_token_ns": 10,
+  "mlp_base_ns": 100,
+  "mlp_per_token_ns": 10,
+  "description": ""
+}

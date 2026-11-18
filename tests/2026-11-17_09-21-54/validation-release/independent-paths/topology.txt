@@ -1,0 +1,6 @@
+6 1 0 2 4 A100
+4 5
+0 4 8Gbps 0ns 0
+1 4 8Gbps 0ns 0
+2 5 8Gbps 0ns 0
+3 5 8Gbps 0ns 0

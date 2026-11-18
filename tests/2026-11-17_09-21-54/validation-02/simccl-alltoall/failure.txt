@@ -1,0 +1,27 @@
+Traceback (most recent call last):
+  File "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py", line 34, in case
+    assert p.returncode==0,f'backend exit {p.returncode}: '+p.stdout[-1000:]
+           ^^^^^^^^^^^^^^^
+AssertionError: backend exit 2: cles spent idle waiting for fwd finish: 42155
+id: layer1 ,Total cycles spent idle waiting for weight grad finish: 0
+id: layer1 ,Total cycles spent idle waiting for input grad finish: 0
+id: layer1 ,Total cycles spent on fwd pass comm: 42155
+id: layer1 ,Total cycles spent on weight grad comm: 0
+id: layer1 ,Total cycles spent on input grad comm: 0
+*************************
+all passes finished at time: 86320, id of first layer: layer0
+*****
+Time to exit: Tue Nov 17 09:42:30 2026
+all-reduce Collective implementation: NcclFlowModel
+reduce-scatter Collective implementation: NcclFlowModel
+all-gather Collective implementation: NcclFlowModel
+all-to-all Collective implementation: NcclFlowModel
+Collective optimization: baseline
+Total sim duration: 0:0 hours
+Total streams injected: 2
+Total streams finished: 2
+Percentage of finished streams: 100 %
+*****
+flowSim submitted=112 completed=112 simulation_time_ns=86320 complete=0
+flowSim error: Incomplete workload, unmatched messages or missing callbacks
+

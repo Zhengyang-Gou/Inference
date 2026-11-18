@@ -1,0 +1,18 @@
+kind: scenario
+schema_version: 1
+id: stage-k-smoke
+description: Window binding across two prefill and two decode instances.
+stage: K
+seed: 11
+includes:
+  - ../models/llama-3.1-8b.yaml
+  - ../topologies/single-node-4gpu.yaml
+  - ../deployments/pd-2x2-4gpu.yaml
+  - ../workloads/synthetic-2req.yaml
+  - ../slos/interactive.yaml
+  - ../policies/window-fifo.yaml
+workload: synthetic-2req
+policy: window-fifo
+bindings: []
+run:
+  drain_timeout_ms: 60000

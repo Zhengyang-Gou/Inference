@@ -1,0 +1,22 @@
+{
+  "argv": [
+    "/home/s223/miniconda3/envs/simai/bin/python",
+    "-m",
+    "inference_sim",
+    "run",
+    "--stage",
+    "K",
+    "--scenario",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-567564/inputs/scenarios/k09/scenario.json",
+    "--run-dir",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-567564/results/k09",
+    "--build-dir",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-567564/build/flowsim",
+    "--profile",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-567564/inputs/profile.json",
+    "--binding-budget",
+    "5"
+  ],
+  "exit_code": 0,
+  "wall_clock_s": 0.24332576990127563
+}

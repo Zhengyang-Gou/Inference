@@ -1,0 +1,1 @@
+{"status": "superseded", "reason": "attempt 4: J04 asserted every promotion belongs to the loose request, but correct anti-starvation also promotes a tight request that later waits behind the promoted blocks; assertion narrowed to the first promotion", "superseded_by": ""}

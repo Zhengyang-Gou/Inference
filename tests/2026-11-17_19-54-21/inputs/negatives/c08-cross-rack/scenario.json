@@ -1,0 +1,28 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "scenario-c08-cross-rack",
+  "description": "stage C fixture: c08-cross-rack",
+  "stage": "C",
+  "seed": 1,
+  "includes": [
+    "model.json",
+    "slo.json",
+    "policy.json",
+    "workload.json",
+    "topology.json",
+    "deployment.json"
+  ],
+  "workload": "c08-cross-rack-w",
+  "policy": "fixed-ready",
+  "bindings": [
+    {
+      "request": "r0",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 60000
+  }
+}

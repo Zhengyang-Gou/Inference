@@ -1,0 +1,11 @@
+[
+  "native: four Spine ports each active",
+  "native: contested shared GPU egress",
+  "native: last flow and all callbacks",
+  "native: analytically expected finish ns",
+  "shadow: four Spine ports each active",
+  "shadow: contested shared GPU egress",
+  "shadow: last flow and all callbacks",
+  "shadow: analytically expected finish ns",
+  "native and shadow equivalence on multi-hop contention"
+]

@@ -1,0 +1,15 @@
+Traceback (most recent call last):
+  File "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_collectives.py", line 28, in case
+    p=subprocess.run(cmd,cwd=folder,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=60,env=env)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/s223/miniconda3/envs/simai/lib/python3.12/subprocess.py", line 550, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/s223/miniconda3/envs/simai/lib/python3.12/subprocess.py", line 1209, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/s223/miniconda3/envs/simai/lib/python3.12/subprocess.py", line 2116, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+  File "/home/s223/miniconda3/envs/simai/lib/python3.12/subprocess.py", line 1253, in _check_timeout
+    raise TimeoutExpired(
+subprocess.TimeoutExpired: Command '['/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim', '-n', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/topology.txt', '-o', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/results', '--flows', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/flows.csv', '-w', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/workload.txt']' timed out after 60 seconds

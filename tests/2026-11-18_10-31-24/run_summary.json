@@ -1,0 +1,3209 @@
+{
+  "scenario": "stage-k-smoke.yaml",
+  "stage": "K",
+  "requests": 2,
+  "finished": 2,
+  "incomplete": [],
+  "cancelled_or_timed_out": [],
+  "tokens": 24,
+  "simulated_time_ns": 15761783,
+  "complete": true,
+  "violations": [],
+  "ledger": {
+    "domains": [
+      {
+        "domain": "mem:node0/gpu0",
+        "capacity_bytes": 85899345920,
+        "occupied_bytes": 0,
+        "reserved_bytes": 0,
+        "free_bytes": 85899345920
+      },
+      {
+        "domain": "mem:node0/gpu1",
+        "capacity_bytes": 85899345920,
+        "occupied_bytes": 0,
+        "reserved_bytes": 0,
+        "free_bytes": 85899345920
+      },
+      {
+        "domain": "mem:node0/gpu2",
+        "capacity_bytes": 85899345920,
+        "occupied_bytes": 0,
+        "reserved_bytes": 0,
+        "free_bytes": 85899345920
+      },
+      {
+        "domain": "mem:node0/gpu3",
+        "capacity_bytes": 85899345920,
+        "occupied_bytes": 0,
+        "reserved_bytes": 0,
+        "free_bytes": 85899345920
+      }
+    ],
+    "totals": {
+      "capacity_bytes": 343597383680,
+      "occupied_bytes": 0,
+      "reserved_bytes": 0,
+      "reservations": 128
+    },
+    "reservations": [
+      {
+        "id": "res:mem:node0/gpu0#1",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l0/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#10",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l9/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#11",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l10/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#12",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l11/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#13",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l12/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#14",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l13/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#15",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l14/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#16",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l15/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#17",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l16/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#18",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l17/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#19",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l18/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#2",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l1/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#20",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l19/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#21",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l20/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#22",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l21/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#23",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l22/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#24",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l23/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#25",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l24/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#26",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l25/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#27",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l26/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#28",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l27/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#29",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l28/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#3",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l2/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#30",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l29/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#31",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l30/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#32",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l31/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#4",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l3/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#5",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l4/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#6",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l5/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#7",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l6/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#8",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l7/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu0#9",
+        "domain": "mem:node0/gpu0",
+        "bytes": 524288,
+        "owner": "kv:kv:p0/l8/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu1#65",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l0/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#66",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l1/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#67",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l2/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#68",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l3/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#69",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l4/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#70",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l5/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#71",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l6/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#72",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l7/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#73",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l8/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#74",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l9/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#75",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l10/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#76",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l11/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#77",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l12/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#78",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l13/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#79",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l14/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#80",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l15/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#81",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l16/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#82",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l17/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#83",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l18/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#84",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l19/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#85",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l20/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#86",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l21/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#87",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l22/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#88",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l23/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#89",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l24/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#90",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l25/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#91",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l26/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#92",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l27/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#93",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l28/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#94",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l29/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#95",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l30/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu1#96",
+        "domain": "mem:node0/gpu1",
+        "bytes": 2097152,
+        "owner": "kv:kv:p1/l31/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#100",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l3/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#101",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l4/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#102",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l5/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#103",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l6/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#104",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l7/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#105",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l8/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#106",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l9/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#107",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l10/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#108",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l11/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#109",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l12/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#110",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l13/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#111",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l14/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#112",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l15/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#113",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l16/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#114",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l17/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#115",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l18/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#116",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l19/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#117",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l20/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#118",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l21/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#119",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l22/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#120",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l23/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#121",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l24/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#122",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l25/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#123",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l26/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#124",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l27/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#125",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l28/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#126",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l29/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#127",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l30/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#128",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l31/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#33",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l0/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#34",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l1/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#35",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l2/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#36",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l3/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#37",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l4/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#38",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l5/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#39",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l6/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#40",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l7/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#41",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l8/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#42",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l9/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#43",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l10/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#44",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l11/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#45",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l12/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#46",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l13/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#47",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l14/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#48",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l15/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#49",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l16/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#50",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l17/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#51",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l18/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#52",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l19/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#53",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l20/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#54",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l21/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#55",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l22/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#56",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l23/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#57",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l24/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#58",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l25/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#59",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l26/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#60",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l27/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#61",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l28/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#62",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l29/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#63",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l30/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#64",
+        "domain": "mem:node0/gpu2",
+        "bytes": 585728,
+        "owner": "kv:kv:d0/l31/s0/r0/admit-0",
+        "state": "released",
+        "note": "request@r0/admit-0"
+      },
+      {
+        "id": "res:mem:node0/gpu2#97",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l0/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#98",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l1/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      },
+      {
+        "id": "res:mem:node0/gpu2#99",
+        "domain": "mem:node0/gpu2",
+        "bytes": 2125824,
+        "owner": "kv:kv:d0/l2/s0/r1/admit-139",
+        "state": "released",
+        "note": "request@r1/admit-139"
+      }
+    ],
+    "invariant_problems": []
+  },
+  "requests_detail": [
+    {
+      "id": "r0",
+      "request": "request:r0",
+      "arrival_ns": 0,
+      "prompt_tokens": 128,
+      "max_output_tokens": 16,
+      "prefill_instance": "p0",
+      "decode_instance": "d0",
+      "state": "finished",
+      "emitted_tokens": 16,
+      "token_ns": [
+        3168000,
+        3297821,
+        3417821,
+        3537821,
+        3657821,
+        3777821,
+        3897821,
+        4017821,
+        4137821,
+        4257821,
+        4377821,
+        4497821,
+        4617821,
+        4737821,
+        4857821,
+        4977821
+      ],
+      "ttft_ns": 3168000,
+      "inter_token_ns": [
+        129821,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000
+      ],
+      "prefill_done_ns": 3168000,
+      "decode_start_ns": 3177821,
+      "finish_ns": 4977821,
+      "cancel_reason": "",
+      "history": [
+        "arrived->pending_binding@0",
+        "pending_binding->prefill_running@0",
+        "prefill_running->handoff_wait@3168000",
+        "handoff_wait->decode_ready@3177821",
+        "decode_ready->decoding@3177821",
+        "decoding->finished@4977821"
+      ]
+    },
+    {
+      "id": "r1",
+      "request": "request:r1",
+      "arrival_ns": 2500000,
+      "prompt_tokens": 512,
+      "max_output_tokens": 8,
+      "prefill_instance": "p1",
+      "decode_instance": "d0",
+      "state": "finished",
+      "emitted_tokens": 8,
+      "token_ns": [
+        14884000,
+        15041783,
+        15161783,
+        15281783,
+        15401783,
+        15521783,
+        15641783,
+        15761783
+      ],
+      "ttft_ns": 12384000,
+      "inter_token_ns": [
+        157783,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000
+      ],
+      "prefill_done_ns": 14884000,
+      "decode_start_ns": 14921783,
+      "finish_ns": 15761783,
+      "cancel_reason": "",
+      "history": [
+        "arrived->pending_binding@2500000",
+        "pending_binding->prefill_running@2500000",
+        "prefill_running->handoff_wait@14884000",
+        "handoff_wait->decode_ready@14921783",
+        "decode_ready->decoding@14921783",
+        "decoding->finished@15761783"
+      ]
+    }
+  ],
+  "engine": {
+    "submitted": 64,
+    "completed": 64,
+    "bytes_submitted": 83886080,
+    "outstanding": 0,
+    "callbacks": 64,
+    "aborted": 0,
+    "failed_submits": 0,
+    "duplicate_flow_attempts": 0,
+    "current_time_ns": 15761783,
+    "last_advance_target_ns": 15761783,
+    "advances": 1666
+  },
+  "ledger_peaks": {
+    "mem:node0/gpu0": 16777216,
+    "mem:node0/gpu1": 67108864,
+    "mem:node0/gpu2": 86769664,
+    "mem:node0/gpu3": 0
+  },
+  "rejected": [],
+  "gate": {
+    "policy": {
+      "window_ns": 500000,
+      "safety_margin_milli": 200,
+      "collective_reserve_milli": 300,
+      "max_concurrent_flows": 4
+    },
+    "stats": {
+      "submitted": 64,
+      "granted": 64,
+      "waiting": 0,
+      "active": 0,
+      "decisions": 64,
+      "granted_bytes": {
+        "node0/gpu0->node0/gpu2": 0,
+        "node0/gpu1->node0/gpu2": 0
+      },
+      "ordered": false
+    },
+    "blocks": [
+      {
+        "id": "r0/l0/s0",
+        "request": "r0",
+        "layer": 0,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 99000,
+        "state": "done",
+        "start_ns": 99000,
+        "finish_ns": 108821,
+        "seq": 1,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l1/s0",
+        "request": "r0",
+        "layer": 1,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 198000,
+        "state": "done",
+        "start_ns": 198000,
+        "finish_ns": 207821,
+        "seq": 2,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l10/s0",
+        "request": "r0",
+        "layer": 10,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1089000,
+        "state": "done",
+        "start_ns": 1089000,
+        "finish_ns": 1098821,
+        "seq": 11,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l11/s0",
+        "request": "r0",
+        "layer": 11,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1188000,
+        "state": "done",
+        "start_ns": 1188000,
+        "finish_ns": 1197821,
+        "seq": 12,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l12/s0",
+        "request": "r0",
+        "layer": 12,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1287000,
+        "state": "done",
+        "start_ns": 1287000,
+        "finish_ns": 1296821,
+        "seq": 13,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l13/s0",
+        "request": "r0",
+        "layer": 13,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1386000,
+        "state": "done",
+        "start_ns": 1386000,
+        "finish_ns": 1395821,
+        "seq": 14,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l14/s0",
+        "request": "r0",
+        "layer": 14,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1485000,
+        "state": "done",
+        "start_ns": 1485000,
+        "finish_ns": 1494821,
+        "seq": 15,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l15/s0",
+        "request": "r0",
+        "layer": 15,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1584000,
+        "state": "done",
+        "start_ns": 1584000,
+        "finish_ns": 1593821,
+        "seq": 16,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l16/s0",
+        "request": "r0",
+        "layer": 16,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1683000,
+        "state": "done",
+        "start_ns": 1683000,
+        "finish_ns": 1692821,
+        "seq": 17,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l17/s0",
+        "request": "r0",
+        "layer": 17,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1782000,
+        "state": "done",
+        "start_ns": 1782000,
+        "finish_ns": 1791821,
+        "seq": 18,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l18/s0",
+        "request": "r0",
+        "layer": 18,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1881000,
+        "state": "done",
+        "start_ns": 1881000,
+        "finish_ns": 1890821,
+        "seq": 19,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l19/s0",
+        "request": "r0",
+        "layer": 19,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 1980000,
+        "state": "done",
+        "start_ns": 1980000,
+        "finish_ns": 1989821,
+        "seq": 20,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l2/s0",
+        "request": "r0",
+        "layer": 2,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 297000,
+        "state": "done",
+        "start_ns": 297000,
+        "finish_ns": 306821,
+        "seq": 3,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l20/s0",
+        "request": "r0",
+        "layer": 20,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2079000,
+        "state": "done",
+        "start_ns": 2079000,
+        "finish_ns": 2088821,
+        "seq": 21,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l21/s0",
+        "request": "r0",
+        "layer": 21,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2178000,
+        "state": "done",
+        "start_ns": 2178000,
+        "finish_ns": 2187821,
+        "seq": 22,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l22/s0",
+        "request": "r0",
+        "layer": 22,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2277000,
+        "state": "done",
+        "start_ns": 2277000,
+        "finish_ns": 2286821,
+        "seq": 23,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l23/s0",
+        "request": "r0",
+        "layer": 23,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2376000,
+        "state": "done",
+        "start_ns": 2376000,
+        "finish_ns": 2385821,
+        "seq": 24,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l24/s0",
+        "request": "r0",
+        "layer": 24,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2475000,
+        "state": "done",
+        "start_ns": 2475000,
+        "finish_ns": 2484821,
+        "seq": 25,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l25/s0",
+        "request": "r0",
+        "layer": 25,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2574000,
+        "state": "done",
+        "start_ns": 2574000,
+        "finish_ns": 2583821,
+        "seq": 26,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l26/s0",
+        "request": "r0",
+        "layer": 26,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2673000,
+        "state": "done",
+        "start_ns": 2673000,
+        "finish_ns": 2682821,
+        "seq": 27,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l27/s0",
+        "request": "r0",
+        "layer": 27,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2772000,
+        "state": "done",
+        "start_ns": 2772000,
+        "finish_ns": 2781821,
+        "seq": 28,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l28/s0",
+        "request": "r0",
+        "layer": 28,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2871000,
+        "state": "done",
+        "start_ns": 2871000,
+        "finish_ns": 2880821,
+        "seq": 29,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l29/s0",
+        "request": "r0",
+        "layer": 29,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 2970000,
+        "state": "done",
+        "start_ns": 2970000,
+        "finish_ns": 2979821,
+        "seq": 31,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l3/s0",
+        "request": "r0",
+        "layer": 3,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 396000,
+        "state": "done",
+        "start_ns": 396000,
+        "finish_ns": 405821,
+        "seq": 4,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l30/s0",
+        "request": "r0",
+        "layer": 30,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 3069000,
+        "state": "done",
+        "start_ns": 3069000,
+        "finish_ns": 3078821,
+        "seq": 32,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l31/s0",
+        "request": "r0",
+        "layer": 31,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 3168000,
+        "state": "done",
+        "start_ns": 3168000,
+        "finish_ns": 3177821,
+        "seq": 33,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l4/s0",
+        "request": "r0",
+        "layer": 4,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 495000,
+        "state": "done",
+        "start_ns": 495000,
+        "finish_ns": 504821,
+        "seq": 5,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l5/s0",
+        "request": "r0",
+        "layer": 5,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 594000,
+        "state": "done",
+        "start_ns": 594000,
+        "finish_ns": 603821,
+        "seq": 6,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l6/s0",
+        "request": "r0",
+        "layer": 6,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 693000,
+        "state": "done",
+        "start_ns": 693000,
+        "finish_ns": 702821,
+        "seq": 7,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l7/s0",
+        "request": "r0",
+        "layer": 7,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 792000,
+        "state": "done",
+        "start_ns": 792000,
+        "finish_ns": 801821,
+        "seq": 8,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l8/s0",
+        "request": "r0",
+        "layer": 8,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 891000,
+        "state": "done",
+        "start_ns": 891000,
+        "finish_ns": 900821,
+        "seq": 9,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r0/l9/s0",
+        "request": "r0",
+        "layer": 9,
+        "shard": 0,
+        "bytes": 524288,
+        "hops": [
+          "node0/gpu0->node0/gpu2"
+        ],
+        "arrival_ns": 990000,
+        "state": "done",
+        "start_ns": 990000,
+        "finish_ns": 999821,
+        "seq": 10,
+        "bottleneck": "node0/gpu0->node0/gpu2"
+      },
+      {
+        "id": "r1/l0/s0",
+        "request": "r1",
+        "layer": 0,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 2887000,
+        "state": "done",
+        "start_ns": 2887000,
+        "finish_ns": 2924783,
+        "seq": 30,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l1/s0",
+        "request": "r1",
+        "layer": 1,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 3274000,
+        "state": "done",
+        "start_ns": 3274000,
+        "finish_ns": 3311783,
+        "seq": 34,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l10/s0",
+        "request": "r1",
+        "layer": 10,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 6757000,
+        "state": "done",
+        "start_ns": 6757000,
+        "finish_ns": 6794783,
+        "seq": 43,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l11/s0",
+        "request": "r1",
+        "layer": 11,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 7144000,
+        "state": "done",
+        "start_ns": 7144000,
+        "finish_ns": 7181783,
+        "seq": 44,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l12/s0",
+        "request": "r1",
+        "layer": 12,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 7531000,
+        "state": "done",
+        "start_ns": 7531000,
+        "finish_ns": 7568783,
+        "seq": 45,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l13/s0",
+        "request": "r1",
+        "layer": 13,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 7918000,
+        "state": "done",
+        "start_ns": 7918000,
+        "finish_ns": 7955783,
+        "seq": 46,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l14/s0",
+        "request": "r1",
+        "layer": 14,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 8305000,
+        "state": "done",
+        "start_ns": 8305000,
+        "finish_ns": 8342783,
+        "seq": 47,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l15/s0",
+        "request": "r1",
+        "layer": 15,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 8692000,
+        "state": "done",
+        "start_ns": 8692000,
+        "finish_ns": 8729783,
+        "seq": 48,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l16/s0",
+        "request": "r1",
+        "layer": 16,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 9079000,
+        "state": "done",
+        "start_ns": 9079000,
+        "finish_ns": 9116783,
+        "seq": 49,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l17/s0",
+        "request": "r1",
+        "layer": 17,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 9466000,
+        "state": "done",
+        "start_ns": 9466000,
+        "finish_ns": 9503783,
+        "seq": 50,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l18/s0",
+        "request": "r1",
+        "layer": 18,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 9853000,
+        "state": "done",
+        "start_ns": 9853000,
+        "finish_ns": 9890783,
+        "seq": 51,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l19/s0",
+        "request": "r1",
+        "layer": 19,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 10240000,
+        "state": "done",
+        "start_ns": 10240000,
+        "finish_ns": 10277783,
+        "seq": 52,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l2/s0",
+        "request": "r1",
+        "layer": 2,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 3661000,
+        "state": "done",
+        "start_ns": 3661000,
+        "finish_ns": 3698783,
+        "seq": 35,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l20/s0",
+        "request": "r1",
+        "layer": 20,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 10627000,
+        "state": "done",
+        "start_ns": 10627000,
+        "finish_ns": 10664783,
+        "seq": 53,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l21/s0",
+        "request": "r1",
+        "layer": 21,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 11014000,
+        "state": "done",
+        "start_ns": 11014000,
+        "finish_ns": 11051783,
+        "seq": 54,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l22/s0",
+        "request": "r1",
+        "layer": 22,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 11401000,
+        "state": "done",
+        "start_ns": 11401000,
+        "finish_ns": 11438783,
+        "seq": 55,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l23/s0",
+        "request": "r1",
+        "layer": 23,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 11788000,
+        "state": "done",
+        "start_ns": 11788000,
+        "finish_ns": 11825783,
+        "seq": 56,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l24/s0",
+        "request": "r1",
+        "layer": 24,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 12175000,
+        "state": "done",
+        "start_ns": 12175000,
+        "finish_ns": 12212783,
+        "seq": 57,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l25/s0",
+        "request": "r1",
+        "layer": 25,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 12562000,
+        "state": "done",
+        "start_ns": 12562000,
+        "finish_ns": 12599783,
+        "seq": 58,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l26/s0",
+        "request": "r1",
+        "layer": 26,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 12949000,
+        "state": "done",
+        "start_ns": 12949000,
+        "finish_ns": 12986783,
+        "seq": 59,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l27/s0",
+        "request": "r1",
+        "layer": 27,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 13336000,
+        "state": "done",
+        "start_ns": 13336000,
+        "finish_ns": 13373783,
+        "seq": 60,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l28/s0",
+        "request": "r1",
+        "layer": 28,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 13723000,
+        "state": "done",
+        "start_ns": 13723000,
+        "finish_ns": 13760783,
+        "seq": 61,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l29/s0",
+        "request": "r1",
+        "layer": 29,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 14110000,
+        "state": "done",
+        "start_ns": 14110000,
+        "finish_ns": 14147783,
+        "seq": 62,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l3/s0",
+        "request": "r1",
+        "layer": 3,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 4048000,
+        "state": "done",
+        "start_ns": 4048000,
+        "finish_ns": 4085783,
+        "seq": 36,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l30/s0",
+        "request": "r1",
+        "layer": 30,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 14497000,
+        "state": "done",
+        "start_ns": 14497000,
+        "finish_ns": 14534783,
+        "seq": 63,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l31/s0",
+        "request": "r1",
+        "layer": 31,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 14884000,
+        "state": "done",
+        "start_ns": 14884000,
+        "finish_ns": 14921783,
+        "seq": 64,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l4/s0",
+        "request": "r1",
+        "layer": 4,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 4435000,
+        "state": "done",
+        "start_ns": 4435000,
+        "finish_ns": 4472783,
+        "seq": 37,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l5/s0",
+        "request": "r1",
+        "layer": 5,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 4822000,
+        "state": "done",
+        "start_ns": 4822000,
+        "finish_ns": 4859783,
+        "seq": 38,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l6/s0",
+        "request": "r1",
+        "layer": 6,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 5209000,
+        "state": "done",
+        "start_ns": 5209000,
+        "finish_ns": 5246783,
+        "seq": 39,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l7/s0",
+        "request": "r1",
+        "layer": 7,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 5596000,
+        "state": "done",
+        "start_ns": 5596000,
+        "finish_ns": 5633783,
+        "seq": 40,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l8/s0",
+        "request": "r1",
+        "layer": 8,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 5983000,
+        "state": "done",
+        "start_ns": 5983000,
+        "finish_ns": 6020783,
+        "seq": 41,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      },
+      {
+        "id": "r1/l9/s0",
+        "request": "r1",
+        "layer": 9,
+        "shard": 0,
+        "bytes": 2097152,
+        "hops": [
+          "node0/gpu1->node0/gpu2"
+        ],
+        "arrival_ns": 6370000,
+        "state": "done",
+        "start_ns": 6370000,
+        "finish_ns": 6407783,
+        "seq": 42,
+        "bottleneck": "node0/gpu1->node0/gpu2"
+      }
+    ],
+    "decisions": [
+      {
+        "seq": 1,
+        "at_ns": 99000,
+        "block": "r0/l0/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 2,
+        "at_ns": 198000,
+        "block": "r0/l1/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 3,
+        "at_ns": 297000,
+        "block": "r0/l2/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 4,
+        "at_ns": 396000,
+        "block": "r0/l3/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 5,
+        "at_ns": 495000,
+        "block": "r0/l4/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 6,
+        "at_ns": 594000,
+        "block": "r0/l5/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 7,
+        "at_ns": 693000,
+        "block": "r0/l6/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 8,
+        "at_ns": 792000,
+        "block": "r0/l7/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 9,
+        "at_ns": 891000,
+        "block": "r0/l8/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 10,
+        "at_ns": 990000,
+        "block": "r0/l9/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 11,
+        "at_ns": 1089000,
+        "block": "r0/l10/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 12,
+        "at_ns": 1188000,
+        "block": "r0/l11/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 13,
+        "at_ns": 1287000,
+        "block": "r0/l12/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 14,
+        "at_ns": 1386000,
+        "block": "r0/l13/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 15,
+        "at_ns": 1485000,
+        "block": "r0/l14/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 16,
+        "at_ns": 1584000,
+        "block": "r0/l15/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 17,
+        "at_ns": 1683000,
+        "block": "r0/l16/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 18,
+        "at_ns": 1782000,
+        "block": "r0/l17/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 19,
+        "at_ns": 1881000,
+        "block": "r0/l18/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 20,
+        "at_ns": 1980000,
+        "block": "r0/l19/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 21,
+        "at_ns": 2079000,
+        "block": "r0/l20/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 22,
+        "at_ns": 2178000,
+        "block": "r0/l21/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 23,
+        "at_ns": 2277000,
+        "block": "r0/l22/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 24,
+        "at_ns": 2376000,
+        "block": "r0/l23/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 25,
+        "at_ns": 2475000,
+        "block": "r0/l24/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 26,
+        "at_ns": 2574000,
+        "block": "r0/l25/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 27,
+        "at_ns": 2673000,
+        "block": "r0/l26/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 28,
+        "at_ns": 2772000,
+        "block": "r0/l27/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 29,
+        "at_ns": 2871000,
+        "block": "r0/l28/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 30,
+        "at_ns": 2887000,
+        "block": "r1/l0/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 31,
+        "at_ns": 2970000,
+        "block": "r0/l29/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 32,
+        "at_ns": 3069000,
+        "block": "r0/l30/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 33,
+        "at_ns": 3168000,
+        "block": "r0/l31/s0",
+        "bottleneck": "node0/gpu0->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 524288,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 34,
+        "at_ns": 3274000,
+        "block": "r1/l1/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 35,
+        "at_ns": 3661000,
+        "block": "r1/l2/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 36,
+        "at_ns": 4048000,
+        "block": "r1/l3/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 37,
+        "at_ns": 4435000,
+        "block": "r1/l4/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 38,
+        "at_ns": 4822000,
+        "block": "r1/l5/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 39,
+        "at_ns": 5209000,
+        "block": "r1/l6/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 40,
+        "at_ns": 5596000,
+        "block": "r1/l7/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 41,
+        "at_ns": 5983000,
+        "block": "r1/l8/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 42,
+        "at_ns": 6370000,
+        "block": "r1/l9/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 43,
+        "at_ns": 6757000,
+        "block": "r1/l10/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 44,
+        "at_ns": 7144000,
+        "block": "r1/l11/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 45,
+        "at_ns": 7531000,
+        "block": "r1/l12/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 46,
+        "at_ns": 7918000,
+        "block": "r1/l13/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 47,
+        "at_ns": 8305000,
+        "block": "r1/l14/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 48,
+        "at_ns": 8692000,
+        "block": "r1/l15/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 49,
+        "at_ns": 9079000,
+        "block": "r1/l16/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 50,
+        "at_ns": 9466000,
+        "block": "r1/l17/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 51,
+        "at_ns": 9853000,
+        "block": "r1/l18/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 52,
+        "at_ns": 10240000,
+        "block": "r1/l19/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 53,
+        "at_ns": 10627000,
+        "block": "r1/l20/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 54,
+        "at_ns": 11014000,
+        "block": "r1/l21/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 55,
+        "at_ns": 11401000,
+        "block": "r1/l22/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 56,
+        "at_ns": 11788000,
+        "block": "r1/l23/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 57,
+        "at_ns": 12175000,
+        "block": "r1/l24/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 58,
+        "at_ns": 12562000,
+        "block": "r1/l25/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 59,
+        "at_ns": 12949000,
+        "block": "r1/l26/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 60,
+        "at_ns": 13336000,
+        "block": "r1/l27/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 61,
+        "at_ns": 13723000,
+        "block": "r1/l28/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 62,
+        "at_ns": 14110000,
+        "block": "r1/l29/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 63,
+        "at_ns": 14497000,
+        "block": "r1/l30/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      },
+      {
+        "seq": 64,
+        "at_ns": 14884000,
+        "block": "r1/l31/s0",
+        "bottleneck": "node0/gpu1->node0/gpu2",
+        "free_milli_bytes_per_ns": 56250,
+        "usable_bytes": 14062500,
+        "observed_in_flight": 0,
+        "granted_bytes": 0,
+        "available_bytes": 14062500,
+        "requested_bytes": 2097152,
+        "active_flows": 1,
+        "granted": true,
+        "reason": "granted"
+      }
+    ]
+  }
+}

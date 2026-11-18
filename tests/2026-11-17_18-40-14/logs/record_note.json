@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "C passed 20/20 with 24/24 independent checks here. contracts.py gained EXEC_* codes during stage E, so the recorded source hashes drifted. Re-run against the current source is tests/2026-11-17_18-58-11.",
+  "superseded_by": "tests/2026-11-17_18-58-11"
+}

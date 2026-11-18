@@ -1,0 +1,17 @@
+{
+  "bandwidth_gbps": 450.0,
+  "bandwidth_milli_bytes_per_ns": 56250,
+  "latency_ns": 500,
+  "block_bytes": 8192,
+  "competitor_bytes": 90000,
+  "window_ns": 3000,
+  "safety_margin_milli": 200,
+  "collective_reserve_milli": 300,
+  "usable_bytes": 84375,
+  "policy": {
+    "window_ns": 3000,
+    "safety_margin_milli": 200,
+    "collective_reserve_milli": 300,
+    "max_concurrent_flows": 4
+  }
+}

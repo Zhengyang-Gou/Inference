@@ -1,0 +1,1 @@
+{"status": "superseded", "reason": "attempt 1: scenario fixture sources used a bare string instead of the required {type, reference} mapping; fixed in attempt 2", "superseded_by": "2026-11-17_23-36-42"}

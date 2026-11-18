@@ -1,0 +1,173 @@
+{
+  "executed": 6,
+  "passed": 4,
+  "failed": 2,
+  "skipped": 0,
+  "cases": [
+    {
+      "name": "simccl-ep-alltoall",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-alltoall/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-alltoall/results",
+        "--flows",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-alltoall/flows.csv",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-alltoall/workload.txt"
+      ],
+      "expected_injected_flows": 0,
+      "negative_case": false,
+      "status": "passed",
+      "started_wall": 1794880082.794008,
+      "exit_code": 0,
+      "backend": {
+        "backend": "flowsim",
+        "complete": true,
+        "simulation_time_ns": 86320,
+        "wall_seconds": 0.00565566,
+        "submitted_flows": 48,
+        "completed_flows": 48,
+        "payload_bytes": 12582912,
+        "injected_expected": 0,
+        "injected_started": 0,
+        "injected_completed": 0,
+        "collective_submitted": 48,
+        "collective_completed": 48,
+        "send_callbacks": 48,
+        "receive_callbacks": 48,
+        "sent_bytes": 12582912,
+        "received_bytes": 12582912,
+        "max_link_capacity_excess_bytes_per_ns": 0
+      },
+      "wall_seconds": 0.010812520980834961
+    },
+    {
+      "name": "simccl-ep-with-kv",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-with-kv/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-with-kv/results",
+        "--flows",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-with-kv/flows.csv",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-ep-with-kv/workload.txt"
+      ],
+      "expected_injected_flows": 1,
+      "negative_case": false,
+      "status": "passed",
+      "started_wall": 1794880082.8057523,
+      "exit_code": 0,
+      "backend": {
+        "backend": "flowsim",
+        "complete": true,
+        "simulation_time_ns": 8084087,
+        "wall_seconds": 0.006079135,
+        "submitted_flows": 49,
+        "completed_flows": 49,
+        "payload_bytes": 112582912,
+        "injected_expected": 1,
+        "injected_started": 1,
+        "injected_completed": 1,
+        "collective_submitted": 48,
+        "collective_completed": 48,
+        "send_callbacks": 48,
+        "receive_callbacks": 48,
+        "sent_bytes": 12582912,
+        "received_bytes": 12582912,
+        "max_link_capacity_excess_bytes_per_ns": 0
+      },
+      "wall_seconds": 0.010605573654174805
+    },
+    {
+      "name": "ep-kv-contention",
+      "status": "passed",
+      "baseline_collective_finish_ns": 86310,
+      "mixed_collective_finish_ns": 128252
+    },
+    {
+      "name": "simccl-nvls",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-nvls/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-nvls/results",
+        "--flows",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-nvls/flows.csv",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-nvls/workload.txt"
+      ],
+      "expected_injected_flows": 0,
+      "negative_case": false,
+      "status": "passed",
+      "started_wall": 1794880082.8184636,
+      "exit_code": 0,
+      "backend": {
+        "backend": "flowsim",
+        "complete": true,
+        "simulation_time_ns": 52356,
+        "wall_seconds": 0.069629114,
+        "submitted_flows": 1792,
+        "completed_flows": 1792,
+        "payload_bytes": 29360128,
+        "injected_expected": 0,
+        "injected_started": 0,
+        "injected_completed": 0,
+        "collective_submitted": 1792,
+        "collective_completed": 1792,
+        "send_callbacks": 1792,
+        "receive_callbacks": 1792,
+        "sent_bytes": 29360128,
+        "received_bytes": 29360128,
+        "max_link_capacity_excess_bytes_per_ns": 0
+      },
+      "wall_seconds": 0.07319903373718262
+    },
+    {
+      "name": "simccl-allgather",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/results",
+        "--flows",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/flows.csv",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/workload.txt"
+      ],
+      "expected_injected_flows": 0,
+      "negative_case": false,
+      "status": "failed",
+      "started_wall": 1794880082.8927255,
+      "exit_code": -11,
+      "error": "backend exit -11: imension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8\nring of node 0, id: 0 dimension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8\nring of node 0, id: 0 dimension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8\ntotal nodes: 8\nSuccess in opening workload file\nmodel_parallel_NPU_group is 8\ncheckpoints layers are: \nlayers initiating fwd_in_bckwd are: \npp_commize:0\nid: layer0 , depen: -1 , wg_comp_time: 1\nid: layer1 , depen: -1 , wg_comp_time: 1\ntype: HYBRID_TRANSFORMER_FWD_IN_BCKWD ,num passes: 1 ,lines: 2 compute scale: 1 ,comm scale: 1\nstat path: /home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/results/ ,total rows: 1 ,stat row: 0\nCSV path and filename: /home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-allgather/results/EndToEnd.csv\nchunk size is: 1048576 , size is: 1048576 , layer_num is: 0 , node: 0\n",
+      "wall_seconds": 0.2169041633605957
+    },
+    {
+      "name": "simccl-reducescatter",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-reducescatter/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-reducescatter/results",
+        "--flows",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-reducescatter/flows.csv",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-reducescatter/workload.txt"
+      ],
+      "expected_injected_flows": 0,
+      "negative_case": false,
+      "status": "failed",
+      "started_wall": 1794880083.1104329,
+      "exit_code": -11,
+      "error": "backend exit -11: : local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8\nring of node 0, id: 0 dimension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8\nring of node 0, id: 0 dimension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8\ntotal nodes: 8\nSuccess in opening workload file\nmodel_parallel_NPU_group is 8\ncheckpoints layers are: \nlayers initiating fwd_in_bckwd are: \npp_commize:0\nid: layer0 , depen: -1 , wg_comp_time: 1\nid: layer1 , depen: -1 , wg_comp_time: 1\ntype: HYBRID_TRANSFORMER_FWD_IN_BCKWD ,num passes: 1 ,lines: 2 compute scale: 1 ,comm scale: 1\nstat path: /home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-reducescatter/results/ ,total rows: 1 ,stat row: 0\nCSV path and filename: /home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra/simccl-reducescatter/results/EndToEnd.csv\nchunk size is: 1048576 , size is: 1048576 , layer_num is: 0 , node: 0\n",
+      "wall_seconds": 0.22045326232910156
+    }
+  ]
+}

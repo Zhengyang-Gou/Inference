@@ -1,0 +1,29 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "w",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage J fixture"
+  },
+  "seed": 1,
+  "time_unit": "ms",
+  "arrival_model": "explicit",
+  "slo": "loose",
+  "requests": [
+    {
+      "id": "r0",
+      "arrival": 0,
+      "prompt_tokens": 32,
+      "max_output_tokens": 3,
+      "slo": "impossible"
+    },
+    {
+      "id": "r1",
+      "arrival": 0.0005,
+      "prompt_tokens": 32,
+      "max_output_tokens": 3,
+      "slo": "loose"
+    }
+  ]
+}

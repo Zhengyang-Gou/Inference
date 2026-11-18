@@ -1,0 +1,590 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "load-75rps",
+  "source": {
+    "type": "synthetic",
+    "reference": "M 64 GPU fixed-arrival-rate load sweep, seed 29"
+  },
+  "seed": 29,
+  "time_unit": "ns",
+  "arrival_model": "explicit",
+  "requests": [
+    {
+      "id": "req-000",
+      "arrival": 0,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-001",
+      "arrival": 13333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-002",
+      "arrival": 26666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-003",
+      "arrival": 40000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-004",
+      "arrival": 53333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-005",
+      "arrival": 66666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-006",
+      "arrival": 80000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-007",
+      "arrival": 93333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-008",
+      "arrival": 106666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-009",
+      "arrival": 120000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-010",
+      "arrival": 133333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-011",
+      "arrival": 146666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-012",
+      "arrival": 160000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-013",
+      "arrival": 173333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-014",
+      "arrival": 186666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-015",
+      "arrival": 200000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-016",
+      "arrival": 213333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-017",
+      "arrival": 226666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-018",
+      "arrival": 240000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-019",
+      "arrival": 253333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-020",
+      "arrival": 266666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-021",
+      "arrival": 280000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-022",
+      "arrival": 293333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-023",
+      "arrival": 306666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-024",
+      "arrival": 320000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-025",
+      "arrival": 333333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-026",
+      "arrival": 346666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-027",
+      "arrival": 360000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-028",
+      "arrival": 373333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-029",
+      "arrival": 386666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-030",
+      "arrival": 400000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-031",
+      "arrival": 413333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-032",
+      "arrival": 426666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-033",
+      "arrival": 440000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-034",
+      "arrival": 453333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-035",
+      "arrival": 466666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-036",
+      "arrival": 480000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-037",
+      "arrival": 493333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-038",
+      "arrival": 506666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-039",
+      "arrival": 520000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-040",
+      "arrival": 533333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-041",
+      "arrival": 546666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-042",
+      "arrival": 560000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-043",
+      "arrival": 573333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-044",
+      "arrival": 586666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-045",
+      "arrival": 600000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-046",
+      "arrival": 613333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-047",
+      "arrival": 626666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-048",
+      "arrival": 640000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-049",
+      "arrival": 653333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-050",
+      "arrival": 666666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-051",
+      "arrival": 680000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-052",
+      "arrival": 693333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-053",
+      "arrival": 706666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-054",
+      "arrival": 720000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-055",
+      "arrival": 733333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-056",
+      "arrival": 746666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-057",
+      "arrival": 760000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-058",
+      "arrival": 773333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-059",
+      "arrival": 786666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-060",
+      "arrival": 800000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-061",
+      "arrival": 813333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-062",
+      "arrival": 826666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-063",
+      "arrival": 840000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-064",
+      "arrival": 853333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-065",
+      "arrival": 866666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-066",
+      "arrival": 880000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-067",
+      "arrival": 893333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-068",
+      "arrival": 906666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-069",
+      "arrival": 920000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-070",
+      "arrival": 933333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-071",
+      "arrival": 946666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-072",
+      "arrival": 960000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-073",
+      "arrival": 973333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-074",
+      "arrival": 986666666,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-075",
+      "arrival": 1000000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-076",
+      "arrival": 1013333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-077",
+      "arrival": 1026666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-078",
+      "arrival": 1040000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-079",
+      "arrival": 1053333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-080",
+      "arrival": 1066666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-081",
+      "arrival": 1080000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-082",
+      "arrival": 1093333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-083",
+      "arrival": 1106666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-084",
+      "arrival": 1120000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-085",
+      "arrival": 1133333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-086",
+      "arrival": 1146666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-087",
+      "arrival": 1160000000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-088",
+      "arrival": 1173333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-089",
+      "arrival": 1186666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-090",
+      "arrival": 1200000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-091",
+      "arrival": 1213333333,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-092",
+      "arrival": 1226666666,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-093",
+      "arrival": 1240000000,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-094",
+      "arrival": 1253333333,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    },
+    {
+      "id": "req-095",
+      "arrival": 1266666666,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 16
+    }
+  ]
+}

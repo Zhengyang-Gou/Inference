@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "stage": "A",
+  "capabilities": {
+    "stage": "A",
+    "binding_modes": [
+      "fixed"
+    ],
+    "kv_gate_modes": [
+      "ready"
+    ],
+    "max_pp": 1,
+    "max_dp": 1,
+    "max_ep": 1,
+    "prediction": false
+  },
+  "scenario_file": "stage-a-smoke.yaml",
+  "scenario": {
+    "kind": "scenario",
+    "schema_version": 1,
+    "id": "stage-a-smoke",
+    "stage": "A",
+    "seed": 11,
+    "includes": [
+      "../models/llama-3.1-8b.yaml",
+      "../topologies/single-node-4gpu.yaml",
+      "../deployments/pd-4gpu.yaml",
+      "../workloads/synthetic-2req.yaml",
+      "../slos/interactive.yaml",
+      "../policies/fixed-ready.yaml"
+    ],
+    "workload": "synthetic-2req",
+    "policy": "fixed-ready",
+    "bindings": [
+      {
+        "request": "r0",
+        "prefill_instance": "p0",
+        "decode_instance": "d0"
+      },
+      {
+        "request": "r1",
+        "prefill_instance": "p0",
+        "decode_instance": "d0"
+      }
+    ],
+    "run": {
+      "drain_timeout_ms": 60000
+    },
+    "description": "Stage A validation scenario: configuration, identities, units, event contracts and recording only. No execution pipeline exists yet, so bindings are declared but never dispatched."
+  },
+  "documents": {
+    "models": [
+      {
+        "kind": "model",
+        "schema_version": 1,
+        "id": "llama-3.1-8b",
+        "source": {
+          "type": "public_model_card",
+          "reference": "meta-llama/Llama-3.1-8B-Instruct model card (public), accessed 2026-11-17"
+        },
+        "num_layers": 32,
+        "hidden_size": 4096,
+        "num_attention_heads": 32,
+        "num_kv_heads": 8,
+        "head_dim": 128,
+        "vocab_size": 128256,
+        "max_context_tokens": 131072,
+        "dtype": "bf16",
+        "kv_dtype": "bf16",
+        "description": "Structure-only entry for Llama-3.1-8B. Values are taken from the public model card; no measured latency or bandwidth is implied by this file."
+      }
+    ],
+    "topologies": [
+      {
+        "kind": "topology",
+        "schema_version": 1,
+        "id": "single-node-4gpu",
+        "source": {
+          "type": "synthetic",
+          "reference": "stage A template; replace with measured or documented fabric values before use in performance work"
+        },
+        "nodes": [
+          {
+            "id": "node0",
+            "rack": "rack0",
+            "gpus": [
+              {
+                "index": 0,
+                "memory_bytes": 85899345920
+              },
+              {
+                "index": 1,
+                "memory_bytes": 85899345920
+              },
+              {
+                "index": 2,
+                "memory_bytes": 85899345920
+              },
+              {
+                "index": 3,
+                "memory_bytes": 85899345920
+              }
+            ]
+          }
+        ],
+        "links": [
+          {
+            "src": "node0/gpu0",
+            "dst": "node0/gpu1",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu1",
+            "dst": "node0/gpu0",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu0",
+            "dst": "node0/gpu2",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu2",
+            "dst": "node0/gpu0",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu0",
+            "dst": "node0/gpu3",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu3",
+            "dst": "node0/gpu0",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu1",
+            "dst": "node0/gpu2",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu2",
+            "dst": "node0/gpu1",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu1",
+            "dst": "node0/gpu3",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu3",
+            "dst": "node0/gpu1",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu2",
+            "dst": "node0/gpu3",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          },
+          {
+            "src": "node0/gpu3",
+            "dst": "node0/gpu2",
+            "bandwidth_gbps": 450,
+            "latency_us": 0.5
+          }
+        ],
+        "description": "Synthetic single-node, four-GPU fabric used only to validate identity, unit and deployment mapping. Link bandwidth/latency are placeholders, not measurements."
+      }
+    ],
+    "deployments": [
+      {
+        "kind": "deployment",
+        "schema_version": 1,
+        "id": "pd-4gpu",
+        "source": {
+          "type": "synthetic",
+          "reference": "stage A template"
+        },
+        "instances": [
+          {
+            "id": "p0",
+            "role": "prefill",
+            "model": "llama-3.1-8b",
+            "topology": "single-node-4gpu",
+            "placement": [
+              {
+                "node": "node0",
+                "gpus": [
+                  0,
+                  1
+                ]
+              }
+            ],
+            "parallel": {
+              "tp": 2,
+              "pp": 1,
+              "ep": 1,
+              "dp": 1
+            }
+          },
+          {
+            "id": "d0",
+            "role": "decode",
+            "model": "llama-3.1-8b",
+            "topology": "single-node-4gpu",
+            "placement": [
+              {
+                "node": "node0",
+                "gpus": [
+                  2,
+                  3
+                ]
+              }
+            ],
+            "parallel": {
+              "tp": 2,
+              "pp": 1,
+              "ep": 1,
+              "dp": 1
+            }
+          }
+        ],
+        "description": "One prefill instance and one decode instance, TP=2 each, on four distinct GPUs of the single-node template. Same-node placement is deliberate: this template exercises identity and occupancy checks, not inter-node paths."
+      }
+    ],
+    "workloads": [
+      {
+        "kind": "workload",
+        "schema_version": 1,
+        "id": "synthetic-2req",
+        "source": {
+          "type": "synthetic",
+          "reference": "stage A template"
+        },
+        "seed": 7,
+        "time_unit": "ms",
+        "arrival_model": "explicit",
+        "slo": "interactive",
+        "requests": [
+          {
+            "id": "r0",
+            "arrival": 0,
+            "prompt_tokens": 128,
+            "max_output_tokens": 16,
+            "slo": "interactive"
+          },
+          {
+            "id": "r1",
+            "arrival": 2.5,
+            "prompt_tokens": 512,
+            "max_output_tokens": 8,
+            "slo": "interactive"
+          }
+        ],
+        "description": "Two synthetic requests. Arrival times are in milliseconds and converted to integer nanoseconds at the configuration boundary (2.5 ms -> 2500000 ns)."
+      }
+    ],
+    "slos": [
+      {
+        "kind": "slo",
+        "schema_version": 1,
+        "id": "interactive",
+        "source": {
+          "type": "assumed",
+          "reference": "stage A template; replace with a measured or contract SLO"
+        },
+        "ttft_ms": 300,
+        "itl_ms": 60,
+        "description": "Synthetic interactive SLO thresholds used to exercise validation and metric definitions. These are not derived from a service measurement."
+      }
+    ],
+    "policies": [
+      {
+        "kind": "policy",
+        "schema_version": 1,
+        "id": "fixed-ready",
+        "source": {
+          "type": "assumed",
+          "reference": "stage A template"
+        },
+        "binding": {
+          "mode": "fixed",
+          "window_ms": 50,
+          "max_wait_ms": 200
+        },
+        "kv_gate": {
+          "mode": "ready",
+          "block_bytes": 1048576,
+          "budget_window_ms": 10,
+          "concurrency": 4,
+          "safety_margin": 0.2,
+          "slo_aging_milli": 1000,
+          "slo_max_wait_ms": 10.0,
+          "slo_poll_ms": 1.0
+        },
+        "prediction": {
+          "enabled": false
+        },
+        "description": "Stage A baseline policy shape: fixed P/D binding, ready-then-send KV with no gate, no runtime prediction. Every field is present so later stages change one decision variable at a time instead of redefining the schema."
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "path": "../models/llama-3.1-8b.yaml",
+      "sha256": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552"
+    },
+    {
+      "path": "../topologies/single-node-4gpu.yaml",
+      "sha256": "e55bf9890533c9137008c49d216fe160da68ef110bdf84ea41ce0a8cb966ad2b"
+    },
+    {
+      "path": "../deployments/pd-4gpu.yaml",
+      "sha256": "55ad100f958bfb561cadddcceab9146577248d18118701998d6bdbe40f566fa9"
+    },
+    {
+      "path": "../workloads/synthetic-2req.yaml",
+      "sha256": "715108b20b2d7c67d71b398dcfec45930b66f354a2469c2fe3501ed88b61ed09"
+    },
+    {
+      "path": "../slos/interactive.yaml",
+      "sha256": "d0a6b28d4e73a0055693be883f917e07a30056f7eebb0760edc0a2882bc6dd36"
+    },
+    {
+      "path": "../policies/fixed-ready.yaml",
+      "sha256": "fccedd6772c4ba915eb54f48bfa00e7e1d573e51fd7dcf6b5bd2633c633c7d47"
+    }
+  ],
+  "defaults_applied": [
+    {
+      "path": "../workloads/synthetic-2req.yaml:workload.requests[0].slo",
+      "value": "interactive",
+      "reason": "inherits workload slo"
+    },
+    {
+      "path": "../workloads/synthetic-2req.yaml:workload.requests[1].slo",
+      "value": "interactive",
+      "reason": "inherits workload slo"
+    },
+    {
+      "path": "../policies/fixed-ready.yaml:policy.kv_gate.slo_aging_milli",
+      "value": 1000,
+      "reason": "schema default"
+    },
+    {
+      "path": "../policies/fixed-ready.yaml:policy.kv_gate.slo_max_wait_ms",
+      "value": 10.0,
+      "reason": "schema default"
+    },
+    {
+      "path": "../policies/fixed-ready.yaml:policy.kv_gate.slo_poll_ms",
+      "value": 1.0,
+      "reason": "schema default"
+    }
+  ]
+}

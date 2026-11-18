@@ -1,0 +1,15 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "h-fifo",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage H fixture"
+  },
+  "binding": {
+    "mode": "fixed"
+  },
+  "kv_gate": {
+    "mode": "fifo"
+  }
+}

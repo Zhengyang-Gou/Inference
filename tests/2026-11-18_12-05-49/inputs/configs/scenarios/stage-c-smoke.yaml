@@ -1,0 +1,23 @@
+kind: scenario
+schema_version: 1
+id: stage-c-smoke
+description: >-
+  Stage C validation scenario: map one prefill and one decode instance (TP=2
+  each) onto four GPUs of a single node and resolve KV shard paths. No execution
+  pipeline exists yet; bindings are declared for mapping only.
+stage: C
+seed: 11
+includes:
+  - ../models/llama-3.1-8b.yaml
+  - ../topologies/single-node-4gpu.yaml
+  - ../deployments/pd-4gpu.yaml
+  - ../workloads/synthetic-2req.yaml
+  - ../slos/interactive.yaml
+  - ../policies/fixed-ready.yaml
+workload: synthetic-2req
+policy: fixed-ready
+bindings:
+  - {request: r0, prefill_instance: p0, decode_instance: d0}
+  - {request: r1, prefill_instance: p0, decode_instance: d0}
+run:
+  drain_timeout_ms: 60000

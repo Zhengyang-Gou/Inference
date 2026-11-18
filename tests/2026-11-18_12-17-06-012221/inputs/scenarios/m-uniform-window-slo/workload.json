@@ -1,0 +1,29 @@
+{
+  "arrival_model": "explicit",
+  "id": "w",
+  "kind": "workload",
+  "requests": [
+    {
+      "arrival": 0.000331,
+      "id": "r0",
+      "max_output_tokens": 2,
+      "prompt_tokens": 24,
+      "slo": "tight"
+    },
+    {
+      "arrival": 0.000543,
+      "id": "r1",
+      "max_output_tokens": 3,
+      "prompt_tokens": 32,
+      "slo": "loose"
+    }
+  ],
+  "schema_version": 1,
+  "seed": 11,
+  "slo": "loose",
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  },
+  "time_unit": "ms"
+}

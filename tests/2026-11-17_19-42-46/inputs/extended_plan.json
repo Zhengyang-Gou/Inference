@@ -1,0 +1,374 @@
+[
+  {
+    "case_id": "wire_flow_id_0",
+    "purpose": "Reject flow_id=0 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_flow_id_1",
+    "purpose": "Reject flow_id=-1 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_flow_id_2",
+    "purpose": "Reject flow_id=True before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_flow_id_3",
+    "purpose": "Reject flow_id=1.5 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_flow_id_4",
+    "purpose": "Reject flow_id=18446744073709551616 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_src_0",
+    "purpose": "Reject src=-1 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_src_1",
+    "purpose": "Reject src=True before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_src_2",
+    "purpose": "Reject src=1.5 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_src_3",
+    "purpose": "Reject src=4294967296 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_src_4",
+    "purpose": "Reject src=9 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_dst_0",
+    "purpose": "Reject dst=-1 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_dst_1",
+    "purpose": "Reject dst=True before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_dst_2",
+    "purpose": "Reject dst=4294967296 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_bytes__0",
+    "purpose": "Reject bytes_=-1 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_bytes__1",
+    "purpose": "Reject bytes_=True before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_bytes__2",
+    "purpose": "Reject bytes_=1.5 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_bytes__3",
+    "purpose": "Reject bytes_=9007199254740993 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_tag_0",
+    "purpose": "Reject tag=True before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_tag_1",
+    "purpose": "Reject tag=1.5 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_tag_2",
+    "purpose": "Reject tag=-2147483649 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_tag_3",
+    "purpose": "Reject tag=2147483648 before acceptance",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "time_0",
+    "purpose": "Reject invalid engine time without changing clock",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "time_1",
+    "purpose": "Reject invalid engine time without changing clock",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "time_2",
+    "purpose": "Reject invalid engine time without changing clock",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "time_3",
+    "purpose": "Reject invalid engine time without changing clock",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "time_4",
+    "purpose": "Reject invalid engine time without changing clock",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "wire_exact_bounds",
+    "purpose": "Preserve uint64 flow identity and both int32 tag bounds",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "time_uint64_max",
+    "purpose": "Low-level empty engine preserves exact uint64 maximum",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "bytes_exact_bound",
+    "purpose": "Accept exactly 2^53 bytes and explicitly account intentional abort",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "engine_config_0",
+    "purpose": "Reject invalid device counts without allocating a context",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "engine_config_1",
+    "purpose": "Reject invalid device counts without allocating a context",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "engine_config_2",
+    "purpose": "Reject invalid device counts without allocating a context",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "engine_config_3",
+    "purpose": "Reject invalid device counts without allocating a context",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_payload_0",
+    "purpose": "Reject invalid or unsupported collective payload",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_payload_1",
+    "purpose": "Reject invalid or unsupported collective payload",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_payload_2",
+    "purpose": "Reject invalid or unsupported collective payload",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_payload_3",
+    "purpose": "Reject invalid or unsupported collective payload",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_payload_4",
+    "purpose": "Reject invalid or unsupported collective payload",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_payload_5",
+    "purpose": "Reject invalid or unsupported collective payload",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_config_wrap",
+    "purpose": "Reject planner group count that would alias two ranks",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "planner_interleaved_cache",
+    "purpose": "Retain provenance when operation and payload cache keys interleave",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "clock_decide_fixpoint",
+    "purpose": "A DECIDE-produced local completion settles before the next DECIDE",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "clock_cross_queue_loop",
+    "purpose": "Bound a zero-time loop alternating Python and network queues",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "clock_int64_limit",
+    "purpose": "Reject Python events beyond signed-int64 before enqueueing",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_stage",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_layer",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_negative_layer",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_boolean_layer",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_string_layer",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_model",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_tp_boolean",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "executor_instance",
+    "purpose": "Reject deployment mismatch before accepting a plan or submitting flows",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "ep_explicit_rejection",
+    "purpose": "Reject EP execution at loader and executor while retaining C mapping",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "dynamic_batch",
+    "purpose": "Dispatch a batch arriving after the previous batch fully drained",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_prefill_batch",
+    "purpose": "Execute actual native multi-request Prefill batch with pure-compute timing",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_decode_batch",
+    "purpose": "Execute actual native Decode batch without modifying request lifecycle",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_invalid_duplicate",
+    "purpose": "Reject malformed native batch explicitly",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_invalid_length",
+    "purpose": "Reject malformed native batch explicitly",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_invalid_boolean",
+    "purpose": "Reject malformed native batch explicitly",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_invalid_remaining",
+    "purpose": "Reject malformed native batch explicitly",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_invalid_mixed",
+    "purpose": "Reject malformed native batch explicitly",
+    "expected": "passed",
+    "mandatory": true
+  },
+  {
+    "case_id": "vidur_shared_fifo",
+    "purpose": "Native scheduler and online executor use the same FIFO implementation",
+    "expected": "passed",
+    "mandatory": true
+  }
+]

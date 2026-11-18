@@ -1,0 +1,50 @@
+{
+  "cases": {
+    "ep32-fifo": {
+      "checks": 2493,
+      "details": {
+        "EP_blocking_events": 4,
+        "EP_blocking_witness": {
+          "at_ns": 4457701,
+          "block": "short/l0/s0",
+          "port": "p2/gpu2->leaf2",
+          "reason": "budget exhausted",
+          "start_ns": 4860317
+        },
+        "SLO_attained": 1,
+        "completed_KV_blocks": 12,
+        "ep_exchanges": 142,
+        "ep_flows": 948,
+        "flows": 960,
+        "prediction_max_abs_error_ns": 0,
+        "requests": 3,
+        "simulated_ns": 43035754,
+        "tokens": 18,
+        "wall_ns": 916407652
+      },
+      "status": "passed"
+    },
+    "ep32-slo": {
+      "checks": 2492,
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 188, in <module>\n    result=action()\n           ^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 185, in <lambda>\n    ('ep32-fifo',lambda:verify_run('fifo')),('ep32-slo',lambda:verify_run('slo'))]:\n                                                               ^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 174, in verify_run\n    check('SLO ordering decisions recorded',bool(summary.get('kv_scheduler',{}).get('decisions')))\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 37, in check\n    raise AssertionError(name)\nAssertionError: SLO ordering decisions recorded\n",
+      "status": "failed"
+    },
+    "layout-and-mapping": {
+      "checks": 101,
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 64, in layout_test\n    load_scenario(bad, stage='L')\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/config.py\", line 2377, in load_scenario\n    raise SimulationError(\ninference_sim.contracts.SimulationError: /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/inputs/configs/scenarios/moe64-fifo.json: [CONFIG_UNSUPPORTED_FEATURE] scenario.stage: scenario targets a different implementation stage (scenario declares 'M', loader runs 'L')\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 188, in <module>\n    result=action()\n           ^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 66, in layout_test\n    check('legacy rejects switches and EP', any(d.path == 'topology.switches' for d in exc.diagnostics)\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 37, in check\n    raise AssertionError(name)\nAssertionError: legacy rejects switches and EP\n",
+      "status": "failed"
+    },
+    "network-and-routing": {
+      "checks": 4,
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 188, in <module>\n    result=action()\n           ^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-08-55/scripts/accept.py\", line 78, in bridge_test\n    with engine:\n         ^^^^^^\nTypeError: 'ShadowFlowEngine' object does not support the context manager protocol\n",
+      "status": "failed"
+    }
+  },
+  "checks_passed": 5090,
+  "executed": 4,
+  "failed": 3,
+  "passed": 1,
+  "planned": 4,
+  "skipped": 0,
+  "unexecuted": 0
+}

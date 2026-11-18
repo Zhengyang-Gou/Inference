@@ -1,0 +1,49 @@
+{
+  "purpose": "64 GPU fixed P/D EP32 Qwen3 MoE smoke test without SLO",
+  "started_at": "2026-11-18T12:56:40.061475+08:00",
+  "finished_at": "2026-11-18T12:56:50.509366+08:00",
+  "environment": "simai",
+  "timezone": "Asia/Shanghai",
+  "python": "/home/s223/miniconda3/envs/simai/bin/python",
+  "head": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "commands": [
+    [
+      "/home/s223/miniconda3/envs/simai/bin/python",
+      "-m",
+      "inference_sim",
+      "run",
+      "--stage",
+      "M",
+      "--scenario",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-56-37/inputs/configs/scenarios/qwen3-235b-64gpu-ready.json",
+      "--run-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-56-37/results/layer_ready",
+      "--build-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+      "--profile",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-56-37/inputs/profiles/compute/linear-synthetic.json"
+    ],
+    [
+      "/home/s223/miniconda3/envs/simai/bin/python",
+      "-m",
+      "inference_sim",
+      "run",
+      "--stage",
+      "M",
+      "--scenario",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-56-37/inputs/configs/scenarios/qwen3-235b-64gpu-ready.json",
+      "--run-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-56-37/results/prefill_done",
+      "--build-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+      "--profile",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-56-37/inputs/profiles/compute/linear-synthetic.json",
+      "--kv-after-prefill"
+    ]
+  ],
+  "exit_code": 1,
+  "libraries": {
+    "libsimccl_plan.so": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad",
+    "libflowsim_bridge.so": "b19a44942d663472247225bbcf79ad5aba3bdfaf99e7cf724fa02752192b0126"
+  }
+}

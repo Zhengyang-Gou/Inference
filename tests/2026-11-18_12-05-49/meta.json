@@ -1,0 +1,8 @@
+{
+  "purpose": "first 64 GPU EP32 FIFO integration trial",
+  "timezone": "Asia/Shanghai",
+  "environment": "simai",
+  "command": "/home/s223/miniconda3/bin/conda run -n simai --no-capture-output python -m inference_sim run --stage M --scenario /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-05-49/inputs/configs/scenarios/moe64-fifo.json --run-dir /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-05-49/results/fifo --build-dir /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim --profile /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-05-49/inputs/profile.json --predict",
+  "head": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "exit_code": 1
+}

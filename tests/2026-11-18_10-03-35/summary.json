@@ -1,0 +1,12 @@
+{
+  "executed": 0,
+  "failed": 0,
+  "independent_verification": null,
+  "not_executed": 4,
+  "passed": 0,
+  "planned": 4,
+  "reason": "ns-3 reference build failed before suite execution",
+  "skipped": 0,
+  "stage": "L",
+  "status": "failed"
+}

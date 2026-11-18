@@ -1,0 +1,32 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "scenario-midrun",
+  "stage": "I",
+  "seed": 1,
+  "includes": [
+    "model.json",
+    "topology.json",
+    "deployment.json",
+    "workload.json",
+    "slo.json",
+    "policy.json"
+  ],
+  "workload": "w",
+  "policy": "i-policy",
+  "bindings": [
+    {
+      "request": "r0",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "r1",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 60000
+  }
+}

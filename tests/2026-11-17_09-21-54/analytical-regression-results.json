@@ -1,0 +1,34 @@
+{
+  "executed": 1,
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "cases": [
+    {
+      "name": "analytical-regression",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/analytical/simai_analytical/SimAI_analytical",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/analytical-regression/workload.txt",
+        "-g",
+        "8",
+        "-g_p_s",
+        "8",
+        "-nv",
+        "360",
+        "-nic",
+        "48.5",
+        "-n_p_s",
+        "8",
+        "-r",
+        "analytical-regression"
+      ],
+      "cwd": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/analytical-regression",
+      "exit_code": -6,
+      "wall_seconds": 0.22221835236996412,
+      "workload_layers": 2,
+      "outputs": [],
+      "status": "failed"
+    }
+  ]
+}

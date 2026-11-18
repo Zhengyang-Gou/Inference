@@ -1,0 +1,32 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "dp32-concurrent-attention",
+  "stage": "M",
+  "seed": 29,
+  "includes": [
+    "../topologies/leaf-spine-64gpu.json",
+    "../models/qwen3-235b-a22b.json",
+    "../deployments/pd-ep32-64gpu-qwen3-235b.json",
+    "../workloads/dp32-concurrent-requests.json",
+    "../policies/fixed-ready.yaml"
+  ],
+  "workload": "dp32-concurrent-requests",
+  "policy": "fixed-ready",
+  "bindings": [
+    {
+      "request": "parallel-8",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "parallel-71",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 1000,
+    "compute_profile": "../../profiles/compute/qwen3-235b-a5000-bf16.json"
+  }
+}

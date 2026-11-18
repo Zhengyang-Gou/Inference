@@ -1,0 +1,14 @@
+{
+  "K01": "real multi-pair same-window execution and independent exhaustive choice",
+  "K02": "combined reservation rejects an otherwise feasible candidate",
+  "K03": "same-batch identical-prompt objects are reserved once",
+  "K04": "a deferred request retries, binds and finishes",
+  "K05": "early TTFT trigger and simulated dispatch delay",
+  "K06": "unreachable pairs and permanent capacity failure",
+  "K07": "a due request can bind with predicted SLO failure",
+  "K08": "existing binding protection compares candidate against active baseline",
+  "K09": "bounded deterministic search and budget accounting",
+  "K10": "atomic rollback and stale resource version under the native clock",
+  "K11": "ready, FIFO and SLO dispatch use the same multi-pair pipeline",
+  "K12": "combined competition changes a candidate's forecast"
+}

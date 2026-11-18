@@ -1,0 +1,92 @@
+{
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "bash",
+        "scripts/build.sh",
+        "-c",
+        "flowsim",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-03-35/build/flowsim",
+        "--jobs",
+        "10"
+      ],
+      "exit_code": 0,
+      "log": "logs/build.log"
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "./ns3",
+        "build",
+        "link-reference",
+        "-j",
+        "12"
+      ],
+      "exit_code": 1,
+      "log": "logs/ns3-build.log"
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/bin/conda",
+        "run",
+        "-n",
+        "simai",
+        "--no-capture-output",
+        "./ns3",
+        "configure",
+        "--enable-modules=point-to-point",
+        "--disable-tests",
+        "--disable-examples",
+        "--disable-python-bindings",
+        "--disable-werror",
+        "--build-profile=optimized"
+      ],
+      "exit_code": 0,
+      "log": "logs/ns3-config.log"
+    }
+  ],
+  "environment": {
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "python": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python"
+  },
+  "finished_at": "2026-11-18T10:07:39.917150+08:00",
+  "inputs": {
+    "inputs/ns3-head.txt": "28e99e20642dfcc13cf032446d5eb7e5fb29f099a375ce32a4438679edae120e",
+    "inputs/profile.json": "76b9a032134fa45b5dad75f947000a2242b70d6ce453ee667c4d7a6edfc54f1d",
+    "inputs/template/deployment.json": "e26cb6b44b9408ef519d626fb028bd576692c3b4e7f27859da20f407ce1db25f",
+    "inputs/template/model.json": "8ff5ba9ce21c57ad211515f4fa8e956ffdb681d48686a3d2f7ea7329f5340df4",
+    "inputs/template/policy.json": "717eafda66ac06855c5da280dd6aa9d75a4d193b163a4dd9e8e24ec1636c1c8a",
+    "inputs/template/scenario.json": "9d4d86c5db216cbdabec698bc24fe3a2ae56bc4a9368e35de8a6fe632a9beb53",
+    "inputs/template/slo-loose.json": "48eaf8756563d07159b41751e094c02620158229db11e65fd6d6cedf420c91ab",
+    "inputs/template/slo-tight.json": "5b71328e2fab0288880989eac44804e8e7b2c20c4e33cb5b946ce6046499145f",
+    "inputs/template/topology.json": "970852f28af90ee9d54fbbd9a2a98274fc425bbc758213c280d1000b2a0cad4d",
+    "inputs/template/workload.json": "1f229d965d729474bac8bae3286775b5d047926e60f281171171bbac77b59efc",
+    "scripts/build_l.sh": "42e6ef25767ab4069db6fbab9a632529340d2b57abaf43f6789fdc0b5843762c",
+    "scripts/execute.sh": "bd30fd6a505cacd154ff535215de93357b958656038611bf576cfd5a3c28bfb4",
+    "scripts/fixtures.py": "5a79d76ef1bf41074f9ec8546a71587d96be703dce20f932be4d13fbea10a6b8",
+    "scripts/link-reference.cc": "49241cc7379a90bc467c336dbcc65448033a9cfbd6e85b0d0ee278da89222c83",
+    "scripts/record.py": "56b8858498767dcba394927ae8eaba832c1cf98cb5faea7121b4e5186b151d31"
+  },
+  "native_libraries": {
+    "build/flowsim/simai_flowsim/libflowsim_bridge.so": "d814e620cba6c246e1a98dc2b838a7de8be21747fdd5969371d18d555528cb13",
+    "build/flowsim/simai_flowsim/libsimccl_plan.so": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad"
+  },
+  "purpose": "calibration and policy evaluation",
+  "source_manifest": "source_manifest.json",
+  "stage": "L",
+  "started_at": "2026-11-18T10:03:35+08:00",
+  "timezone": "Asia/Shanghai"
+}

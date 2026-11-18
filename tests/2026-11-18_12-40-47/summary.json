@@ -1,0 +1,14 @@
+{
+  "planned": 5,
+  "executed": 0,
+  "passed": 0,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 5,
+  "setup_error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-40-47/scripts/run_load.py\", line 126, in input_documents\n    load_scenario(diagnostic_path, stage='M')\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/config.py\", line 2455, in load_scenario\n    raise SimulationError(ctx.diagnostics, context=str(scenario_path))\ninference_sim.contracts.SimulationError: /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-40-47/inputs/configs/scenarios/missing-slo-rejection.json: [CONFIG_MISSING_FIELD] workload.load-25rps.slo: workload slo is required for this stage and policy\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-40-47/scripts/run_load.py\", line 219, in <module>\n    docs = input_documents()\n           ^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-40-47/scripts/run_load.py\", line 128, in input_documents\n    details = [d.to_document() for d in exc.diagnostics]\n               ^^^^^^^^^^^^^\nAttributeError: 'Diagnostic' object has no attribute 'to_document'\n",
+  "description": "Fixed intervals, 96 requests with the same seed-29 prompt order per load; no SLO targets or gate.",
+  "seed": 29,
+  "output_tokens_per_request": 16,
+  "percentile_method": "nearest-rank; ITL pools all adjacent output-token intervals",
+  "runs": []
+}

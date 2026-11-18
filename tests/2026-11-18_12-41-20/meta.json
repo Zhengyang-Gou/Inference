@@ -1,0 +1,65 @@
+{
+  "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+  "commands": {
+    "fifo": {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-20/inputs/configs/scenarios/moe64-fifo.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-20/results/fifo",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+        "--profile",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-20/inputs/profile.json",
+        "--predict"
+      ],
+      "exit": 0,
+      "wall_ns": 866764404
+    },
+    "slo": {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "-m",
+        "inference_sim",
+        "run",
+        "--stage",
+        "M",
+        "--scenario",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-20/inputs/configs/scenarios/moe64-slo.json",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-20/results/slo",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+        "--profile",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-20/inputs/profile.json",
+        "--predict"
+      ],
+      "exit": 0,
+      "wall_ns": 4476101241
+    }
+  },
+  "exit_code": 0,
+  "finished": "2026-11-18T12:41:29.267222+08:00",
+  "head": "a57d765c5478f319c5f5ab6fdc53f9cc7f461743",
+  "libraries": {
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim/simai_flowsim/libflowsim_bridge.so": "b19a44942d663472247225bbcf79ad5aba3bdfaf99e7cf724fa02752192b0126",
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim/simai_flowsim/libsimccl_plan.so": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad"
+  },
+  "purpose": "64 GPU Spine Leaf EP32 closed loop",
+  "python": "/home/s223/miniconda3/envs/simai/bin/python",
+  "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+  "started": "2026-11-18T12:41:23.328577+08:00",
+  "submodules": [
+    "4a91f8b655224c0b1d1c300aa09c7058f4da2707 SimAI-CLEM (heads/master)",
+    " fd7cd57d16f9bd42e3ccb70911c977e18ec294b9 SimCCL (heads/master)",
+    " 23eec3c48ca2d2d93dd888a4c7b22ab4421e782f aicb (heads/master)",
+    " 3e0c7c1bfbbe9f77890ddcf5e5b9c79fc6dd7437 ns-3-alibabacloud (heads/master)"
+  ],
+  "timezone": "Asia/Shanghai"
+}

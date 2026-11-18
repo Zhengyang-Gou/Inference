@@ -1,0 +1,25 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "fixed-ready",
+  "description": "Stage A baseline policy shape: fixed P/D binding, ready-then-send KV with no gate, no runtime prediction. Every field is present so later stages change one decision variable at a time instead of redefining the schema.",
+  "source": {
+    "type": "assumed",
+    "reference": "stage A template"
+  },
+  "binding": {
+    "mode": "fixed",
+    "window_ms": 50,
+    "max_wait_ms": 200
+  },
+  "kv_gate": {
+    "mode": "ready",
+    "block_bytes": 1048576,
+    "budget_window_ms": 10,
+    "concurrency": 4,
+    "safety_margin": 0.2
+  },
+  "prediction": {
+    "enabled": false
+  }
+}

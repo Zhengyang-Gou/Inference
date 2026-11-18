@@ -1,0 +1,1 @@
+{"status": "superseded", "reason": "attempt 2: four case-design defects - J02 asserted exactly equal margins (impossible with different arrivals), J04 used a wait cap below r0 natural queue latency, J05 loose itl made the loose request unreachable too, J07 summed grants across replenishments; all fixed in attempt 3", "superseded_by": ""}

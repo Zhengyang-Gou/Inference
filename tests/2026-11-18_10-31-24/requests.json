@@ -1,0 +1,114 @@
+{
+  "requests": [
+    {
+      "id": "r0",
+      "request": "request:r0",
+      "arrival_ns": 0,
+      "prompt_tokens": 128,
+      "max_output_tokens": 16,
+      "prefill_instance": "p0",
+      "decode_instance": "d0",
+      "state": "finished",
+      "emitted_tokens": 16,
+      "token_ns": [
+        3168000,
+        3297821,
+        3417821,
+        3537821,
+        3657821,
+        3777821,
+        3897821,
+        4017821,
+        4137821,
+        4257821,
+        4377821,
+        4497821,
+        4617821,
+        4737821,
+        4857821,
+        4977821
+      ],
+      "ttft_ns": 3168000,
+      "inter_token_ns": [
+        129821,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000
+      ],
+      "prefill_done_ns": 3168000,
+      "decode_start_ns": 3177821,
+      "finish_ns": 4977821,
+      "cancel_reason": "",
+      "history": [
+        "arrived->pending_binding@0",
+        "pending_binding->prefill_running@0",
+        "prefill_running->handoff_wait@3168000",
+        "handoff_wait->decode_ready@3177821",
+        "decode_ready->decoding@3177821",
+        "decoding->finished@4977821"
+      ]
+    },
+    {
+      "id": "r1",
+      "request": "request:r1",
+      "arrival_ns": 2500000,
+      "prompt_tokens": 512,
+      "max_output_tokens": 8,
+      "prefill_instance": "p1",
+      "decode_instance": "d0",
+      "state": "finished",
+      "emitted_tokens": 8,
+      "token_ns": [
+        14884000,
+        15041783,
+        15161783,
+        15281783,
+        15401783,
+        15521783,
+        15641783,
+        15761783
+      ],
+      "ttft_ns": 12384000,
+      "inter_token_ns": [
+        157783,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000,
+        120000
+      ],
+      "prefill_done_ns": 14884000,
+      "decode_start_ns": 14921783,
+      "finish_ns": 15761783,
+      "cancel_reason": "",
+      "history": [
+        "arrived->pending_binding@2500000",
+        "pending_binding->prefill_running@2500000",
+        "prefill_running->handoff_wait@14884000",
+        "handoff_wait->decode_ready@14921783",
+        "decode_ready->decoding@14921783",
+        "decoding->finished@15761783"
+      ]
+    }
+  ],
+  "complete": true,
+  "totals": {
+    "requests": 2,
+    "finished": 2,
+    "cancelled": 0,
+    "timed_out": 0,
+    "tokens": 24
+  }
+}

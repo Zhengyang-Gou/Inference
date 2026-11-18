@@ -1,0 +1,185 @@
+[
+  {
+    "case_id": "B01",
+    "title": "shared library loads, ABI v1, exported symbols callable",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "abi": 1
+    }
+  },
+  {
+    "case_id": "B02",
+    "title": "engine lifecycle: create, start, advance idle clock",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B03",
+    "title": "invalid links are rejected (duplicate, zero bandwidth, self link, after start)",
+    "required": true,
+    "expectation": "error:FS_ERR_ARGUMENT"
+  },
+  {
+    "case_id": "B04",
+    "title": "single flow hand-computed completion",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "finish_ns": 1000,
+      "derivation": "100000 B / (800 Gbps / 8 = 100 B/ns) = 1000 ns, latency 0"
+    }
+  },
+  {
+    "case_id": "B05",
+    "title": "propagation latency is added once and ceiled",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "finish_ns": 1500,
+      "derivation": "ceil(0.5 us * 1000) + 100000/100 = 500 + 1000 ns"
+    }
+  },
+  {
+    "case_id": "B06",
+    "title": "zero-byte transfer completes after propagation",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "finish_ns": 500,
+      "derivation": "zero bytes: only the 0.5 us propagation delay, ceil(500 ns)"
+    }
+  },
+  {
+    "case_id": "B07",
+    "title": "same-device transfer completes at submission time",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "finish_ns": 0,
+      "derivation": "src == dst: route has one device, no link and no latency"
+    }
+  },
+  {
+    "case_id": "B08",
+    "title": "Python event earlier than the network event",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B09",
+    "title": "Python event later than the network event",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B10",
+    "title": "same-instant completion settles before a Python arrival",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B11",
+    "title": "dynamically submitted flow delays an in-flight flow",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "solo_finish_ns": 10000,
+      "a_finish_ns": 11000,
+      "b_finish_ns": 7000,
+      "derivation": "100 B/ns link. A=1e6 B alone: 10000 ns. B=1e5 B at t=5000: both share 50 B/ns; B needs 2000 ns (done 7000); A has 400000 B left at 100 B/ns (4000 ns, done 11000)."
+    }
+  },
+  {
+    "case_id": "B12",
+    "title": "independent paths do not interfere",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "first_ns": 1000,
+      "second_ns": 2000,
+      "derivation": "independent links, no sharing"
+    }
+  },
+  {
+    "case_id": "B13",
+    "title": "network-only queue drains with an empty Python queue",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B14",
+    "title": "64-bit byte counts complete beyond 2^32 ns",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "finish_ns": 4294967296,
+      "derivation": "2^32 B at 8 Gbps (1 B/ns), latency 0"
+    }
+  },
+  {
+    "case_id": "B15",
+    "title": "64-bit time: advance to 2^40 ns and complete beyond it",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "base_ns": 1099511627776,
+      "finish_ns": 1099511628776,
+      "derivation": "2^40 + 1000 B / 1 B/ns"
+    }
+  },
+  {
+    "case_id": "B16",
+    "title": "unreachable endpoints fail with FS_ERR_ROUTE",
+    "required": true,
+    "expectation": "error:FS_ERR_ROUTE"
+  },
+  {
+    "case_id": "B17",
+    "title": "endpoint outside the topology fails with FS_ERR_ARGUMENT",
+    "required": true,
+    "expectation": "error:FS_ERR_ARGUMENT"
+  },
+  {
+    "case_id": "B18",
+    "title": "duplicate flow id in flight is rejected",
+    "required": true,
+    "expectation": "error:FS_ERR_DUPLICATE_FLOW"
+  },
+  {
+    "case_id": "B19",
+    "title": "completion callback fires exactly once per flow",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B20",
+    "title": "destroy with an unfinished flow reports it aborted",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "B21",
+    "title": "only one engine context may be alive",
+    "required": true,
+    "expectation": "error:FS_ERR_STATE"
+  },
+  {
+    "case_id": "B22",
+    "title": "advancing the clock backwards is rejected",
+    "required": true,
+    "expectation": "error:FS_ERR_ARGUMENT"
+  },
+  {
+    "case_id": "B23",
+    "title": "same-instant fixpoint in the Python queue is bounded",
+    "required": true,
+    "expectation": "error:CONTRACT_CAUSAL_LOOP"
+  },
+  {
+    "case_id": "B24",
+    "title": "event log and ledger reconcile for a two-flow run",
+    "required": true,
+    "expectation": "pass"
+  }
+]

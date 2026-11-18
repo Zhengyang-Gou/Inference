@@ -1,0 +1,14 @@
+[
+  {
+    "code": "CONFIG_UNSUPPORTED_FEATURE",
+    "detail": "ep=32 > 1; requires stage D for EP communication",
+    "message": "expert parallelism is not supported at this stage",
+    "path": "deployment.instance.p0.parallel.ep"
+  },
+  {
+    "code": "CONFIG_UNSUPPORTED_FEATURE",
+    "detail": "ep=32 > 1; requires stage D for EP communication",
+    "message": "expert parallelism is not supported at this stage",
+    "path": "deployment.instance.d0.parallel.ep"
+  }
+]

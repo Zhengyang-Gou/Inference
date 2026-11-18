@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/validate_backend.py", line 34, in case
+    assert p.returncode==0,f'backend exit {p.returncode}: '+p.stdout[-1000:]
+           ^^^^^^^^^^^^^^^
+AssertionError: backend exit -11: et: 8total nodes in ring: 1
+ring of node 0, id: 0 dimension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8
+ring of node 0, id: 0 dimension: local total nodes in ring: 1 index in ring: 0 offset: 8total nodes in ring: 1
+ring of node 0, id: 0 dimension: local total nodes in ring: 8 index in ring: 0 offset: 1total nodes in ring: 8
+ring of node 0, id: 0 dimension: local total nodes in ring: 1 index in ring: 0 offset: 8total nodes in ring: 1
+pp_commize:0
+id: layer0 , depen: -1 , wg_comp_time: 1
+id: layer1 , depen: -1 , wg_comp_time: 1
+type: HYBRID_TRANSFORMER_FWD_IN_BCKWD ,num passes: 1 ,lines: 2 compute scale: 1 ,comm scale: 1
+stat path: /home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/cases/simccl-allreduce/results/ ,total rows: 1 ,stat row: 0
+CSV path and filename: /home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/cases/simccl-allreduce/results/EndToEnd.csv
+chunk size is: 1048576 , size is: 1048576 , layer_num is: 0 , node: 0
+

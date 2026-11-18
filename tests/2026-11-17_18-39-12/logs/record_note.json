@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "A passed 27/27 with 29/29 independent checks here. Stage E added EXEC_* / COMM_INVALID_RANK error codes, a LAYER_READY event kind and stage E capabilities, so contracts.py and config.py changed and this directory's source hashes no longer match the tree. Same plan re-run against the current source is the later stage E timestamped directory.",
+  "superseded_by": "tests/2026-11-17_18-58-00"
+}

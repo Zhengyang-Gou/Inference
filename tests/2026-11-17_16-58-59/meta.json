@@ -1,0 +1,64 @@
+{
+  "run_id": "stage-b-2026-11-17_16-58-59",
+  "stage": "B",
+  "purpose": "Stage B acceptance: flowSim online bridge, dynamic flow submission and unified clock",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T16:59:42.331539+08:00",
+  "finished_at": "2026-11-17T16:59:42.439279+08:00",
+  "wall_clock_s": 0.110489,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_16-58-59/scripts/run_stage_b.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_16-58-59",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_16-58-59/build/flowsim"
+      ],
+      "started_at": "2026-11-17T16:59:42.331539+08:00",
+      "finished_at": "2026-11-17T16:59:42.439257+08:00",
+      "exit_code": 1,
+      "wall_clock_s": 0.107718,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/CMakeLists.txt": "30e3fca61d5ffb6133a03ec5e16ced8391f84620bd9b6e7961a7718b47f1c935",
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.cc": "c927f501873affbb3044cd8f2000533efa5537033ce209f3896287f73b7449ea",
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.h": "40013fcdd5233067059045fd119c61a0ac9c2083f815eccf1913f8b924781681",
+    "simulation/src/inference_sim/bridge/clock.py": "6bdbea8ba396fd118a19e90b431d36421019b1f4275c37a98eb2d23b0eab88a5",
+    "simulation/src/inference_sim/bridge/engine.py": "c5db753c8862776e8c5621cc3467126bbb900495372585258078769c431e1d55"
+  },
+  "seed": null,
+  "exit_statuses": [
+    1
+  ],
+  "library_sha256": "185129d2b7eecf8f007db8ff0da5dfadf59ba205fb24f17adcdd813af5b72fa8",
+  "abi_version": 1,
+  "build_logs": [
+    "logs/build-attempt-1.log",
+    "logs/build-attempt-2.log",
+    "logs/build-attempt-3.log"
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_16-58-59"
+}

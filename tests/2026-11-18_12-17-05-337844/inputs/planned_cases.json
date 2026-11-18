@@ -1,0 +1,110 @@
+[
+  {
+    "case_id": "I01",
+    "title": "single TP=1 request: predicted F/H/I equal the hand-checked run",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I02",
+    "title": "single TP=2 request with collectives: prediction matches exactly",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I03",
+    "title": "same-round candidates share the P queue and links: both match",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I04",
+    "title": "contention changes the prediction and each plan matches its own run",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I05",
+    "title": "mid-run prediction replays an existing request exactly",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I06",
+    "title": "replay agreement holds while a KV transfer is in flight",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I07",
+    "title": "prediction leaves the real clock, engine, ledger and requests unchanged",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I08",
+    "title": "the snapshot carries only decision-time fields",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I09",
+    "title": "running a prediction between events does not perturb the real run",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I10",
+    "title": "the shadow engine never touches the live engine's flows",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I11",
+    "title": "F/H/I applicability follows the output length and N/A is not zero",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I12",
+    "title": "predicted SLO classification matches the actual classification",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I13",
+    "title": "the conservative margin covers the observed error",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I14",
+    "title": "predictions stay exact under FIFO gating with denials and wakes",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I15",
+    "title": "the error report exposes per-metric errors, samples and margins",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I16",
+    "title": "CLI --predict records predictions and the error report",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I17",
+    "title": "invalid plans and snapshot mismatches fail explicitly",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "I18",
+    "title": "repeated prediction is deterministic and counted",
+    "required": true,
+    "expectation": "pass"
+  }
+]

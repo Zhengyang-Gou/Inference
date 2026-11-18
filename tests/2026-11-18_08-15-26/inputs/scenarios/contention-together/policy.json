@@ -1,0 +1,18 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "i-policy",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage I fixture"
+  },
+  "binding": {
+    "mode": "fixed"
+  },
+  "kv_gate": {
+    "mode": "ready"
+  },
+  "prediction": {
+    "enabled": true
+  }
+}

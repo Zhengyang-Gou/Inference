@@ -1,0 +1,121 @@
+{
+  "status": "passed",
+  "stage": "H",
+  "purpose": "Stage H acceptance: read-only network observation, startup budget and FIFO KV gating",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "observation_read_only": {
+      "applicable": true,
+      "ok": true,
+      "note": "observation never advances the clock, settles rates or changes counters"
+    },
+    "pending_visibility": {
+      "applicable": true,
+      "ok": true,
+      "note": "submitted-but-not-activated flows are charged to their directed links"
+    },
+    "unit_separation": {
+      "applicable": true,
+      "ok": true,
+      "note": "rates are milli-bytes/ns while byte counters stay whole bytes"
+    },
+    "bottleneck_accounting": {
+      "applicable": true,
+      "ok": true,
+      "note": "shared, independent and multi-hop paths use the least-free hop"
+    },
+    "fifo_gate": {
+      "applicable": true,
+      "ok": true,
+      "note": "only pending blocks are admitted; order and per-bottleneck grants are auditable"
+    },
+    "diagnostics": {
+      "applicable": true,
+      "ok": true,
+      "note": "invalid observations, policies and block transitions fail explicitly"
+    },
+    "request_integration": {
+      "applicable": true,
+      "ok": true,
+      "note": "a fixed-binding request and the CLI both complete under FIFO gating"
+    },
+    "hard_bandwidth_reservation": {
+      "applicable": false,
+      "ok": false,
+      "note": "flowSim keeps max-min sharing; H records a soft startup allowance, not a hard guarantee"
+    },
+    "slo_gate": {
+      "applicable": false,
+      "ok": false,
+      "note": "SLO ordering is stage J"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 96,
+    "observation_cases": 10,
+    "gate_cases": 6,
+    "integration_cases": 2
+  },
+  "run": {
+    "simulated_time_ns": 2746,
+    "simulated_time_note": "latest gate decision recorded by a stage H case",
+    "wall_clock_s": 0.269,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-23-805887"
+  },
+  "conclusion": "A read-only native observation exposes active and pending link state without changing the run; the startup budget separates rate, bytes and concurrency, and a FIFO gate admits only pending KV blocks with an auditable per-bottleneck accounting record.",
+  "limitations": [
+    "flowSim transfers remain directed single-hop GPU links; multi-hop evidence exercises the observer's explicit hop list, not switch fabric routing.",
+    "The collective reserve is a soft startup allowance under max-min sharing, not a hard bandwidth guarantee or native priority.",
+    "SLO ordering, windowed binding and strategy benefit comparisons are stages J/K/L.",
+    "Profiles and traffic are synthetic; timings prove causality and accounting, not hardware performance."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "expectations": "inputs/expectations.json",
+    "case_results": "results/case_results.json",
+    "raw_cases": "results/h/",
+    "abi": "results/abi.json",
+    "cli": "results/cli/",
+    "build_logs": "logs/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_h.py",
+    "status": "passed",
+    "checks_passed": 96,
+    "checks_total": 96,
+    "report": "results/independent_check.json"
+  }
+}

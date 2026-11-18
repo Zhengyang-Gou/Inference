@@ -1,0 +1,22 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "j-policy",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage J fixture"
+  },
+  "binding": {
+    "mode": "fixed"
+  },
+  "kv_gate": {
+    "mode": "fifo",
+    "block_bytes": 1048576,
+    "budget_window_ms": 10,
+    "concurrency": 4,
+    "safety_margin": 0.2
+  },
+  "prediction": {
+    "enabled": true
+  }
+}

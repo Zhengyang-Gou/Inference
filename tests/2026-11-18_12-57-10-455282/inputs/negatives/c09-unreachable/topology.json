@@ -1,0 +1,32 @@
+{
+  "kind": "topology",
+  "schema_version": 1,
+  "id": "isolated",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage C mapping fixture"
+  },
+  "nodes": [
+    {
+      "id": "node0",
+      "rack": "rack0",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        }
+      ]
+    },
+    {
+      "id": "node1",
+      "rack": "rack0",
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 85899345920
+        }
+      ]
+    }
+  ],
+  "links": []
+}

@@ -1,0 +1,119 @@
+{
+  "executed": 7,
+  "exit_code": 1,
+  "failed": 5,
+  "passed": 2,
+  "planned": 7,
+  "run": "2026-11-18_11-41-32",
+  "skipped": 0,
+  "target_64gpu_end_to_end": "check failed; inspect logs",
+  "tests": [
+    {
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 215, in main\n    row = {'name': name, 'status': 'passed', 'result': test()}\n                                                       ^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 203, in <lambda>\n    ('target-leaf-spine', lambda: check_target('target-leaf-spine', ('CONFIG_UNRESOLVED_REFERENCE', 'leaf0'))),\n                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 109, in check_target\n    assert diagnostic in result.stdout, (diagnostic, result.stdout[:2600])\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ('CONFIG_UNRESOLVED_REFERENCE', 'Traceback (most recent call last):\\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\\n  File \"<frozen runpy>\", line 88, in _run_code\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/__main__.py\", line 512, in <module>\\n    raise SystemExit(main())\\n                     ^^^^^^\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/__main__.py\", line 508, in main\\n    return args.func(args)\\n           ^^^^^^^^^^^^^^^\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/__main__.py\", line 54, in run\\n    bundle = load_scenario(scenario_path, stage=args.stage)\\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/config.py\", line 2310, in load_scenario\\n    raise SimulationError(ctx.diagnostics, context=str(scenario_path))\\ninference_sim.contracts.SimulationError: /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/inputs/target-leaf-spine/scenario.json: [CONFIG_INVALID_DOCUMENT] scenario.includes[1]:topology.switches: unknown field (allowed fields: [\\'description\\', \\'id\\', \\'kind\\', \\'links\\', \\'nodes\\', \\'schema_version\\', \\'source\\']) (+320 more)\\n')\n",
+      "name": "target-leaf-spine",
+      "status": "failed",
+      "wall_ns": 177568493
+    },
+    {
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 215, in main\n    row = {'name': name, 'status': 'passed', 'result': test()}\n                                                       ^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 204, in <lambda>\n    ('target-ep32', lambda: check_target('target-ep32', ('parallel.ep', 'ep=32 > 1', 'deployment.instance.p0', 'deployment.instance.d0'))),\n                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 109, in check_target\n    assert diagnostic in result.stdout, (diagnostic, result.stdout[:2600])\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ('deployment.instance.d0', 'Traceback (most recent call last):\\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\\n  File \"<frozen runpy>\", line 88, in _run_code\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/__main__.py\", line 512, in <module>\\n    raise SystemExit(main())\\n                     ^^^^^^\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/__main__.py\", line 508, in main\\n    return args.func(args)\\n           ^^^^^^^^^^^^^^^\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/__main__.py\", line 54, in run\\n    bundle = load_scenario(scenario_path, stage=args.stage)\\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\\n  File \"/home/s223/m0nesy/Inference/simulation/src/inference_sim/config.py\", line 2355, in load_scenario\\n    raise SimulationError(ctx.diagnostics, context=str(scenario_path))\\ninference_sim.contracts.SimulationError: /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/inputs/target-ep32/scenario.json: [CONFIG_UNSUPPORTED_FEATURE] deployment.instance.p0.parallel.ep: expert parallelism is not supported at this stage (ep=32 > 1; requires stage D for EP communication) (+1 more)\\n')\n",
+      "name": "target-ep32",
+      "status": "failed",
+      "wall_ns": 168616436
+    },
+    {
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 215, in main\n    row = {'name': name, 'status': 'passed', 'result': test()}\n                                                       ^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 205, in <lambda>\n    ('native-cross-leaf', lambda: network([ep_flow], {1: 103000}, 1)),\n                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 171, in network\n    assert stats['outstanding'] == 0 and not engine.ledger.duplicates()\n                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: 'dict' object is not callable\n",
+      "name": "native-cross-leaf",
+      "status": "failed",
+      "wall_ns": 17956231
+    },
+    {
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 215, in main\n    row = {'name': name, 'status': 'passed', 'result': test()}\n                                                       ^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 206, in <lambda>\n    ('native-shared-egress', lambda: network([ep_flow, shared_kv], {1: 201000, 2: 199000}, 2)),\n                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 171, in network\n    assert stats['outstanding'] == 0 and not engine.ledger.duplicates()\n                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: 'dict' object is not callable\n",
+      "name": "native-shared-egress",
+      "status": "failed",
+      "wall_ns": 2051136
+    },
+    {
+      "error": "Traceback (most recent call last):\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 215, in main\n    row = {'name': name, 'status': 'passed', 'result': test()}\n                                                       ^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 207, in <lambda>\n    ('native-independent-egress', lambda: network([ep_flow, independent_kv], {1: 103000, 2: 101000}, 1)),\n                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_11-41-32/scripts/test.py\", line 171, in network\n    assert stats['outstanding'] == 0 and not engine.ledger.duplicates()\n                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^\nTypeError: 'dict' object is not callable\n",
+      "name": "native-independent-egress",
+      "status": "failed",
+      "wall_ns": 1996582
+    },
+    {
+      "name": "burst-fifo",
+      "result": {
+        "flows_completed": 12,
+        "gate": "fifo",
+        "gate_decisions": 32,
+        "prediction_samples": 8,
+        "requests": [
+          {
+            "handoff_ns": 1307740,
+            "max_later_itl_ns": null,
+            "request": "r0",
+            "slo_met": false,
+            "ttft_ns": 7118
+          },
+          {
+            "handoff_ns": 785812,
+            "max_later_itl_ns": 880,
+            "request": "r1",
+            "slo_met": true,
+            "ttft_ns": 4000
+          },
+          {
+            "handoff_ns": 1675917,
+            "max_later_itl_ns": 880,
+            "request": "r2",
+            "slo_met": false,
+            "ttft_ns": 3360
+          }
+        ],
+        "requests_finished": 3,
+        "simulated_ns": 1711214,
+        "slo_met": 1,
+        "tokens": 9
+      },
+      "status": "passed",
+      "wall_ns": 228024490
+    },
+    {
+      "name": "burst-slo",
+      "result": {
+        "flows_completed": 12,
+        "gate": "slo",
+        "gate_decisions": 33,
+        "prediction_samples": 8,
+        "requests": [
+          {
+            "handoff_ns": 684148,
+            "max_later_itl_ns": null,
+            "request": "r0",
+            "slo_met": true,
+            "ttft_ns": 7118
+          },
+          {
+            "handoff_ns": 1705316,
+            "max_later_itl_ns": 880,
+            "request": "r1",
+            "slo_met": true,
+            "ttft_ns": 4000
+          },
+          {
+            "handoff_ns": 1183397,
+            "max_later_itl_ns": 880,
+            "request": "r2",
+            "slo_met": false,
+            "ttft_ns": 3360
+          }
+        ],
+        "requests_finished": 3,
+        "simulated_ns": 2001138,
+        "slo_met": 2,
+        "tokens": 9
+      },
+      "status": "passed",
+      "wall_ns": 682353775
+    }
+  ],
+  "unexecuted": 0
+}

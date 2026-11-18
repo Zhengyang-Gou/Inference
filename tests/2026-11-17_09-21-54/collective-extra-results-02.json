@@ -1,0 +1,28 @@
+{
+  "executed": 1,
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "cases": [
+    {
+      "name": "simccl-ep-alltoall",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim",
+        "-n",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/topology.txt",
+        "-o",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/results",
+        "--flows",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/flows.csv",
+        "-w",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/workload.txt"
+      ],
+      "expected_injected_flows": 0,
+      "negative_case": false,
+      "status": "failed",
+      "started_wall": 1794880324.6291218,
+      "error": "Command '['/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/flowsim/simai_flowsim/SimAI_flowsim', '-n', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/topology.txt', '-o', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/results', '--flows', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/flows.csv', '-w', '/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/collective-extra-02/simccl-ep-alltoall/workload.txt']' timed out after 60 seconds",
+      "wall_seconds": 60.07088041305542
+    }
+  ]
+}

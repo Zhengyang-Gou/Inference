@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "D passed 18/18 with 31/31 independent checks here. Stage E changed contracts.py (EXEC_* and LAYER_READY), config.py, bridge/clock.py (batch/layer identity pass-through) and communication/collectives.py (completion listeners and point-to-point submit), so both the library hash and the source hashes drifted. Re-run is tests/2026-11-17_18-59-11.",
+  "superseded_by": "tests/2026-11-17_18-59-11"
+}

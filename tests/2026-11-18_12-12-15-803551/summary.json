@@ -1,0 +1,11 @@
+{
+  "executed": 12,
+  "failed": 12,
+  "not_executed": 0,
+  "passed": 0,
+  "planned": 12,
+  "skipped": 0,
+  "stage": "K",
+  "status": "failed",
+  "wall_clock_s": 0.11368913948535919
+}

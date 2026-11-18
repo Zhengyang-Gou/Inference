@@ -1,0 +1,23 @@
+kind: scenario
+schema_version: 1
+id: stage-a-smoke
+description: >-
+  Stage A validation scenario: configuration, identities, units, event contracts
+  and recording only. No execution pipeline exists yet, so bindings are declared
+  but never dispatched.
+stage: A
+seed: 11
+includes:
+  - ../models/llama-3.1-8b.yaml
+  - ../topologies/single-node-4gpu.yaml
+  - ../deployments/pd-4gpu.yaml
+  - ../workloads/synthetic-2req.yaml
+  - ../slos/interactive.yaml
+  - ../policies/fixed-ready.yaml
+workload: synthetic-2req
+policy: fixed-ready
+bindings:
+  - {request: r0, prefill_instance: p0, decode_instance: d0}
+  - {request: r1, prefill_instance: p0, decode_instance: d0}
+run:
+  drain_timeout_ms: 60000

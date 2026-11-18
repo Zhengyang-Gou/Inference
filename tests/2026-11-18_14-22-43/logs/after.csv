@@ -1,0 +1,3 @@
+index, uuid, name, pstate, clocks.current.sm [MHz], clocks.current.memory [MHz], utilization.gpu [%], memory.used [MiB]
+0, GPU-a86b88be-ca5d-5f07-5f2c-4840b09003b9, NVIDIA RTX A5000, P2, 1695 MHz, 7600 MHz, 4 %, 1738 MiB
+1, GPU-1b33e8d8-9da0-24c7-9cae-dfa29864c0b8, NVIDIA RTX A5000, P2, 1845 MHz, 7600 MHz, 7 %, 2520 MiB

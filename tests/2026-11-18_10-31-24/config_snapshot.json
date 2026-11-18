@@ -1,0 +1,1070 @@
+{
+  "scenario": {
+    "schema_version": 1,
+    "stage": "K",
+    "capabilities": {
+      "stage": "K",
+      "binding_modes": [
+        "fixed",
+        "window"
+      ],
+      "kv_gate_modes": [
+        "ready",
+        "fifo",
+        "slo"
+      ],
+      "max_pp": 1,
+      "max_dp": 1,
+      "max_ep": 1,
+      "prediction": true
+    },
+    "scenario_file": "stage-k-smoke.yaml",
+    "scenario": {
+      "kind": "scenario",
+      "schema_version": 1,
+      "id": "stage-k-smoke",
+      "stage": "K",
+      "seed": 11,
+      "includes": [
+        "../models/llama-3.1-8b.yaml",
+        "../topologies/single-node-4gpu.yaml",
+        "../deployments/pd-2x2-4gpu.yaml",
+        "../workloads/synthetic-2req.yaml",
+        "../slos/interactive.yaml",
+        "../policies/window-fifo.yaml"
+      ],
+      "workload": "synthetic-2req",
+      "policy": "window-fifo",
+      "bindings": [],
+      "run": {
+        "drain_timeout_ms": 60000
+      },
+      "description": "Window binding across two prefill and two decode instances."
+    },
+    "documents": {
+      "models": [
+        {
+          "kind": "model",
+          "schema_version": 1,
+          "id": "llama-3.1-8b",
+          "source": {
+            "type": "public_model_card",
+            "reference": "meta-llama/Llama-3.1-8B-Instruct model card (public), accessed 2026-11-17"
+          },
+          "num_layers": 32,
+          "hidden_size": 4096,
+          "num_attention_heads": 32,
+          "num_kv_heads": 8,
+          "head_dim": 128,
+          "vocab_size": 128256,
+          "max_context_tokens": 131072,
+          "dtype": "bf16",
+          "kv_dtype": "bf16",
+          "description": "Structure-only entry for Llama-3.1-8B. Values are taken from the public model card; no measured latency or bandwidth is implied by this file."
+        }
+      ],
+      "topologies": [
+        {
+          "kind": "topology",
+          "schema_version": 1,
+          "id": "single-node-4gpu",
+          "source": {
+            "type": "synthetic",
+            "reference": "stage A template; replace with measured or documented fabric values before use in performance work"
+          },
+          "nodes": [
+            {
+              "id": "node0",
+              "rack": "rack0",
+              "gpus": [
+                {
+                  "index": 0,
+                  "memory_bytes": 85899345920
+                },
+                {
+                  "index": 1,
+                  "memory_bytes": 85899345920
+                },
+                {
+                  "index": 2,
+                  "memory_bytes": 85899345920
+                },
+                {
+                  "index": 3,
+                  "memory_bytes": 85899345920
+                }
+              ]
+            }
+          ],
+          "links": [
+            {
+              "src": "node0/gpu0",
+              "dst": "node0/gpu1",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu1",
+              "dst": "node0/gpu0",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu0",
+              "dst": "node0/gpu2",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu2",
+              "dst": "node0/gpu0",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu0",
+              "dst": "node0/gpu3",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu3",
+              "dst": "node0/gpu0",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu1",
+              "dst": "node0/gpu2",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu2",
+              "dst": "node0/gpu1",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu1",
+              "dst": "node0/gpu3",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu3",
+              "dst": "node0/gpu1",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu2",
+              "dst": "node0/gpu3",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            },
+            {
+              "src": "node0/gpu3",
+              "dst": "node0/gpu2",
+              "bandwidth_gbps": 450,
+              "latency_us": 0.5
+            }
+          ],
+          "description": "Synthetic single-node, four-GPU fabric used only to validate identity, unit and deployment mapping. Link bandwidth/latency are placeholders, not measurements."
+        }
+      ],
+      "deployments": [
+        {
+          "kind": "deployment",
+          "schema_version": 1,
+          "id": "pd-2x2-4gpu",
+          "source": {
+            "type": "synthetic",
+            "reference": "stage K example"
+          },
+          "instances": [
+            {
+              "id": "p0",
+              "role": "prefill",
+              "model": "llama-3.1-8b",
+              "topology": "single-node-4gpu",
+              "placement": [
+                {
+                  "node": "node0",
+                  "gpus": [
+                    0
+                  ]
+                }
+              ],
+              "parallel": {
+                "tp": 1,
+                "pp": 1,
+                "ep": 1,
+                "dp": 1
+              }
+            },
+            {
+              "id": "p1",
+              "role": "prefill",
+              "model": "llama-3.1-8b",
+              "topology": "single-node-4gpu",
+              "placement": [
+                {
+                  "node": "node0",
+                  "gpus": [
+                    1
+                  ]
+                }
+              ],
+              "parallel": {
+                "tp": 1,
+                "pp": 1,
+                "ep": 1,
+                "dp": 1
+              }
+            },
+            {
+              "id": "d0",
+              "role": "decode",
+              "model": "llama-3.1-8b",
+              "topology": "single-node-4gpu",
+              "placement": [
+                {
+                  "node": "node0",
+                  "gpus": [
+                    2
+                  ]
+                }
+              ],
+              "parallel": {
+                "tp": 1,
+                "pp": 1,
+                "ep": 1,
+                "dp": 1
+              }
+            },
+            {
+              "id": "d1",
+              "role": "decode",
+              "model": "llama-3.1-8b",
+              "topology": "single-node-4gpu",
+              "placement": [
+                {
+                  "node": "node0",
+                  "gpus": [
+                    3
+                  ]
+                }
+              ],
+              "parallel": {
+                "tp": 1,
+                "pp": 1,
+                "ep": 1,
+                "dp": 1
+              }
+            }
+          ],
+          "description": "Two prefill and two decode instances on four distinct GPUs."
+        }
+      ],
+      "workloads": [
+        {
+          "kind": "workload",
+          "schema_version": 1,
+          "id": "synthetic-2req",
+          "source": {
+            "type": "synthetic",
+            "reference": "stage A template"
+          },
+          "seed": 7,
+          "time_unit": "ms",
+          "arrival_model": "explicit",
+          "slo": "interactive",
+          "requests": [
+            {
+              "id": "r0",
+              "arrival": 0,
+              "prompt_tokens": 128,
+              "max_output_tokens": 16,
+              "slo": "interactive"
+            },
+            {
+              "id": "r1",
+              "arrival": 2.5,
+              "prompt_tokens": 512,
+              "max_output_tokens": 8,
+              "slo": "interactive"
+            }
+          ],
+          "description": "Two synthetic requests. Arrival times are in milliseconds and converted to integer nanoseconds at the configuration boundary (2.5 ms -> 2500000 ns)."
+        }
+      ],
+      "slos": [
+        {
+          "kind": "slo",
+          "schema_version": 1,
+          "id": "interactive",
+          "source": {
+            "type": "assumed",
+            "reference": "stage A template; replace with a measured or contract SLO"
+          },
+          "ttft_ms": 300,
+          "itl_ms": 60,
+          "description": "Synthetic interactive SLO thresholds used to exercise validation and metric definitions. These are not derived from a service measurement."
+        }
+      ],
+      "policies": [
+        {
+          "kind": "policy",
+          "schema_version": 1,
+          "id": "window-fifo",
+          "source": {
+            "type": "synthetic",
+            "reference": "stage K example"
+          },
+          "binding": {
+            "mode": "window",
+            "window_ms": 0.5,
+            "max_wait_ms": 5
+          },
+          "kv_gate": {
+            "mode": "fifo",
+            "block_bytes": 1048576,
+            "budget_window_ms": 0.5,
+            "concurrency": 4,
+            "safety_margin": 0.2,
+            "slo_aging_milli": 1000,
+            "slo_max_wait_ms": 10.0,
+            "slo_poll_ms": 1.0
+          },
+          "prediction": {
+            "enabled": true
+          }
+        }
+      ]
+    },
+    "inputs": [
+      {
+        "path": "../models/llama-3.1-8b.yaml",
+        "sha256": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552"
+      },
+      {
+        "path": "../topologies/single-node-4gpu.yaml",
+        "sha256": "e55bf9890533c9137008c49d216fe160da68ef110bdf84ea41ce0a8cb966ad2b"
+      },
+      {
+        "path": "../deployments/pd-2x2-4gpu.yaml",
+        "sha256": "5e7c97562f54d45327a3a5211b03a649e5209baad0c545a790d2672055bfd541"
+      },
+      {
+        "path": "../workloads/synthetic-2req.yaml",
+        "sha256": "715108b20b2d7c67d71b398dcfec45930b66f354a2469c2fe3501ed88b61ed09"
+      },
+      {
+        "path": "../slos/interactive.yaml",
+        "sha256": "d0a6b28d4e73a0055693be883f917e07a30056f7eebb0760edc0a2882bc6dd36"
+      },
+      {
+        "path": "../policies/window-fifo.yaml",
+        "sha256": "c2d21efebe23af647ba1d78b5d6427aa99c0a7ea1f82a5e42293cd270ac50d7d"
+      }
+    ],
+    "defaults_applied": [
+      {
+        "path": "../workloads/synthetic-2req.yaml:workload.requests[0].slo",
+        "value": "interactive",
+        "reason": "inherits workload slo"
+      },
+      {
+        "path": "../workloads/synthetic-2req.yaml:workload.requests[1].slo",
+        "value": "interactive",
+        "reason": "inherits workload slo"
+      },
+      {
+        "path": "../policies/window-fifo.yaml:policy.kv_gate.slo_aging_milli",
+        "value": 1000,
+        "reason": "schema default"
+      },
+      {
+        "path": "../policies/window-fifo.yaml:policy.kv_gate.slo_max_wait_ms",
+        "value": 10.0,
+        "reason": "schema default"
+      },
+      {
+        "path": "../policies/window-fifo.yaml:policy.kv_gate.slo_poll_ms",
+        "value": 1.0,
+        "reason": "schema default"
+      }
+    ]
+  },
+  "layout": {
+    "version": 1,
+    "scenario": "stage-k-smoke",
+    "bundle_digest": "1883f30dfc28e4c2e04152951a053b5eedb0508d75459f8c5c13a2cb51ae63c1",
+    "topologies": [
+      "single-node-4gpu"
+    ],
+    "links": 12,
+    "instances": [
+      {
+        "instance": "p0",
+        "role": "prefill",
+        "model": "llama-3.1-8b",
+        "topology": "single-node-4gpu",
+        "world": 1,
+        "parallel": {
+          "tp": 1,
+          "pp": 1,
+          "ep": 1,
+          "dp": 1
+        },
+        "gpus": [
+          "gpu:node0/gpu0"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ]
+      },
+      {
+        "instance": "p1",
+        "role": "prefill",
+        "model": "llama-3.1-8b",
+        "topology": "single-node-4gpu",
+        "world": 1,
+        "parallel": {
+          "tp": 1,
+          "pp": 1,
+          "ep": 1,
+          "dp": 1
+        },
+        "gpus": [
+          "gpu:node0/gpu1"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ]
+      },
+      {
+        "instance": "d0",
+        "role": "decode",
+        "model": "llama-3.1-8b",
+        "topology": "single-node-4gpu",
+        "world": 1,
+        "parallel": {
+          "tp": 1,
+          "pp": 1,
+          "ep": 1,
+          "dp": 1
+        },
+        "gpus": [
+          "gpu:node0/gpu2"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ]
+      },
+      {
+        "instance": "d1",
+        "role": "decode",
+        "model": "llama-3.1-8b",
+        "topology": "single-node-4gpu",
+        "world": 1,
+        "parallel": {
+          "tp": 1,
+          "pp": 1,
+          "ep": 1,
+          "dp": 1
+        },
+        "gpus": [
+          "gpu:node0/gpu3"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ]
+      }
+    ],
+    "ranks": [
+      {
+        "rank": "rank:d0/r0",
+        "instance": "d0",
+        "local_rank": 0,
+        "gpu": "gpu:node0/gpu2",
+        "node": "node0",
+        "rack": "rack0",
+        "memory_domain": "mem:node0/gpu2",
+        "coords": {
+          "dp": 0,
+          "pp": 0,
+          "ep": 0,
+          "tp": 0
+        }
+      },
+      {
+        "rank": "rank:d1/r0",
+        "instance": "d1",
+        "local_rank": 0,
+        "gpu": "gpu:node0/gpu3",
+        "node": "node0",
+        "rack": "rack0",
+        "memory_domain": "mem:node0/gpu3",
+        "coords": {
+          "dp": 0,
+          "pp": 0,
+          "ep": 0,
+          "tp": 0
+        }
+      },
+      {
+        "rank": "rank:p0/r0",
+        "instance": "p0",
+        "local_rank": 0,
+        "gpu": "gpu:node0/gpu0",
+        "node": "node0",
+        "rack": "rack0",
+        "memory_domain": "mem:node0/gpu0",
+        "coords": {
+          "dp": 0,
+          "pp": 0,
+          "ep": 0,
+          "tp": 0
+        }
+      },
+      {
+        "rank": "rank:p1/r0",
+        "instance": "p1",
+        "local_rank": 0,
+        "gpu": "gpu:node0/gpu1",
+        "node": "node0",
+        "rack": "rack0",
+        "memory_domain": "mem:node0/gpu1",
+        "coords": {
+          "dp": 0,
+          "pp": 0,
+          "ep": 0,
+          "tp": 0
+        }
+      }
+    ],
+    "domains": [
+      {
+        "id": "d0/dp/pp0-ep0-tp0",
+        "instance": "d0",
+        "kind": "dp",
+        "members": [
+          "rank:d0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu2"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d0/ep/dp0-pp0-tp0",
+        "instance": "d0",
+        "kind": "ep",
+        "members": [
+          "rank:d0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu2"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d0/pp/dp0-ep0-tp0",
+        "instance": "d0",
+        "kind": "pp",
+        "members": [
+          "rank:d0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu2"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d0/tp/dp0-pp0-ep0",
+        "instance": "d0",
+        "kind": "tp",
+        "members": [
+          "rank:d0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu2"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d0/world/all",
+        "instance": "d0",
+        "kind": "world",
+        "members": [
+          "rank:d0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu2"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d1/dp/pp0-ep0-tp0",
+        "instance": "d1",
+        "kind": "dp",
+        "members": [
+          "rank:d1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu3"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d1/ep/dp0-pp0-tp0",
+        "instance": "d1",
+        "kind": "ep",
+        "members": [
+          "rank:d1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu3"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d1/pp/dp0-ep0-tp0",
+        "instance": "d1",
+        "kind": "pp",
+        "members": [
+          "rank:d1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu3"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d1/tp/dp0-pp0-ep0",
+        "instance": "d1",
+        "kind": "tp",
+        "members": [
+          "rank:d1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu3"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "d1/world/all",
+        "instance": "d1",
+        "kind": "world",
+        "members": [
+          "rank:d1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu3"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p0/dp/pp0-ep0-tp0",
+        "instance": "p0",
+        "kind": "dp",
+        "members": [
+          "rank:p0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu0"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p0/ep/dp0-pp0-tp0",
+        "instance": "p0",
+        "kind": "ep",
+        "members": [
+          "rank:p0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu0"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p0/pp/dp0-ep0-tp0",
+        "instance": "p0",
+        "kind": "pp",
+        "members": [
+          "rank:p0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu0"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p0/tp/dp0-pp0-ep0",
+        "instance": "p0",
+        "kind": "tp",
+        "members": [
+          "rank:p0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu0"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p0/world/all",
+        "instance": "p0",
+        "kind": "world",
+        "members": [
+          "rank:p0/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu0"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p1/dp/pp0-ep0-tp0",
+        "instance": "p1",
+        "kind": "dp",
+        "members": [
+          "rank:p1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu1"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p1/ep/dp0-pp0-tp0",
+        "instance": "p1",
+        "kind": "ep",
+        "members": [
+          "rank:p1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu1"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p1/pp/dp0-ep0-tp0",
+        "instance": "p1",
+        "kind": "pp",
+        "members": [
+          "rank:p1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu1"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p1/tp/dp0-pp0-ep0",
+        "instance": "p1",
+        "kind": "tp",
+        "members": [
+          "rank:p1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu1"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      },
+      {
+        "id": "p1/world/all",
+        "instance": "p1",
+        "kind": "world",
+        "members": [
+          "rank:p1/r0"
+        ],
+        "gpus": [
+          "gpu:node0/gpu1"
+        ],
+        "nodes": [
+          "node0"
+        ],
+        "racks": [
+          "rack0"
+        ],
+        "cross_node": false,
+        "cross_rack": false,
+        "reachable": true,
+        "unreachable_pairs": []
+      }
+    ],
+    "memory_domains": [
+      {
+        "id": "mem:node0/gpu0",
+        "gpu": "gpu:node0/gpu0",
+        "node": "node0",
+        "rack": "rack0",
+        "capacity_bytes": 85899345920,
+        "instance": "p0"
+      },
+      {
+        "id": "mem:node0/gpu1",
+        "gpu": "gpu:node0/gpu1",
+        "node": "node0",
+        "rack": "rack0",
+        "capacity_bytes": 85899345920,
+        "instance": "p1"
+      },
+      {
+        "id": "mem:node0/gpu2",
+        "gpu": "gpu:node0/gpu2",
+        "node": "node0",
+        "rack": "rack0",
+        "capacity_bytes": 85899345920,
+        "instance": "d0"
+      },
+      {
+        "id": "mem:node0/gpu3",
+        "gpu": "gpu:node0/gpu3",
+        "node": "node0",
+        "rack": "rack0",
+        "capacity_bytes": 85899345920,
+        "instance": "d1"
+      }
+    ],
+    "kv_transfers": [],
+    "digest": "1092888ef898fe01b6a617f021bc4e3d496b455bfae23cc94d9f070d4af08479"
+  },
+  "profile": {
+    "kind": "linear",
+    "id": "linear-synthetic-1000ns",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 1000,
+    "attention_per_token_ns": 250,
+    "mlp_base_ns": 2000,
+    "mlp_per_token_ns": 500,
+    "description": "Hand-checkable pure-compute profile for dependency verification only. Values are invented round numbers, not measurements; they must never be used for hardware performance claims."
+  },
+  "geometry": {
+    "layers": 32,
+    "shards": 1,
+    "kv_heads": 8,
+    "heads_per_shard": 8,
+    "head_dim": 128,
+    "element_bytes": 2,
+    "bytes_per_token_layer_shard": 4096,
+    "bytes_per_token": 131072
+  },
+  "memory_domains": {
+    "mem:node0/gpu0": {
+      "domain": "mem:node0/gpu0",
+      "capacity_bytes": 85899345920,
+      "occupied_bytes": 0,
+      "reserved_bytes": 0,
+      "free_bytes": 85899345920
+    },
+    "mem:node0/gpu1": {
+      "domain": "mem:node0/gpu1",
+      "capacity_bytes": 85899345920,
+      "occupied_bytes": 0,
+      "reserved_bytes": 0,
+      "free_bytes": 85899345920
+    },
+    "mem:node0/gpu2": {
+      "domain": "mem:node0/gpu2",
+      "capacity_bytes": 85899345920,
+      "occupied_bytes": 0,
+      "reserved_bytes": 0,
+      "free_bytes": 85899345920
+    },
+    "mem:node0/gpu3": {
+      "domain": "mem:node0/gpu3",
+      "capacity_bytes": 85899345920,
+      "occupied_bytes": 0,
+      "reserved_bytes": 0,
+      "free_bytes": 85899345920
+    }
+  }
+}

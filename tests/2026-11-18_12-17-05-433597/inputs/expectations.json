@@ -1,0 +1,61 @@
+{
+  "kv_link_bandwidth_gbps": 2.0,
+  "intra_link_bandwidth_gbps": 450.0,
+  "latency_ns": 500,
+  "block_bytes": 32768,
+  "kv_transfer_ns": 131572,
+  "gate_window_ns": 300000,
+  "usable_bytes": 37500,
+  "profile": {
+    "kind": "linear",
+    "id": "fast-gate",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 100,
+    "attention_per_token_ns": 10,
+    "mlp_base_ns": 100,
+    "mlp_per_token_ns": 10,
+    "description": ""
+  },
+  "gate_policy": {
+    "window_ns": 300000,
+    "safety_margin_milli": 200,
+    "collective_reserve_milli": 300,
+    "max_concurrent_flows": 4
+  },
+  "tight_slo": {
+    "kind": "slo",
+    "schema_version": 1,
+    "id": "tight",
+    "source": {
+      "type": "synthetic",
+      "reference": "stage J fixture"
+    },
+    "ttft_ms": 0.5,
+    "itl_ms": 0.4
+  },
+  "loose_slo": {
+    "kind": "slo",
+    "schema_version": 1,
+    "id": "loose",
+    "source": {
+      "type": "synthetic",
+      "reference": "stage J fixture"
+    },
+    "ttft_ms": 2.0,
+    "itl_ms": 0.8
+  },
+  "impossible_slo": {
+    "kind": "slo",
+    "schema_version": 1,
+    "id": "impossible",
+    "source": {
+      "type": "synthetic",
+      "reference": "stage J fixture"
+    },
+    "ttft_ms": 0.005,
+    "itl_ms": 0.005
+  },
+  "max_wait_ns": 450000,
+  "poll_interval_ns": 25000
+}

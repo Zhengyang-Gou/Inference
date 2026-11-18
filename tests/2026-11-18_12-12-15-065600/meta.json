@@ -1,0 +1,37 @@
+{
+  "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-12-15-065600/scripts/run_stage_h.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-12-15-065600",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim"
+      ],
+      "exit_code": 1,
+      "label": "suite",
+      "wall_ns": 665849943
+    },
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-12-15-065600/scripts/verify_stage_h.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-12-15-065600"
+      ],
+      "exit_code": 1,
+      "label": "verify",
+      "wall_ns": 64737400
+    }
+  ],
+  "environment": "simai",
+  "finished_at": "2026-11-18T12:12:15.802437+08:00",
+  "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08",
+  "purpose": "M regression for H",
+  "python": "/home/s223/miniconda3/envs/simai/bin/python",
+  "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-12-12/source_manifest.json",
+  "started_at": "2026-11-18T12:12:15.065600+08:00",
+  "status": "failed"
+}

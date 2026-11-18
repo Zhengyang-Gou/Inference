@@ -1,0 +1,11 @@
+{
+  "id": "loose",
+  "itl_ms": 10,
+  "kind": "slo",
+  "schema_version": 1,
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  },
+  "ttft_ms": 2
+}

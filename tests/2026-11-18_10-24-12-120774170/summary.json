@@ -1,0 +1,17 @@
+{
+  "executed": 12,
+  "failed": 0,
+  "independent_verification": {
+    "checks": 328,
+    "failed": 0,
+    "failures": [],
+    "passed": 328
+  },
+  "not_executed": 0,
+  "passed": 12,
+  "planned": 12,
+  "skipped": 0,
+  "stage": "K",
+  "status": "passed",
+  "wall_clock_s": 4.301376990042627
+}

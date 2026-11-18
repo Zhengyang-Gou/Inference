@@ -1,0 +1,125 @@
+{
+  "abi_version": 1,
+  "build": {
+    "command": [
+      "bash",
+      "scripts/build.sh",
+      "-c",
+      "flowsim",
+      "--build-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+      "--jobs",
+      "4"
+    ],
+    "exit_code": 0,
+    "log": "logs/build-attempt-1.log",
+    "note": "run by the shell wrapper before this harness; exit status captured there"
+  },
+  "build_logs": [
+    "logs/build-attempt-1.log"
+  ],
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830/scripts/run_stage_b.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-11-18T12:17:04.620069+08:00",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk",
+      "started_at": "2026-11-18T12:17:04.509925+08:00",
+      "stdout_log": "logs/stdout.log",
+      "wall_clock_s": 0.110144
+    }
+  ],
+  "environment": {
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "host": "s223",
+    "machine": "x86_64",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "processor": "x86_64",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "timezone": "Asia/Shanghai"
+  },
+  "exit_statuses": [
+    0
+  ],
+  "finished_at": "2026-11-18T12:17:04.620087+08:00",
+  "independent_verification": {
+    "checks_passed": 37,
+    "checks_total": 37,
+    "report": "results/independent_check.json",
+    "script": "scripts/verify_stage_b.py",
+    "status": "passed"
+  },
+  "inputs": {
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/CMakeLists.txt": "01b096f2e98703cf1257454de8b334f6721176674cbd16659889f669f465056d",
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.cc": "3402892204c2efab3f6d30dd29f01f015473609b0e820a7d69c52ae0589ab32d",
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/api.h": "666dd17d484b94cf99782e4c603a8b87518201c728e08ae83ceaabc33b8e9c65",
+    "simulation/src/inference_sim/bridge/clock.py": "5129ecf6731a3dfa3f6d6f543720a5e659020989150d29ed19eee055c5ce3688",
+    "simulation/src/inference_sim/bridge/engine.py": "5fea54ccf9141e701aa637daebc02b86b88f3da9dae151bb452175daac430203"
+  },
+  "library_sha256": "b19a44942d663472247225bbcf79ad5aba3bdfaf99e7cf724fa02752192b0126",
+  "purpose": "Stage B acceptance: flowSim online bridge, dynamic flow submission and unified clock",
+  "regression": {
+    "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+    "commands": [
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830/scripts/run_stage_b.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830",
+          "--build-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim"
+        ],
+        "exit_code": 0,
+        "label": "suite",
+        "wall_ns": 265755192
+      },
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830/scripts/verify_stage_b.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830",
+          "--repo",
+          "/home/s223/m0nesy/Inference",
+          "--harness-exit-code",
+          "0"
+        ],
+        "exit_code": 0,
+        "label": "verify",
+        "wall_ns": 114667530
+      }
+    ],
+    "environment": "simai",
+    "finished_at": "2026-11-18T12:17:04.782171+08:00",
+    "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_20-24-38",
+    "purpose": "M regression for B",
+    "python": "/home/s223/miniconda3/envs/simai/bin/python",
+    "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-01-980970844/source_manifest.json",
+    "started_at": "2026-11-18T12:17:04.387830+08:00",
+    "status": "passed"
+  },
+  "run_id": "stage-b-2026-11-18_12-17-04-387830",
+  "seed": null,
+  "source_identity": {
+    "dirty": true,
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "source_manifest": "source_manifest.json"
+  },
+  "stage": "B",
+  "started_at": "2026-11-18T12:17:04.509925+08:00",
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-387830",
+  "timezone": "Asia/Shanghai",
+  "wall_clock_s": 0.112796,
+  "workdir": "/home/s223/m0nesy/Inference/simulation"
+}

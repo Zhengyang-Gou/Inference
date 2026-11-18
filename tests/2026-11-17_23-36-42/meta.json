@@ -1,0 +1,79 @@
+{
+  "run_id": "stage-j-2026-11-17_23-36-42",
+  "stage": "J",
+  "purpose": "Stage J acceptance: runtime KV scheduling by SLO margin",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T23:37:10.207123+08:00",
+  "finished_at": "2026-11-17T23:37:32.014953+08:00",
+  "wall_clock_s": 21.713348,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_23-36-42/scripts/run_stage_j.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_23-36-42",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_23-36-42/build/flowsim"
+      ],
+      "started_at": "2026-11-17T23:37:10.207123+08:00",
+      "finished_at": "2026-11-17T23:37:32.007508+08:00",
+      "exit_code": 1,
+      "wall_clock_s": 21.800385,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/cli-slo/scenario.json": "6b0d1ed7d45cf8ff9177175ffd1bb1c80a72a8605bf2852dc4a2e256afc1054d",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j01-fifo/scenario.json": "847074deb2ed6bcda8b56a0b7599edafce97a4721aaa376c4a1e27188de4b980",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j01-slo/scenario.json": "d22c3710d1ea02d1464404555227752fd0de69c9bf65c8ea91e6114b12e61948",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j02-a/scenario.json": "a146fc8b1036b678dbe6f1ac755f828bcff28cb5ab98ec65b33f5bfb1d6d3363",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j02-b/scenario.json": "8e1e72e60e849afa43cd3d8a023779a0dbae750b74a6b515871b3f87f73351e7",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j03/scenario.json": "b4062e78e78f33af3cdfea45220c83bff26fe7225e3cda0f7a43903b57e07ff3",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j04/scenario.json": "6ca27442d19644f3ccd1e1a1b6397f2d37fe83fe2f8c2b06e668d21720765536",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j05-fifo/scenario.json": "4ab312749e55876b25c48dd19dd654e08272184840fc9844e4ceeb7e6296158b",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j05-slo/scenario.json": "6f91bf30f76fb1e655c630ca6a95ebe0d4f33c57e6321a386d410c6e4146e158",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j06-fifo/scenario.json": "2252386ae2381fb2313151638ed424886124add885c8709fa21cd3076b438650",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j06-ready/scenario.json": "2815872bc06a40011cb104c24f39575953d312cb8db43db88c0de36835a08e4b",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j06-slo/scenario.json": "a5c99c8dfe69814fef73e0454d2460a38b147ce28456c629c16c5dc7b1aacdd9",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j07/scenario.json": "35fd5c70751bc9d419fad29357f57c7b6f9d637d3f7eb1018860a3d1a1e40af0",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j08/scenario.json": "308293d711506116a05b40e36d3f4aa6cdd8417c67163bbf9b7a65eed92a1275",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j09/scenario.json": "fe3d48a567b70b310ccd0bfdf9459256810261f1add3cd5af292741bc3438e33",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j10/scenario.json": "3589dca750f3798c75b6ea5bff1148487a599b128d183a87e6f64c6b169cfef8",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j11/scenario.json": "15a63d880af765a63d3212b359507e11692892f96f34e03990e342621a51ecc3",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j12-fifo/scenario.json": "fa1685cfa35b7d68dfb3d6c033a71e77d302ac5f7e24b2b600e6fd325d558812",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j12-slo/scenario.json": "82be6ca78b43dd388601664f1f6b4d5469b32119c638ab5e200eb880d586237a",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j13/scenario.json": "90923783902fc73a78b6b6892e4eb5ee8b9bd1c5cf76226ba46397bd457f3ecc",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j14-fifo/scenario.json": "e75f2fef498007b65e9eceb7c05439afb373b5f334f9124c9bb667f271609cd4",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j14-slo/scenario.json": "3487dd4485e1ada68bd9a0c274bdb6d77de454830d8223e1ee4494bb6ed9419a",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j15/scenario.json": "97b1b09b318953ba5693072f8cb40743377aeffa346ee61231fcf10e5ddc8c0b",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j17/scenario.json": "678861113f6873ab2207c5ca63d6d4e85db7d718cee742a412d3ef8259412231",
+    "simulation/tests/2026-11-17_23-36-42/inputs/scenarios/j18/scenario.json": "a6228ec91282bb397332ae77889fbda7316091e30df426b7eabd4bad938594f7"
+  },
+  "seed": 1,
+  "exit_statuses": [
+    1
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_23-36-42",
+  "bridge_sha256": "1360cd411c66d799fd454fa4963328de6102a951712cea4095a3c7177f2a6597",
+  "plan_sha256": "7d2769a2fcb9f06bf4b74353100b87d2ee4ee1bda1dcf02a018092686f5685a4"
+}

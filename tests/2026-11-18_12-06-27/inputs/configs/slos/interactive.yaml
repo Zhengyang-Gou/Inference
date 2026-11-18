@@ -1,0 +1,11 @@
+kind: slo
+schema_version: 1
+id: interactive
+description: >-
+  Synthetic interactive SLO thresholds used to exercise validation and metric
+  definitions. These are not derived from a service measurement.
+source:
+  type: assumed
+  reference: "stage A template; replace with a measured or contract SLO"
+ttft_ms: 300
+itl_ms: 60

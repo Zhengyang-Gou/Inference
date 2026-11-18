@@ -1,0 +1,8 @@
+{
+  "argv": [
+    "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-20-30/build/ns3/build/scratch/ns3.36.1-link-reference-optimized",
+    "--mode=duplex"
+  ],
+  "exit_code": 0,
+  "wall_ns": 10382000
+}

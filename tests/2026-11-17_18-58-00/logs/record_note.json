@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "A passed 27/27 with 29/29 checks here. Stages F and G added RES_/KV_/REQ_ error codes and a stage G capability, so contracts.py and config.py changed and the recorded hashes drifted. Re-run: tests/2026-11-17_20-23-10.",
+  "superseded_by": "tests/2026-11-17_20-23-10"
+}

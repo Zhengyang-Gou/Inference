@@ -1,0 +1,143 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "pd-ep32-64gpu-qwen3-235b",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU MoE experiment design (topology_64gpu.md)"
+  },
+  "instances": [
+    {
+      "id": "p0",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 32,
+        "tp": 1,
+        "pp": 1,
+        "dp": 1
+      },
+      "placement": [
+        {
+          "node": "p0",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "p1",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "p2",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "p3",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d0",
+      "role": "decode",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 32,
+        "tp": 1,
+        "pp": 1,
+        "dp": 1
+      },
+      "placement": [
+        {
+          "node": "d0",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "d1",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "d2",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "d3",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    }
+  ]
+}

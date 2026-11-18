@@ -1,0 +1,110 @@
+[
+  {
+    "case_id": "J01",
+    "title": "margin ordering flips the start order against FIFO",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J02",
+    "title": "equal margins keep the deterministic tie-break",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J03",
+    "title": "budget denials wake on completion and retry",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J04",
+    "title": "waiting past the cap promotes a block (anti-starvation)",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J05",
+    "title": "requests that cannot meet the SLO are explicitly last but served",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J06",
+    "title": "ready / fifo / slo run the same scenario: orders and metrics",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J07",
+    "title": "no grant over-commits a bottleneck budget",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J08",
+    "title": "each block starts exactly once and is never preempted",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J09",
+    "title": "ranking happens at block arrival or completion instants",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J10",
+    "title": "a timer wake reorders without any new event",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J11",
+    "title": "KV releases, decode readiness and ledger closure hold under SLO",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J12",
+    "title": "the ranking predictor adds no flows to the real engine",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J13",
+    "title": "rankings audit scores, predictions, drift and wall cost",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J14",
+    "title": "the tight request meets its ITL under SLO but not under FIFO",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J15",
+    "title": "per-request SLO limits are honoured by the ranking",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J16",
+    "title": "CLI runs --gate-mode slo end to end",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J17",
+    "title": "invalid scheduling parameters and double attachment fail",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "J18",
+    "title": "FIFO regression: without an orderer the arrival order is kept",
+    "required": true,
+    "expectation": "pass"
+  }
+]

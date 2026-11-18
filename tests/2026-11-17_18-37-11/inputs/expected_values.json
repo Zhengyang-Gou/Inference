@@ -1,0 +1,17 @@
+{
+  "allreduce_2": {
+    "flows": 8,
+    "edges": 8,
+    "bytes_per_flow": 256
+  },
+  "allgather_2": {
+    "flows": 4
+  },
+  "reducescatter_2": {
+    "flows": 4
+  },
+  "alltoall_4": {
+    "flows": 12,
+    "bytes_per_flow": 256
+  }
+}

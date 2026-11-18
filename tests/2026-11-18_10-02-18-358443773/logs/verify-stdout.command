@@ -1,0 +1,1 @@
+/home/s223/miniconda3/bin/conda run -n simai --no-capture-output python /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-02-18-358443773/scripts/verify_stage_i.py /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-02-18-358443773 

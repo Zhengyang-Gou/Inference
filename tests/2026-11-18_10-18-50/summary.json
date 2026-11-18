@@ -1,0 +1,19 @@
+{
+  "executed": 12,
+  "failed": 0,
+  "independent_verification": {
+    "checks": 327,
+    "failed": 1,
+    "failures": [
+      "retry after rollback fully drains"
+    ],
+    "passed": 326
+  },
+  "not_executed": 0,
+  "passed": 12,
+  "planned": 12,
+  "skipped": 0,
+  "stage": "K",
+  "status": "failed",
+  "wall_clock_s": 4.399857385084033
+}

@@ -1,0 +1,118 @@
+{
+  "status": "passed",
+  "stage": "D",
+  "purpose": "Stage D acceptance: SimCCL-planned collectives, global identities and completion semantics",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "operation_completes_on_all_flows": {
+      "applicable": true,
+      "ok": true,
+      "note": "completion counts equal the SimCCL flow count and finish equals the last flow"
+    },
+    "chunk_dependencies_gated": {
+      "applicable": true,
+      "ok": true,
+      "note": "no child flow starts before its parent flow finishes"
+    },
+    "global_identity_uniqueness": {
+      "applicable": true,
+      "ok": true,
+      "note": "two groups with identical SimCCL flow ids get disjoint native tags"
+    },
+    "callbacks_exactly_once": {
+      "applicable": true,
+      "ok": true,
+      "note": "each flow completes exactly once"
+    },
+    "collective_feedback_on_shared_link": {
+      "applicable": true,
+      "ok": true,
+      "note": "a concurrent KV flow delays the collective and is delayed itself"
+    },
+    "unsupported_shapes_rejected": {
+      "applicable": true,
+      "ok": true,
+      "note": "illegal group, unsupported op and tag exhaustion fail explicitly"
+    },
+    "request_lifecycle_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no request pipeline at stage D; stage G owns TTFT/token accounting"
+    },
+    "kv_and_resource_ledger": {
+      "applicable": false,
+      "ok": false,
+      "note": "KV objects and capacity transactions belong to stage F"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 83,
+    "bridge_sha256_prefix": "b19a44942d663472",
+    "plan_sha256_prefix": "f5032b100e169170",
+    "requests": "not applicable (no request pipeline at stage D)",
+    "kv_objects": "not applicable (stage F)"
+  },
+  "run": {
+    "simulated_time_ns": 1074,
+    "simulated_time_note": "largest instant reached by a recorded collective case",
+    "wall_clock_s": 0.083,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-41-23-069067"
+  },
+  "conclusion": "Collectives are planned by SimCCL, mapped through the stage C layout, submitted as uniquely identified flows and completed per operation under chunk dependencies.",
+  "limitations": [
+    "SimCCL TP groups are intra-node; a group spanning nodes with more than one GPU per node is rejected.",
+    "prev (ring data precedence) is recorded but not gated: a ring's predecessor relation is cyclic and flowSim has no data-readiness model.",
+    "Only AllReduce/AllGather/ReduceScatter/AllToAll are exposed; Broadcast and NVLS/tree selection are not.",
+    "PAT remains subject to SimCCL's own selection rules; no PAT-specific behaviour is claimed.",
+    "No request, KV object or capacity accounting at this stage."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "expected_values": "inputs/expected_values.json",
+    "baseline_layout": "inputs/baseline_layout.json",
+    "case_results": "results/case_results.json",
+    "diagnostics": "results/diagnostics.json",
+    "ops": "results/ops/",
+    "steps": "results/steps/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_d.py",
+    "status": "passed",
+    "checks_passed": 31,
+    "checks_total": 31,
+    "report": "results/independent_check.json"
+  }
+}

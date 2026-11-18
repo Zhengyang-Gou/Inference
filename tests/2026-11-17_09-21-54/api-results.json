@@ -1,0 +1,108 @@
+{
+  "executed": 10,
+  "passed": 10,
+  "failed": 0,
+  "skipped": 0,
+  "cases": [
+    {
+      "name": "receive-first-fifo",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "receive-first-fifo"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"receive-first-fifo\",\"passed\":true,\"submitted\":2,\"completed\":2,\"sender_callbacks\":2,\"receiver_callbacks\":2}"
+    },
+    {
+      "name": "late-receive",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "late-receive"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"late-receive\",\"passed\":true,\"submitted\":1,\"completed\":1,\"sender_callbacks\":1,\"receiver_callbacks\":1}"
+    },
+    {
+      "name": "partial-match",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "partial-match"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"partial-match\",\"passed\":true,\"submitted\":2,\"completed\":2,\"sender_callbacks\":2,\"receiver_callbacks\":1}"
+    },
+    {
+      "name": "64bit-api",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "64bit-api"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"64bit-api\",\"passed\":true,\"submitted\":1,\"completed\":1,\"sender_callbacks\":1,\"receiver_callbacks\":1}"
+    },
+    {
+      "name": "unmatched-receive",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "unmatched-receive"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"unmatched-receive\",\"passed\":true,\"submitted\":0,\"completed\":0,\"sender_callbacks\":0,\"receiver_callbacks\":0}"
+    },
+    {
+      "name": "online-run-until",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "online-run-until"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"online-run-until\",\"passed\":true,\"submitted\":2,\"completed\":2,\"sender_callbacks\":2,\"receiver_callbacks\":0}"
+    },
+    {
+      "name": "callback-reentrancy",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "callback-reentrancy"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"callback-reentrancy\",\"passed\":true,\"submitted\":2,\"completed\":2,\"sender_callbacks\":2,\"receiver_callbacks\":2}"
+    },
+    {
+      "name": "event-cancel",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "event-cancel"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"event-cancel\",\"passed\":true,\"submitted\":0,\"completed\":0,\"sender_callbacks\":1,\"receiver_callbacks\":0}"
+    },
+    {
+      "name": "zero-api",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "zero-api"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"zero-api\",\"passed\":true,\"submitted\":1,\"completed\":1,\"sender_callbacks\":1,\"receiver_callbacks\":1}"
+    },
+    {
+      "name": "time-units",
+      "command": [
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_09-21-54/build/api_cases",
+        "time-units"
+      ],
+      "exit_code": 0,
+      "status": "passed",
+      "output": "{\"name\":\"time-units\",\"passed\":true,\"submitted\":0,\"completed\":0,\"sender_callbacks\":1,\"receiver_callbacks\":0}"
+    }
+  ]
+}

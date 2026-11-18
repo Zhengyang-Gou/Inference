@@ -1,0 +1,121 @@
+{
+  "status": "passed",
+  "stage": "I",
+  "purpose": "Stage I acceptance: request F/H/I prediction on an isolated shadow engine",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "replay_agreement": {
+      "applicable": true,
+      "ok": true,
+      "note": "the shadow replays the accepted past and its engine state matches the snapshot exactly"
+    },
+    "prediction_read_only": {
+      "applicable": true,
+      "ok": true,
+      "note": "prediction never changes clock, engine, ledger, gate or request state"
+    },
+    "no_future_fields": {
+      "applicable": true,
+      "ok": true,
+      "note": "the snapshot whitelist excludes future arrivals, actual outputs and unfinished completions"
+    },
+    "exact_fh_i": {
+      "applicable": true,
+      "ok": true,
+      "note": "predicted F/H/I equal the actual values in every covered scenario (0 ns error)"
+    },
+    "applicability": {
+      "applicable": true,
+      "ok": true,
+      "note": "N/A metrics are reported as not applicable, never as zero"
+    },
+    "slo_classification": {
+      "applicable": true,
+      "ok": true,
+      "note": "predicted SLO pass/fail equals the actual classification"
+    },
+    "margin_coverage": {
+      "applicable": true,
+      "ok": true,
+      "note": "the declared conservative margin covers the observed error"
+    },
+    "diagnostics": {
+      "applicable": true,
+      "ok": true,
+      "note": "invalid plans and snapshot mismatches raise PRED_* errors"
+    },
+    "determinism": {
+      "applicable": true,
+      "ok": true,
+      "note": "repeated prediction over one snapshot returns an identical document"
+    },
+    "slo_gate": {
+      "applicable": false,
+      "ok": false,
+      "note": "SLO-ordered KV gating is stage J"
+    },
+    "window_binding": {
+      "applicable": false,
+      "ok": false,
+      "note": "windowed joint binding is stage K"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 114,
+    "prediction_cases": 16,
+    "cli_cases": 1
+  },
+  "run": {
+    "simulated_time_ns": 40000,
+    "simulated_time_note": "deepest decision instant exercised by the stage I cases",
+    "wall_clock_s": 0.978,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-16-21-045861"
+  },
+  "conclusion": "A pure-Python shadow engine replays the accepted past of a fixed-binding run and extends it with candidate requests; the replay agrees with the live engine exactly, never mutates it, and the predicted F/H/I equal the actual values in every covered scenario, including collective contention, same-round candidates, in-flight transfers and FIFO gating.",
+  "limitations": [
+    "Prediction supports fixed binding, pp=1, TP-only execution and ready/fifo gating only; SLO-ordered gating is stage J and windowed binding stage K.",
+    "Cancellations and timeouts are not predicted: a prediction assumes the request completes.",
+    "The shadow is bit-faithful for the single-hop directed links this project supports; heterogeneous multi-flow in-flight aggregation is approximated by replay instead of seeding and is not exercised.",
+    "Profiles and traffic are synthetic; prediction accuracy here proves causality, not hardware performance."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "expectations": "inputs/expectations.json",
+    "case_results": "results/case_results.json",
+    "raw_cases": "results/i/",
+    "cli": "results/cli/",
+    "log": "logs/run.log"
+  }
+}

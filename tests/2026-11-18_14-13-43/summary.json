@@ -1,0 +1,9 @@
+{
+  "planned": 1,
+  "executed": 1,
+  "passed": 1,
+  "failed": 0,
+  "skipped": 0,
+  "unexecuted": 0,
+  "verified_by": "tests/2026-11-18_14-22-43/summary.json"
+}

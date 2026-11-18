@@ -1,0 +1,33 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "moe64-contention-smoke",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU MoE experiment design (topology_64gpu.md)"
+  },
+  "seed": 29,
+  "time_unit": "ns",
+  "arrival_model": "explicit",
+  "slo": "moe-smoke",
+  "requests": [
+    {
+      "id": "short",
+      "arrival": 0,
+      "prompt_tokens": 1024,
+      "max_output_tokens": 12
+    },
+    {
+      "id": "long-29",
+      "arrival": 2000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 3
+    },
+    {
+      "id": "long-37",
+      "arrival": 2000,
+      "prompt_tokens": 16384,
+      "max_output_tokens": 3
+    }
+  ]
+}

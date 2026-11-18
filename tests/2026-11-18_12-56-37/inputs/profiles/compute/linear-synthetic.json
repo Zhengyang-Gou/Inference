@@ -1,0 +1,11 @@
+{
+  "kind": "linear",
+  "id": "linear-synthetic-1000ns",
+  "source": "synthetic",
+  "includes_communication": false,
+  "attention_base_ns": 1000,
+  "attention_per_token_ns": 250,
+  "mlp_base_ns": 2000,
+  "mlp_per_token_ns": 500,
+  "description": "Hand-checkable pure-compute profile for dependency verification only. Values are invented round numbers, not measurements; they must never be used for hardware performance claims."
+}

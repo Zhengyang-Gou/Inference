@@ -1,0 +1,81 @@
+{
+  "run_id": "stage-d-2026-11-17_19-38-05",
+  "stage": "D",
+  "purpose": "Stage D acceptance: SimCCL-planned collectives, global identities and completion semantics",
+  "timezone": "Asia/Shanghai",
+  "started_at": "2026-11-17T19:38:45.638855+08:00",
+  "finished_at": "2026-11-17T19:38:45.806774+08:00",
+  "wall_clock_s": 0.086206,
+  "workdir": "/home/s223/m0nesy/Inference/simulation",
+  "environment": {
+    "host": "s223",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "processor": "x86_64",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "timezone": "Asia/Shanghai"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-38-05/scripts/run_stage_d.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-38-05",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-38-05/build/flowsim"
+      ],
+      "started_at": "2026-11-17T19:38:45.638855+08:00",
+      "finished_at": "2026-11-17T19:38:45.806750+08:00",
+      "exit_code": 0,
+      "wall_clock_s": 0.167895,
+      "stdout_log": "logs/stdout.log",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk"
+    }
+  ],
+  "source_identity": {
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "dirty": true,
+    "source_manifest": "source_manifest.json"
+  },
+  "inputs": {
+    "simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/plan.cc": "52920b8e50f53103b1e8ab8c2de692a64f7c9f36e2c3e10999e7be21f4fa1d08",
+    "simulation/configs/scenarios/stage-c-smoke.yaml": "a00493fe9499ff78f876afea10bf5adf3ed89584f3a8aa69596cd729376539a9"
+  },
+  "seed": 1,
+  "exit_statuses": [
+    0
+  ],
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-38-05",
+  "bridge_sha256": "b3ff19c8cc6fffa35963d39c9fa1c31ec87b5af7fa4011733d5ad522aafc98dd",
+  "plan_sha256": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad",
+  "build": {
+    "command": [
+      "bash",
+      "scripts/build.sh",
+      "-c",
+      "flowsim",
+      "--build-dir",
+      "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-38-05/build/flowsim",
+      "--jobs",
+      "4"
+    ],
+    "exit_code": 0,
+    "log": "logs/build-attempt-1.log",
+    "note": "built in this directory before the harness ran"
+  },
+  "build_logs": [
+    "logs/build-attempt-1.log"
+  ],
+  "independent_verification": {
+    "script": "scripts/verify_stage_d.py",
+    "status": "passed",
+    "checks_passed": 31,
+    "checks_total": 31,
+    "report": "results/independent_check.json"
+  }
+}

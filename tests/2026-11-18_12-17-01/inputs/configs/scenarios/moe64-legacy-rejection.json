@@ -1,0 +1,37 @@
+{
+  "bindings": [
+    {
+      "decode_instance": "d0",
+      "prefill_instance": "p0",
+      "request": "short"
+    },
+    {
+      "decode_instance": "d0",
+      "prefill_instance": "p0",
+      "request": "long-29"
+    },
+    {
+      "decode_instance": "d0",
+      "prefill_instance": "p0",
+      "request": "long-37"
+    }
+  ],
+  "id": "moe64-fifo",
+  "includes": [
+    "../topologies/leaf-spine-64gpu.json",
+    "../models/synthetic-moe-128experts.json",
+    "../deployments/pd-ep32-64gpu.json",
+    "../workloads/moe64-contention-smoke.json",
+    "../slos/moe-smoke.json",
+    "../policies/ep32-fifo.json"
+  ],
+  "kind": "scenario",
+  "policy": "ep32-fifo",
+  "run": {
+    "drain_timeout_ms": 1000
+  },
+  "schema_version": 1,
+  "seed": 29,
+  "stage": "L",
+  "workload": "moe64-contention-smoke"
+}

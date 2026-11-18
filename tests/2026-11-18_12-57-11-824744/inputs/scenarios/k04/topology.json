@@ -1,0 +1,39 @@
+{
+  "id": "mixed",
+  "kind": "topology",
+  "links": [
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu1",
+      "latency_us": 0.5,
+      "src": "node0/gpu0"
+    },
+    {
+      "bandwidth_gbps": 100.0,
+      "dst": "node0/gpu0",
+      "latency_us": 0.5,
+      "src": "node0/gpu1"
+    }
+  ],
+  "nodes": [
+    {
+      "gpus": [
+        {
+          "index": 0,
+          "memory_bytes": 150000
+        },
+        {
+          "index": 1,
+          "memory_bytes": 150000
+        }
+      ],
+      "id": "node0",
+      "rack": "rack0"
+    }
+  ],
+  "schema_version": 1,
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  }
+}

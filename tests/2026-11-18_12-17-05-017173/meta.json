@@ -1,0 +1,120 @@
+{
+  "bridge_sha256": "b19a44942d663472247225bbcf79ad5aba3bdfaf99e7cf724fa02752192b0126",
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173/scripts/run_stage_g.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173",
+        "--build-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-11-18T12:17:05.856697+08:00",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk",
+      "started_at": "2026-11-18T12:17:05.200894+08:00",
+      "stdout_log": "logs/stdout.log",
+      "wall_clock_s": 0.655803
+    }
+  ],
+  "environment": {
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "host": "s223",
+    "machine": "x86_64",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "processor": "x86_64",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "timezone": "Asia/Shanghai"
+  },
+  "exit_statuses": [
+    0
+  ],
+  "expectations": {
+    "decode_step_ns": 15000,
+    "prefill_ns": 36000,
+    "transfer_ns": 646
+  },
+  "finished_at": "2026-11-18T12:17:05.861650+08:00",
+  "independent_verification": {
+    "checks_passed": 47,
+    "checks_total": 47,
+    "report": "results/independent_check.json",
+    "script": "scripts/verify_stage_g.py",
+    "status": "passed"
+  },
+  "inputs": {
+    "simulation/profiles/compute/linear-synthetic.json": "ab5cfcc7d13ee869e91400040793fa7f114fb755e0bceae2c677bcc7d61bc2ba",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/bad-binding/scenario.json": "52749e9e2d8f180e6339e422ad768ace9c3da5146e8ee00860ce83eee8b98b2a",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/cancel/scenario.json": "589baa339c53e087882d9e5fa5a27008263d5e3a664a5fe75f5b634149296924",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/cli-ok/scenario.json": "45ac303da2328d43fb0b476d5607e0cccbdc9050e0ffc4728a34e41d03fd5af5",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/cli-timeout/scenario.json": "6b3dd3d2e819f8b6cc2384655e5ff1a1c938fccf7223acc6bf0f33bb778bcdf7",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/duplicate/scenario.json": "7b08ba4fd547251db772f558f23b9291e2e6fcdbe10a32f2532c89d89151431e",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/shard-mismatch/scenario.json": "a4cd3cd1090fe76abeebcd731187eb676a2d55a5d4e7550b4f3866ccefe40f37",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/single-1-8/scenario.json": "361c77e429ed5844545a88143e6933d949527244cd2dcc88217a4ce236f42b42",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/single-3-8/scenario.json": "19122dc512a2052b5bdb705d28c4781b85161eadfdd19e04d9422aaf89500062",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/single-4-8/scenario.json": "cff37bab145068694803e64c95e6923cb35d2fe654a2029f6056b449a5b56c9a",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/timeout/scenario.json": "82156426a13f3ed38ad64c5c9b5edcaf1396c3132ebbed62c07605a8af96fd21",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/tp2/scenario.json": "3d8f2386bebaa18daf623d855d9df84136fa65eca051cdada35505a5bcbf2004",
+    "simulation/tests/2026-11-18_12-17-05-017173/inputs/scenarios/two-concurrent/scenario.json": "a67a96445dab4dc48d57aa510d1e2f324a39a3eab794ce461817b35e34a9d474"
+  },
+  "plan_sha256": "f5032b100e169170410cd3cd8453caa68a614ccf4d621243d22ccb7ff5720dad",
+  "purpose": "Stage G acceptance: fixed P/D request loop, TTFT/token accounting and the real entry point",
+  "regression": {
+    "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+    "commands": [
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173/scripts/run_stage_g.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173",
+          "--build-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim"
+        ],
+        "exit_code": 0,
+        "label": "suite",
+        "wall_ns": 866021909
+      },
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173/scripts/verify_stage_g.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173",
+          "--repo",
+          "/home/s223/m0nesy/Inference",
+          "--harness-exit-code",
+          "0"
+        ],
+        "exit_code": 0,
+        "label": "verify",
+        "wall_ns": 114614358
+      }
+    ],
+    "environment": "simai",
+    "finished_at": "2026-11-18T12:17:06.011159+08:00",
+    "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_10-17-08-714531906",
+    "purpose": "M regression for G",
+    "python": "/home/s223/miniconda3/envs/simai/bin/python",
+    "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-01-980970844/source_manifest.json",
+    "started_at": "2026-11-18T12:17:05.017173+08:00",
+    "status": "passed"
+  },
+  "run_id": "stage-g-2026-11-18_12-17-05-017173",
+  "seed": 1,
+  "source_identity": {
+    "dirty": true,
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "source_manifest": "source_manifest.json"
+  },
+  "stage": "G",
+  "started_at": "2026-11-18T12:17:05.200894+08:00",
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-05-017173",
+  "timezone": "Asia/Shanghai",
+  "wall_clock_s": 0.57805,
+  "workdir": "/home/s223/m0nesy/Inference/simulation"
+}

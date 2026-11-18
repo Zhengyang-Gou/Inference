@@ -1,0 +1,51 @@
+{
+  "id": "j-deployment",
+  "instances": [
+    {
+      "id": "p0",
+      "model": "tiny",
+      "parallel": {
+        "dp": 1,
+        "ep": 1,
+        "pp": 1,
+        "tp": 1
+      },
+      "placement": [
+        {
+          "gpus": [
+            0
+          ],
+          "node": "node0"
+        }
+      ],
+      "role": "prefill",
+      "topology": "mixed"
+    },
+    {
+      "id": "d0",
+      "model": "tiny",
+      "parallel": {
+        "dp": 1,
+        "ep": 1,
+        "pp": 1,
+        "tp": 1
+      },
+      "placement": [
+        {
+          "gpus": [
+            1
+          ],
+          "node": "node0"
+        }
+      ],
+      "role": "decode",
+      "topology": "mixed"
+    }
+  ],
+  "kind": "deployment",
+  "schema_version": 1,
+  "source": {
+    "reference": "synthetic K/L acceptance",
+    "type": "synthetic"
+  }
+}

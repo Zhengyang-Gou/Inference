@@ -1,0 +1,15 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "fixed-ready",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage G fixture"
+  },
+  "binding": {
+    "mode": "fixed"
+  },
+  "kv_gate": {
+    "mode": "ready"
+  }
+}

@@ -1,0 +1,1 @@
+/home/s223/miniconda3/bin/conda run -n simai --no-capture-output python /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_08-18-34/scripts/verify_stage_g.py --run-dir /home/s223/m0nesy/Inference/simulation/tests/2026-11-18_08-18-34 --repo /home/s223/m0nesy/Inference --harness-exit-code 0 

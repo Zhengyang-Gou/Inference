@@ -1,0 +1,33 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "variant-a05-out-of-range",
+  "description": "generated negative/edge variant: a05-out-of-range",
+  "stage": "A",
+  "seed": 11,
+  "includes": [
+    "doc0-policy.json",
+    "doc1-model.json",
+    "doc2-topology.json",
+    "doc3-deployment.json",
+    "doc4-workload.json",
+    "doc5-slo.json"
+  ],
+  "workload": "synthetic-2req",
+  "policy": "fixed-ready",
+  "bindings": [
+    {
+      "request": "r0",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    },
+    {
+      "request": "r1",
+      "prefill_instance": "p0",
+      "decode_instance": "d0"
+    }
+  ],
+  "run": {
+    "drain_timeout_ms": 60000
+  }
+}

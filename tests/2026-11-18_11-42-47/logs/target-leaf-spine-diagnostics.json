@@ -1,0 +1,1928 @@
+[
+  {
+    "code": "CONFIG_INVALID_DOCUMENT",
+    "detail": "allowed fields: ['description', 'id', 'kind', 'links', 'nodes', 'schema_version', 'source']",
+    "message": "unknown field",
+    "path": "scenario.includes[1]:topology.switches"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[0].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[1].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[2].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[3].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[4].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[5].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[6].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[7].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[8].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[9].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[10].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[11].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[12].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[13].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[14].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[15].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[16].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[17].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[18].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[19].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[20].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[21].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[22].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[23].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[24].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[25].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[26].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[27].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[28].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[29].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[30].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[31].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[32].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[33].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[34].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[35].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[36].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[37].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[38].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[39].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[40].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[41].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[42].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[43].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[44].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[45].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[46].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[47].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[48].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[49].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[50].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[51].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[52].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[53].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[54].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[55].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[56].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[57].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[58].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[59].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[60].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[61].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[62].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[63].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[64].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[65].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[66].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[67].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[68].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[69].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[70].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[71].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[72].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[73].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[74].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[75].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[76].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[77].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[78].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[79].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[80].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[81].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[82].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[83].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[84].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[85].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[86].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[87].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[88].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[89].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[90].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[91].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[92].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[93].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[94].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[95].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[96].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[97].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[98].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[99].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[100].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[101].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[102].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[103].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[104].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[105].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[106].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[107].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[108].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[109].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[110].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[111].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[112].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[113].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[114].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[115].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[116].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[117].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[118].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[119].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[120].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[121].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[122].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[123].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[124].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[125].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[126].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[127].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[128].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[129].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[130].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[131].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[132].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[133].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[134].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[135].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[136].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[137].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[138].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[139].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[140].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[141].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[142].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[143].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[144].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[145].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[146].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[147].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[148].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[149].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[150].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[151].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[152].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[153].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[154].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[155].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[156].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[157].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[158].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric4', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[159].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[160].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[161].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[162].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[163].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[164].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[165].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[166].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[167].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[168].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[169].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[170].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[171].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[172].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[173].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[174].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[175].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[176].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[177].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[178].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[179].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[180].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[181].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[182].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[183].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[184].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[185].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[186].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[187].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[188].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[189].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[190].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric5', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[191].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[192].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[193].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[194].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[195].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[196].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[197].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[198].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[199].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[200].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[201].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[202].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[203].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[204].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[205].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[206].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[207].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[208].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[209].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[210].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[211].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[212].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[213].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[214].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[215].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[216].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[217].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[218].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[219].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[220].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[221].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[222].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric6', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[223].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[224].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[225].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[226].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[227].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[228].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[229].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[230].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[231].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[232].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[233].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[234].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[235].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[236].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[237].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[238].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[239].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[240].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[241].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[242].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[243].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[244].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[245].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[246].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[247].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[248].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[249].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[250].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[251].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[252].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[253].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[254].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'fabric7', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[255].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[256].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[256].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[257].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[257].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[258].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[258].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[259].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[259].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[260].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[260].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[261].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[261].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[262].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[262].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[263].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[263].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[264].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[264].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[265].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[265].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[266].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[266].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[267].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[267].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[268].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[268].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[269].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[269].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[270].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[270].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[271].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[271].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[272].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[272].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[273].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[273].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[274].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[274].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[275].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[275].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[276].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[276].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[277].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[277].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[278].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[278].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[279].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[279].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[280].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[280].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine0', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[281].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[281].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[282].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[282].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine1', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[283].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[283].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[284].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[284].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine2', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[285].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[285].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[286].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[286].dst"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'spine3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[287].src"
+  },
+  {
+    "code": "CONFIG_UNRESOLVED_REFERENCE",
+    "detail": "got 'leaf3', nodes ['d0', 'd1', 'd2', 'd3', 'p0', 'p1', 'p2', 'p3']",
+    "message": "endpoint references an unknown node",
+    "path": "scenario.includes[1]:topology.links[287].dst"
+  }
+]

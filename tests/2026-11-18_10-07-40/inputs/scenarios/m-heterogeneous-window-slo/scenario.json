@@ -1,0 +1,22 @@
+{
+  "bindings": [],
+  "id": "case-m-heterogeneous-window-slo",
+  "includes": [
+    "model.json",
+    "topology.json",
+    "deployment.json",
+    "workload.json",
+    "policy.json",
+    "slo-tight.json",
+    "slo-loose.json"
+  ],
+  "kind": "scenario",
+  "policy": "j-policy",
+  "run": {
+    "drain_timeout_ms": 60000
+  },
+  "schema_version": 1,
+  "seed": 41,
+  "stage": "K",
+  "workload": "w"
+}

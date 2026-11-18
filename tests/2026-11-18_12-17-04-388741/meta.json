@@ -1,0 +1,101 @@
+{
+  "baseline_layout_digest": "1179259b8e0da52179f4bbeb8de59303cc85866b850b8b44936e06e18e9aa845",
+  "commands": [
+    {
+      "argv": [
+        "/home/s223/miniconda3/envs/simai/bin/python",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741/scripts/run_stage_c.py",
+        "--run-dir",
+        "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741"
+      ],
+      "exit_code": 0,
+      "finished_at": "2026-11-18T12:17:04.863469+08:00",
+      "note": "self-reported exit code; the independent verifier re-reads results/ from disk",
+      "started_at": "2026-11-18T12:17:04.594662+08:00",
+      "stdout_log": "logs/stdout.log",
+      "wall_clock_s": 0.268807
+    }
+  ],
+  "environment": {
+    "conda_env": "simai",
+    "conda_prefix": "/home/s223/miniconda3/envs/simai",
+    "cwd": "/home/s223/m0nesy/Inference/simulation",
+    "host": "s223",
+    "machine": "x86_64",
+    "platform": "Linux-5.15.0-139-generic-x86_64-with-glibc2.31",
+    "processor": "x86_64",
+    "python_executable": "/home/s223/miniconda3/envs/simai/bin/python",
+    "python_version": "3.12.16 (main, Oct 26 2026, 11:37:43) [GCC 15.3.0]",
+    "timezone": "Asia/Shanghai"
+  },
+  "exit_statuses": [
+    0
+  ],
+  "finished_at": "2026-11-18T12:17:04.863491+08:00",
+  "independent_verification": {
+    "checks_passed": 24,
+    "checks_total": 24,
+    "report": "results/independent_check.json",
+    "script": "scripts/verify_stage_c.py",
+    "status": "passed"
+  },
+  "inputs": {
+    "simulation/configs/deployments/pd-4gpu.yaml": "55ad100f958bfb561cadddcceab9146577248d18118701998d6bdbe40f566fa9",
+    "simulation/configs/models/llama-3.1-8b.yaml": "d22b75c31ebab9ea1bc3459c0bd3803f0a282ac5a07b97a77dc168f57cc27552",
+    "simulation/configs/scenarios/stage-c-smoke.yaml": "a00493fe9499ff78f876afea10bf5adf3ed89584f3a8aa69596cd729376539a9",
+    "simulation/configs/topologies/single-node-4gpu.yaml": "e55bf9890533c9137008c49d216fe160da68ef110bdf84ea41ce0a8cb966ad2b"
+  },
+  "purpose": "Stage C acceptance: instance deployment, rank/GPU mapping, communication domains and KV shard paths",
+  "regression": {
+    "build_dir": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-00-53/build/flowsim",
+    "commands": [
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741/scripts/run_stage_c.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741"
+        ],
+        "exit_code": 0,
+        "label": "suite",
+        "wall_ns": 465179396
+      },
+      {
+        "argv": [
+          "/home/s223/miniconda3/envs/simai/bin/python",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741/scripts/verify_stage_c.py",
+          "--run-dir",
+          "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741",
+          "--repo",
+          "/home/s223/m0nesy/Inference",
+          "--harness-exit-code",
+          "0"
+        ],
+        "exit_code": 0,
+        "label": "verify",
+        "wall_ns": 114854124
+      }
+    ],
+    "environment": "simai",
+    "finished_at": "2026-11-18T12:17:05.016031+08:00",
+    "origin": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_20-23-21",
+    "purpose": "M regression for C",
+    "python": "/home/s223/miniconda3/envs/simai/bin/python",
+    "source_manifest": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-01-980970844/source_manifest.json",
+    "started_at": "2026-11-18T12:17:04.388741+08:00",
+    "status": "passed"
+  },
+  "run_id": "stage-c-2026-11-18_12-17-04-388741",
+  "seed": 1,
+  "source_identity": {
+    "dirty": true,
+    "git_head": "332be6c627b95c94ed20d24e802e4a2160cbc1ef",
+    "source_manifest": "source_manifest.json"
+  },
+  "stage": "C",
+  "started_at": "2026-11-18T12:17:04.594662+08:00",
+  "test_directory": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-18_12-17-04-388741",
+  "timezone": "Asia/Shanghai",
+  "wall_clock_s": 0.195878,
+  "workdir": "/home/s223/m0nesy/Inference/simulation"
+}

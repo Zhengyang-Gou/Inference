@@ -1,0 +1,62 @@
+{
+  "executed": 28,
+  "failed": 27,
+  "groups": {
+    "ablations_and_timeout": 8,
+    "analytic_geometry": 1,
+    "comparison": 16,
+    "ns3_link_cases": 3
+  },
+  "independent_verification": {
+    "checks": 34,
+    "failed": 32,
+    "failures": [
+      "every case passed",
+      "budget-with: raw metrics saved",
+      "budget-without: raw metrics saved",
+      "expired-request: raw metrics saved",
+      "link-duplex: raw metrics saved",
+      "link-shared: raw metrics saved",
+      "link-single: raw metrics saved",
+      "m-burst-fixed-fifo: raw metrics saved",
+      "m-burst-fixed-slo: raw metrics saved",
+      "m-burst-repeat-fixed-fifo: raw metrics saved",
+      "m-burst-repeat-fixed-slo: raw metrics saved",
+      "m-burst-repeat-window-fifo: raw metrics saved",
+      "m-burst-repeat-window-slo: raw metrics saved",
+      "m-burst-window-fifo: raw metrics saved",
+      "m-burst-window-slo: raw metrics saved",
+      "m-heterogeneous-fixed-fifo: raw metrics saved",
+      "m-heterogeneous-fixed-slo: raw metrics saved",
+      "m-heterogeneous-window-fifo: raw metrics saved",
+      "m-heterogeneous-window-slo: raw metrics saved",
+      "m-uniform-fixed-fifo: raw metrics saved",
+      "m-uniform-fixed-slo: raw metrics saved",
+      "m-uniform-window-fifo: raw metrics saved",
+      "m-uniform-window-slo: raw metrics saved",
+      "prefix-with: raw metrics saved",
+      "prefix-without: raw metrics saved",
+      "protect-with: raw metrics saved",
+      "protect-without: raw metrics saved",
+      "shorter-window: raw metrics saved",
+      "all planned workload contexts present",
+      "budget-with: same ablation inputs",
+      "prefix-with: same ablation inputs",
+      "protect-with: same ablation inputs"
+    ],
+    "passed": 2
+  },
+  "matrix": "results/matrix.json",
+  "model_scope": {
+    "collective_hardware_calibration": "unverified",
+    "compute_hardware_calibration": "unverified",
+    "ns3": "single-hop link drain on 8 Gbps point-to-point with 500 ns delay"
+  },
+  "not_executed": 0,
+  "passed": 1,
+  "planned": 28,
+  "skipped": 0,
+  "stage": "L",
+  "status": "failed",
+  "wall_clock_s": 4.483320302
+}

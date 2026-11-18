@@ -1,0 +1,5 @@
+{
+  "status": "passed_superseded",
+  "note": "D passed 18/18 with 31/31 checks here. clock.py, collectives.py, contracts.py and config.py changed during stages F and G. Re-run: tests/2026-11-17_20-25-44.",
+  "superseded_by": "tests/2026-11-17_20-25-44"
+}

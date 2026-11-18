@@ -1,0 +1,63 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "d15-dp-deployment",
+  "source": {
+    "type": "synthetic",
+    "reference": "stage D fixture"
+  },
+  "instances": [
+    {
+      "id": "p0",
+      "role": "prefill",
+      "model": "llama-3.1-8b",
+      "topology": "d15-dp",
+      "placement": [
+        {
+          "node": "node0",
+          "gpus": [
+            0
+          ]
+        },
+        {
+          "node": "node1",
+          "gpus": [
+            0
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      }
+    },
+    {
+      "id": "d0",
+      "role": "decode",
+      "model": "llama-3.1-8b",
+      "topology": "d15-dp",
+      "placement": [
+        {
+          "node": "node2",
+          "gpus": [
+            0
+          ]
+        },
+        {
+          "node": "node3",
+          "gpus": [
+            0
+          ]
+        }
+      ],
+      "parallel": {
+        "tp": 2,
+        "pp": 1,
+        "ep": 1,
+        "dp": 1
+      }
+    }
+  ]
+}

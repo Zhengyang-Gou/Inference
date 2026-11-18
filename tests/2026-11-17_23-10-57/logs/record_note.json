@@ -1,0 +1,1 @@
+{"status": "superseded", "reason": "attempt 1: harness converted workload arrival (ms) directly to arrival_ns and crashed on a KeyError; the fix uses Decimal ROUND_HALF_UP conversion identical to config.time_to_ns", "superseded_by": "2026-11-17_23-12-04"}

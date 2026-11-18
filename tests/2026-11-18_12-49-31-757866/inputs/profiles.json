@@ -1,0 +1,36 @@
+{
+  "hand": {
+    "kind": "linear",
+    "id": "e-hand-1000-2000",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 1000,
+    "attention_per_token_ns": 0,
+    "mlp_base_ns": 2000,
+    "mlp_per_token_ns": 0,
+    "description": "fixed per-layer cost, hand-checkable"
+  },
+  "zero": {
+    "kind": "linear",
+    "id": "e-zero-compute",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 0,
+    "attention_per_token_ns": 0,
+    "mlp_base_ns": 0,
+    "mlp_per_token_ns": 0,
+    "description": "zero compute cost; isolates the network path"
+  },
+  "scaled": {
+    "kind": "linear",
+    "id": "e-scaled",
+    "source": "synthetic",
+    "includes_communication": false,
+    "attention_base_ns": 1000,
+    "attention_per_token_ns": 250,
+    "mlp_base_ns": 2000,
+    "mlp_per_token_ns": 500,
+    "description": "linear in tokens, still synthetic"
+  },
+  "expected_allreduce_one_token_ns": 1146
+}

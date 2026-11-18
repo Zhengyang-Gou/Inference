@@ -1,0 +1,191 @@
+[
+  {
+    "case_id": "A01",
+    "title": "six document kinds and one scenario load",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "docs": 6,
+      "scenario": 1
+    }
+  },
+  {
+    "case_id": "A02",
+    "title": "canonical round-trip is byte-identical",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "files": 7
+    }
+  },
+  {
+    "case_id": "A03",
+    "title": "missing required field is reported with its path",
+    "required": true,
+    "expectation": "error:CONFIG_MISSING_FIELD",
+    "params": {
+      "model.num_layers": "removed"
+    }
+  },
+  {
+    "case_id": "A04",
+    "title": "illegal time unit is rejected",
+    "required": true,
+    "expectation": "error:CONFIG_INVALID_UNIT",
+    "params": {
+      "workload.time_unit": "minute"
+    }
+  },
+  {
+    "case_id": "A05",
+    "title": "zero or negative numeric values are rejected",
+    "required": true,
+    "expectation": "error:CONFIG_OUT_OF_RANGE",
+    "params": {
+      "num_layers": 0,
+      "memory_bytes": 0,
+      "ttft_ms": 0
+    }
+  },
+  {
+    "case_id": "A06",
+    "title": "duplicate document id inside a scenario is rejected",
+    "required": true,
+    "expectation": "error:CONFIG_DUPLICATE_ID"
+  },
+  {
+    "case_id": "A07",
+    "title": "duplicate instance id is rejected",
+    "required": true,
+    "expectation": "error:CONFIG_DUPLICATE_ID"
+  },
+  {
+    "case_id": "A08",
+    "title": "one gpu assigned to two instances is rejected",
+    "required": true,
+    "expectation": "error:CONFIG_DUPLICATE_ID"
+  },
+  {
+    "case_id": "A09",
+    "title": "unresolved model and topology references are rejected",
+    "required": true,
+    "expectation": "error:CONFIG_UNRESOLVED_REFERENCE"
+  },
+  {
+    "case_id": "A10",
+    "title": "pipeline parallelism is rejected at stage A",
+    "required": true,
+    "expectation": "error:CONFIG_UNSUPPORTED_FEATURE",
+    "params": {
+      "pp": 2
+    }
+  },
+  {
+    "case_id": "A11",
+    "title": "slo KV gate mode is rejected at stage A",
+    "required": true,
+    "expectation": "error:CONFIG_UNSUPPORTED_FEATURE",
+    "params": {
+      "kv_gate.mode": "slo"
+    }
+  },
+  {
+    "case_id": "A12",
+    "title": "window binding is rejected at stage A",
+    "required": true,
+    "expectation": "error:CONFIG_UNSUPPORTED_FEATURE",
+    "params": {
+      "binding.mode": "window"
+    }
+  },
+  {
+    "case_id": "A13",
+    "title": "duplicate request id inside a workload is rejected",
+    "required": true,
+    "expectation": "error:CONFIG_DUPLICATE_ID"
+  },
+  {
+    "case_id": "A14",
+    "title": "negative arrival and zero output length are rejected",
+    "required": true,
+    "expectation": "error:CONFIG_OUT_OF_RANGE"
+  },
+  {
+    "case_id": "A15",
+    "title": "applied defaults are recorded with path and reason",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A16",
+    "title": "decimal time units convert with fixed half-up rounding",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A17",
+    "title": "bandwidth/byte units are exact and 64-bit bounds are enforced",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A18",
+    "title": "identity registry rejects duplicates and separates local ranks",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A19",
+    "title": "same-tick order is settle, ready, decide with stable seq",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A20",
+    "title": "time rollback is rejected by the event log",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A21",
+    "title": "a request has at most one terminal event",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A22",
+    "title": "timeout at the deadline loses to completion",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A23",
+    "title": "same-tick fixpoint guard stops a zero-time loop",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A24",
+    "title": "checklist accounting identities hold and duplicates are rejected",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A25",
+    "title": "records resolve to input hashes and source identity",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A26",
+    "title": "scenario snapshot digest is stable and value-sensitive",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "A27",
+    "title": "expected-failure cases are downgraded when the code differs",
+    "required": true,
+    "expectation": "pass"
+  }
+]

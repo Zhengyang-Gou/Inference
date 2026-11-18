@@ -1,0 +1,23 @@
+{
+  "executed": 28,
+  "failed": 24,
+  "groups": {
+    "ablations_and_timeout": 8,
+    "analytic_geometry": 1,
+    "comparison": 16,
+    "ns3_link_cases": 3
+  },
+  "matrix": "results/matrix.json",
+  "model_scope": {
+    "collective_hardware_calibration": "unverified",
+    "compute_hardware_calibration": "unverified",
+    "ns3": "single-hop link drain on 8 Gbps point-to-point with 500 ns delay"
+  },
+  "not_executed": 0,
+  "passed": 4,
+  "planned": 28,
+  "skipped": 0,
+  "stage": "L",
+  "status": "failed",
+  "wall_clock_s": 0.145054088
+}

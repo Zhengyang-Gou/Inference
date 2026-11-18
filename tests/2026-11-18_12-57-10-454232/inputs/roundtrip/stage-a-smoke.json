@@ -1,0 +1,33 @@
+{
+  "bindings": [
+    {
+      "decode_instance": "d0",
+      "prefill_instance": "p0",
+      "request": "r0"
+    },
+    {
+      "decode_instance": "d0",
+      "prefill_instance": "p0",
+      "request": "r1"
+    }
+  ],
+  "description": "Stage A validation scenario: configuration, identities, units, event contracts and recording only. No execution pipeline exists yet, so bindings are declared but never dispatched.",
+  "id": "stage-a-smoke",
+  "includes": [
+    "../models/llama-3.1-8b.yaml",
+    "../topologies/single-node-4gpu.yaml",
+    "../deployments/pd-4gpu.yaml",
+    "../workloads/synthetic-2req.yaml",
+    "../slos/interactive.yaml",
+    "../policies/fixed-ready.yaml"
+  ],
+  "kind": "scenario",
+  "policy": "fixed-ready",
+  "run": {
+    "drain_timeout_ms": 60000
+  },
+  "schema_version": 1,
+  "seed": 11,
+  "stage": "A",
+  "workload": "synthetic-2req"
+}

@@ -1,0 +1,113 @@
+[
+  {
+    "case_id": "F01",
+    "title": "geometry matches the stage A per-token formula",
+    "required": true,
+    "expectation": "pass",
+    "params": {
+      "per_token_layer_shard": 2048
+    }
+  },
+  {
+    "case_id": "F02",
+    "title": "reservation that exactly fills a domain succeeds",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F03",
+    "title": "reservation one byte over capacity is rejected unchanged",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F04",
+    "title": "same-round contention: only one owner gets the last slot",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F05",
+    "title": "shared prefix is one allocation with several holders",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F06",
+    "title": "reservation converts to occupied without changing the total",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F07",
+    "title": "rollback restores reserved bytes exactly",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F08",
+    "title": "a failing transaction rolls back its earlier objects",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F09",
+    "title": "release is refused while a read is in flight",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F10",
+    "title": "prefill completion alone does not release source KV",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F11",
+    "title": "prefill and decode budgets match the shard arithmetic",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F12",
+    "title": "decode growth equals max_output_tokens - 1 tokens",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F13",
+    "title": "buffer is a ledger entry, not a KV object",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F14",
+    "title": "kv heads that do not divide by shards are rejected",
+    "required": true,
+    "expectation": "error:KV_INVALID_OBJECT"
+  },
+  {
+    "case_id": "F15",
+    "title": "duplicate object identity is rejected",
+    "required": true,
+    "expectation": "error:KV_DUPLICATE_OBJECT"
+  },
+  {
+    "case_id": "F16",
+    "title": "unknown domain and non-positive bytes are rejected",
+    "required": true,
+    "expectation": "error:RES_INVALID"
+  },
+  {
+    "case_id": "F17",
+    "title": "state machine rejects double commit and double release",
+    "required": true,
+    "expectation": "pass"
+  },
+  {
+    "case_id": "F18",
+    "title": "audit trail reconciles every reservation exactly once",
+    "required": true,
+    "expectation": "pass"
+  }
+]

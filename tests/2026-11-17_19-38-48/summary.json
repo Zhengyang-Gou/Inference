@@ -1,0 +1,129 @@
+{
+  "status": "passed",
+  "stage": "E",
+  "purpose": "Stage E acceptance: layer compute segments, dependency-driven execution, local batch overlap and per-layer KV readiness",
+  "checklist": {
+    "status": "passed",
+    "planned": 18,
+    "executed": 18,
+    "not_executed": 0,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "required": 18,
+    "required_passed": 18,
+    "required_failed": 0,
+    "required_skipped": 0,
+    "required_not_executed": 0,
+    "invariants": {
+      "planned_equals_executed_plus_not_executed": true,
+      "executed_equals_passed_plus_failed_plus_skipped": true,
+      "required_cases_executed": true,
+      "no_failed_cases": true,
+      "no_skipped_required_cases": true
+    },
+    "consistent": true,
+    "not_executed_cases": [],
+    "failed_cases": [],
+    "skipped_cases": []
+  },
+  "accounting": {
+    "consistent": true,
+    "applicable_invariants_failed": []
+  },
+  "invariants": {
+    "dependency_order": {
+      "applicable": true,
+      "ok": true,
+      "note": "no segment starts before every declared dependency ends"
+    },
+    "batch_overlap": {
+      "applicable": true,
+      "ok": true,
+      "note": "across_batches overlaps compute with another batch's collective; none serialises"
+    },
+    "layer_kv_readiness": {
+      "applicable": true,
+      "ok": true,
+      "note": "one ready event per layer at the layer terminal, strictly increasing"
+    },
+    "shared_flow_propagation": {
+      "applicable": true,
+      "ok": true,
+      "note": "a competing flow delays the collective and every dependent compute segment by the same delta"
+    },
+    "no_double_counting": {
+      "applicable": true,
+      "ok": true,
+      "note": "compute totals equal the profile sum and do not change under network contention"
+    },
+    "pipeline_send_flow": {
+      "applicable": true,
+      "ok": true,
+      "note": "a pipeline send is one real flow and delays the stage by its own duration"
+    },
+    "unsupported_rejected": {
+      "applicable": true,
+      "ok": true,
+      "note": "bad batch, bad overlap policy, missing group and bad profile documents fail explicitly"
+    },
+    "event_log_consistent": {
+      "applicable": true,
+      "ok": true,
+      "note": "compute, collective and layer events reconcile with no time rollback"
+    },
+    "request_lifecycle_counts": {
+      "applicable": false,
+      "ok": false,
+      "note": "no request state machine until stage G; stage E drives batches, not requests"
+    },
+    "kv_and_resource_ledger": {
+      "applicable": false,
+      "ok": false,
+      "note": "KV objects and capacity transactions belong to stage F"
+    }
+  },
+  "real_counts": {
+    "cases_planned": 18,
+    "cases_executed": 18,
+    "assertions": 82,
+    "layouts": 15,
+    "reports": 14,
+    "bridge_sha256_prefix": "b3ff19c8cc6fffa3",
+    "plan_sha256_prefix": "f5032b100e169170",
+    "requests": "not applicable (no request pipeline at stage E)",
+    "kv_objects": "not applicable (stage F)"
+  },
+  "run": {
+    "simulated_time_ns": 21168,
+    "simulated_time_note": "largest instant reached by a recorded stage E case",
+    "wall_clock_s": 0.155,
+    "path": "/home/s223/m0nesy/Inference/simulation/tests/2026-11-17_19-38-48"
+  },
+  "conclusion": "Layer segments start only after their dependencies, collectives complete on their own flows, compute time stays independent of network contention, and each layer becomes KV-ready at its terminal segment.",
+  "limitations": [
+    "The compute profile is synthetic: this proves dependency correctness, not hardware speed.",
+    "One executor drives one pipeline stage; multi-stage pipelining and request scheduling arrive in stage G.",
+    "Only the two policies 'none' and 'across_batches' exist; there is no partial overlap inside a batch.",
+    "flowSim remains a fluid max-min model without packet queues or congestion control.",
+    "No KV objects, capacity ledger or request tokens are produced here."
+  ],
+  "artifacts": {
+    "meta": "meta.json",
+    "source_manifest": "source_manifest.json",
+    "planned_cases": "inputs/planned_cases.json",
+    "profiles": "inputs/profiles.json",
+    "case_results": "results/case_results.json",
+    "diagnostics": "results/diagnostics.json",
+    "reports": "results/reports/",
+    "steps": "results/steps/",
+    "log": "logs/run.log"
+  },
+  "independent_verification": {
+    "script": "scripts/verify_stage_e.py",
+    "status": "passed",
+    "checks_passed": 44,
+    "checks_total": 44,
+    "report": "results/independent_check.json"
+  }
+}

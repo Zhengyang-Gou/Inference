@@ -1,0 +1,18 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "ep32-slo-no-targets",
+  "source": {
+    "type": "synthetic",
+    "reference": "M 64 GPU fixed-arrival-rate load sweep, seed 29"
+  },
+  "binding": {
+    "mode": "fixed"
+  },
+  "kv_gate": {
+    "mode": "slo"
+  },
+  "prediction": {
+    "enabled": true
+  }
+}
