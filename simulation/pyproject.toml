@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inference-sim"
+version = "0.0.0"
+description = "Inference scheduling simulator on the SimAI flowSim backend"
+readme = "docs/inference/README.md"
+dependencies = []
+
+[project.optional-dependencies]
+vidur = ["networkx>=3.1"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["inference_sim*"]

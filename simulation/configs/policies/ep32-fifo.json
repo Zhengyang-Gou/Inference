@@ -1,0 +1,22 @@
+{
+  "kind": "policy",
+  "schema_version": 1,
+  "id": "ep32-fifo",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU MoE experiment design (topology_64gpu.md)"
+  },
+  "binding": {
+    "mode": "fixed"
+  },
+  "kv_gate": {
+    "mode": "fifo",
+    "block_bytes": 4194304,
+    "budget_window_ms": 0.8,
+    "concurrency": 2,
+    "safety_margin": 0.2
+  },
+  "prediction": {
+    "enabled": true
+  }
+}

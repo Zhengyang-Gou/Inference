@@ -1,0 +1,8 @@
+*/build/
+*/upstream-simai/
+*/upstream-simai.tar.gz
+*/**/core
+*/**/core.*
+
+# Timed run evidence is kept on s223.
+/20??-??-??_*/

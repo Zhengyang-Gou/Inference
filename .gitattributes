@@ -1,2 +1,4 @@
-# Identify dependency code in repository statistics.
-third_party/** linguist-vendored=true
+* text=auto
+*.md text eol=lf
+*.png binary
+*.pdf binary

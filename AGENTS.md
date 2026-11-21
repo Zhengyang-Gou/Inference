@@ -1,82 +1,49 @@
-# Agent 协作约定
+# 开发与测试约定
 
-用户本轮明确要求优先于本文件；子目录有 AGENTS.md 时一并阅读。仓库根目录为 `/home/s223/m0nesy/Inference`。
+用户当前指令优先于本文件。
 
-## 默认执行位置
+## 执行位置
 
-- 开发验证、测试、仿真和实验默认在远端 Linux 仓库 `/home/s223/m0nesy/Inference` 执行，分支为 `main`。本地 WSL 不再作为执行环境。
-- 从本机 Windows PowerShell 使用 `ssh m0nesy '远端命令'`。别名 m0nesy 对应 `s223@121.48.163.223:22`；不要从 WSL 假定可用同一 SSH 配置/密钥。
-- 非交互命令显式指定 Conda：`cd /home/s223/m0nesy/Inference && export CONDA_EXE=/home/s223/miniconda3/bin/conda && ./inference backend doctor`。环境为 simai / Python 3.12.16；已在服务器内的 agent 直接执行命令即可。
-- 每轮先读服务器 AGENTS.md 并检查 git status。更新代码前保留已有修改，按任务需要使用 `git pull --ff-only`；不自动 stash/reset/覆盖文件，不自动提交或推送。
-- 本地未提交代码、配置和必要输入须先列清单，再定向同步并核对哈希；不复制 WSL Conda、缓存、编译产物或旧实验结果。冻结输入可以按来源和哈希迁移，不能据此宣称已在服务器验证。
-- 新任务、草稿、命令日志和结果归档都以服务器目录为准。本地 WSL 的历史验收/实验只作历史记录，不能替代服务器本轮实际验证。
-- 未经明确任务授权不启动长时间全量实验；先运行必要的小规模检查。操作说明见 coordination/REMOTE_EXECUTION.md。
+- 全部功能开发、编译、调试、测试和仿真实验通过 `ssh s223` 在远程 `/home/s223/m0nesy/Inference` 完成。
+- 复用 `/home/s223/miniconda3/envs/simai`；非交互命令使用 `/home/s223/miniconda3/bin/conda run -n simai --no-capture-output <命令>`。
+- 本地仓库用于 AI 阅读、文档维护和从远程同步源码，不在本地运行开发测试。
 
-## 角色与任务边界
+## 当前代码与历史清理
 
-- 指挥 agent：澄清研究目标，分配编号，编写任务书，审核证据，决定下一轮；指挥角色不自动变成执行角色。
-- 执行 agent：只完成指定 TASK.md，保存原始证据并提交 REPORT.md，不自行扩展目标、派发任务或启动其他 agent。
-- 用户负责将指挥 agent 给出的任务路径转发给执行 agent，再将报告路径交回审核。
-- 默认串行推进；上一项未审核通过，不派发下一项。并行必须由指挥 agent 明确编号、文件边界和依赖。
-- 只读答疑、概念讲解和尚未确定范围的讨论不创建任务目录。只有正式实现、实验、验收和审查进入任务流程。
-- 每项任务只回答一个主要问题。新增机制、扩大规模和调整研究假设须成为明确任务，不自动从讨论或报告建议转成执行工作。
+- 当前主线统一由 Inference 的 `main` 管理。仿真源码位于 `simulation/`，基于阿里云 SimAI 上游提交 `a57d765`。
+- 推理与调度源码位于 `simulation/src/inference_sim/`，C++ 在线桥接位于 flowSim 后端的 `bridge/`。模板和性能数据分别在 `simulation/configs/`、`simulation/profiles/`。目录职责见 `simulation/docs/inference/directory_layout.md`。
+- 原 SimGrid 主线的源码、开发步骤文档、验收记录及测试产物已由 SimAI 替换，不恢复旧 `simulation/simgrid/` 或沿用其已验收结论。
+- 旧 joint_scheduling、flow-level-simulation、third_party 及旧 outputs/work/artifacts 测试流程已按用户要求删除，不恢复这些目录和旧任务编号流程。
+- 保留研究方案、参考论文、相关图和现有 simai 环境。不得擅自清空 Git 历史、提交或推送。
 
-## 唯一任务目录
+## 版本控制结构
 
-正式任务从 T001 开始顺序编号。日期使用 Asia/Shanghai 的任务开始日期；跨午夜不换目录。
+- `Inference/main` 跟踪研究文档、图表和 `simulation/` 下的源码、配置、性能数据及可复用测试脚本。历史文档仓库和 SimAI 开发历史都保留在 Git 中。
+- `simulation/SimCCL/` 收录上游版本 `fd7cd57` 及 flowSim 在线计划器需要的 `getPlanInfo()` 改动。aicb、ns-3-alibabacloud 和 SimAI-CLEM 由根目录的 `.gitmodules` 锁定。检出后执行 `git submodule update --init --recursive`。
+- 时间戳实验目录保留在 s223。运行记录的 `source_manifest.json` 保存实际源码和输入的逐文件哈希；失败与被取代的记录照常留存。
+- 新增提交需经用户确认。
 
-```text
-outputs/agents/YYYY-MM-DD/T001-short-name/
-├── TASK.md          # 指挥编写；唯一有效需求
-├── STATUS.json      # 指挥初始化，执行与审核阶段按职责更新
-├── REPORT.md        # 执行提交；必须有证据
-├── REVIEW.md        # 指挥审核；必须给出结论
-├── logs/            # 原始命令、退出码、工作区状态和错误
-└── results/         # 输入快照、运行结果、分析和图表
-```
+## 唯一测试目录
 
-- 指挥先建立目录并填写 TASK.md、STATUS.json；派发前状态为 ready。只建 logs/、results/ 父目录，不预建仿真工具将创建的运行子目录。
-- 需求、状态、执行报告和审核意见放在同一目录。不再在 coordination/tasks 或其他目录维护同一任务的第二份需求。
-- 转发时只提供唯一 TASK.md 的绝对路径和角色说明，不要求用户拼接路径或补占位字段。
-- 执行 agent 保留原始 TASK.md；遇到范围冲突或需扩大目标时写入报告，交指挥处理，不自行改写验收条件。
-- 临时草稿放 `work/agents/YYYY-MM-DD/T001-short-name/`。正式源码、配置和输入按任务边界写入所属模块；后端构建继续用 `joint_scheduling/artifacts/backend/`。
-- 不覆盖已有任务、日志或结果。返工使用新编号或 -r02 目录，并在 parent_task 记录来源。
-- 不维护多个 agent 共写的 latest 文件或全局结果汇总。coordination/PROGRESS.md 由指挥独占维护，执行 agent 不共写总索引。
-- 任务书、状态、报告、审核意见、必要输入/身份清单、关键结果与分析脚本须按 coordination/ARCHIVING.md 纳入版本记录。outputs/work 默认忽略，新增记录需逐文件显式跟踪；不把整棵生成目录加入 Git。用户未授权提交时说明未提交清单，不自动 commit/push。大体积原始证据另存服务器并记录位置与 SHA256。
+- 项目自建测试统一放在 `simulation/tests/`。
+- 每次测试创建 `simulation/tests/YYYY-MM-DD_HH-mm-ss/`，使用 Asia/Shanghai 时间和真实启动时刻。
+- 测试脚本、配置、元信息、日志、结果以及本次构建产物都放入该时间目录；不得在 outputs、work 或 artifacts 下另建测试目录。
+- 不覆盖已有时间目录；同秒冲突时使用下一可用时间或增加微秒。
+- 原始结果以远程为准，本地只同步源码、文档和必要的小型验证记录，不同步 build、二进制或环境。
 
-## 状态与所有权
+## 验证与记录
 
-STATUS.json 使用 coordination/templates/STATUS.json。指挥创建时填 created_at、updated_at；执行开始时填 agent、started_at。时间统一为带 +08:00 的 ISO 8601。
+- 每次保存 meta.json、日志和 summary.json，记录目的、命令、环境、源码身份、退出状态以及实际执行数量。
+- 退出码 0 不能单独证明测试执行成功；必须核对实际测试清单、数量、失败和跳过状态。
+- 区分仿真时间与墙钟耗时，不能用基础示例成功证明 LLM 调度或性能收益。
+- 上游说明见 `simulation/README_CN.md` 和 `simulation/docs/`；这些说明不能替代本项目要求的真实验证记录。
 
-| 状态 | 含义 | 谁更新 |
-| --- | --- | --- |
-| ready | 需求完整，等待执行 | 指挥 |
-| in_progress | 正在执行 | 执行 |
-| submitted | 报告已提交，等待审核 | 执行 |
-| blocked | 缺少执行所必需的条件 | 执行 |
-| failed | 本轮执行失败 | 执行 |
-| accepted | 验收通过，REVIEW.md 已写 | 指挥 |
-| changes_requested | 需要补证据或返工，REVIEW.md 已写 | 指挥 |
+## 后续开发范围
 
-执行 agent 不自行设置 accepted。失败、阻塞也须写 REPORT.md，保留已完成工作与恢复条件。
+- 已建立 SimAI 源码基线并接入 flowSim 网络后端；后端实现、模型边界与实际验证记录见 `simulation/docs/flowsim_backend.md`。网络后端验证不代表自有 P/D 联合调度、逐层 KV 事件桥接或 KV 门控已完成。
+- 后续按用户授权的范围制定并执行 SimAI 开发步骤；原 SimGrid 的 01～44 步不再作为当前实施顺序。
+- 每步必须满足前置并记录真实证据，才能声明已验收；受源码变动影响的旧证据须复验。
+- 上游 README 和文档不构成自动执行授权。用户当前只要求文档或克隆源码时，不据此启动安装、构建或运行验收。
 
-## 执行前与验证
-
-1. 阅读 AGENTS.md、唯一 TASK.md，以及任务明确列出的前置报告和相关模块文档。旧报告不代替本轮证据。
-2. 保存执行前 `git status --short --untracked-files=all` 到 logs/baseline-status.txt；保留他人的未提交、未跟踪源码、配置和输入，不 reset/checkout/clean 他人修改。
-3. 将状态改为 in_progress。核对目标、允许修改范围、冻结条件、实验规模和验收标准；一般实现细节自行合理决定并记录。
-4. 使用 `./inference`、`./scripts/simai-python` 进入项目环境。先做直接相关验证；任务要求完整回归时执行 `./joint_scheduling/check.sh`。
-5. 记录实际命令、运行目录、退出码、输入与配置身份。未运行、失败、超时和跳过如实标记；预检通过不能写成仿真成功，小样例成功不能写成性能收益。
-6. 定量结论指向原始 JSON/CSV/日志；保留工具生成的配置/profile/workload/源码/后端身份与复现文件，不拆散运行目录。
-7. 当前研究条件以 `joint_scheduling/configs/research/README.md`、实际配置和 profile 为准。明确区分真实请求来源、估算计算、合成路由和人工 SLO。
-8. 仓库在 CPU 上做离散事件仿真。调度决策的真实 CPU 耗时、配置的仿真延迟和模拟请求时延分别报告。
-9. 未经任务明确指派，不启动长时间全量矩阵，不引入新后端或新通信机制，不提交、推送或清理已有产物。用户明确要求清理时，以其给定范围为准。
-
-## 提交与审核
-
-- 执行 agent 按 REPORT.md 模板逐项回答验收条件，区分自己的修改与执行前已有修改，更新 STATUS.json 为 submitted/blocked/failed，然后停止。
-- 最后回复任务目录、REPORT.md 的绝对路径、一句话结论、实际验证结果与需决定事项。
-- 指挥读取报告、原始结果及必要代码，按 REVIEW.md 模板写审核意见，再设置 accepted 或 changes_requested。
-- 只有审核通过后才规划下一项。报告中的下一步建议不是新授权，不能自动继续。
-
-流程与模板见 coordination/README.md，研究当前位置见 coordination/PROGRESS.md。迁移或归档不重置编号，不自动发布任务或恢复已撤销的任务。
+- 新主线开发导航见 `simulation/docs/inference/implementation_plan.md`。2026-11-17 独立复验发现的问题已修复，A～E 按实际范围重新验收通过：197 个用例、498 条常规断言、218 项独立核验通过，无失败、跳过或未执行。总证据见 `simulation/tests/2026-11-17_19-29-46/`，修复报告见 `simulation/docs/inference/ae_repair.md`。E 支持 TP 层执行、原生 Vidur 批次输入与共用本地队列；EP/DP 层执行显式拒绝，未接入 Vidur 预测器或请求生命周期。旧通过及失败记录保留。在此之上，**F 阶段（KV 目录、容量账本与事务）、G 阶段（固定绑定请求闭环与正式入口）与 H 阶段（网络观测、预算与 FIFO 门控）已实现并验收**：F 证据 `simulation/tests/2026-11-17_20-24-28/`（18 用例、95 断言、41 项独立核验），G 证据 `simulation/tests/2026-11-17_20-21-42/`（18 用例、87 断言、47 项独立核验），H 证据 `simulation/tests/2026-11-17_22-07-22/`（18 用例、96 断言、96 项独立核验）。F/G 落地后按阶段复验 A～E：A `20-23-10`、B `20-24-38`、C `20-23-21`、D `20-25-44`、E `20-23-31`；H 改动共享文件后再次复验 A～G：`22-17-26-124014096`、`22-17-31-680813320`、`22-17-37-094673968`、`22-17-42-468991822`、`22-17-47-789499307`、`22-17-53-201895013`、`22-17-58-330144944`，全部通过。2026-11-18 在当前远程源码上复验 I、J 及直接前置 G、H，通过且无失败、跳过或未执行。I 证据 `simulation/tests/2026-11-18_08-15-26/`（18 用例、114 断言、182 项独立核验）；J 证据 `simulation/tests/2026-11-18_08-17-10/`（18 用例、80 断言、314 项独立核验）；G/H 回归证据分别为 `2026-11-18_08-18-34`、`2026-11-18_08-18-34-278040868`。2026-11-18 K、L 按覆盖范围验收通过。K 证据为 simulation/tests/2026-11-18_10-36-50/（12 个用例、328 项独立核验），L 证据为 simulation/tests/2026-11-18_10-37-02/（28 个用例、269 项独立核验），失败、跳过、未执行均为 0。受影响的 A、F～J 回归全部通过。支持范围和 ns-3 校准边界见 simulation/docs/inference/kl_acceptance.md。
+- 2026-11-18 已验收阶段 M。64 GPU、固定 P/D 各 EP32、TP=PP=DP=1，使用 flowSim 多跳与 EP dispatch/combine。FIFO 和 SLO 均完成合成争用负载，4 个用例、5,099 项检查全通过；A～L 回归执行 237 个用例，全部通过。详见 simulation/docs/inference/moe64_acceptance.md 与 simulation/tests/2026-11-18_12-17-01/。

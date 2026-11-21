@@ -1,4 +1,0 @@
-# Optional CPU-only offline workload/reference utilities.
-numpy
-pandas
-matplotlib

@@ -1,34 +1,36 @@
-# Python caches (simai is managed by Conda outside the repository)
+# Python environments and caches
 __pycache__/
 *.py[cod]
-
-# Generated builds, experiment results and local scratch files
-/joint_scheduling/artifacts/
-/artifacts/
-# Task record allowlist: see coordination/ARCHIVING.md; large outputs remain ignored.
-/outputs/
-/bin/
-/work/
-/.cache/
+.venv/
+venv/
+*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 htmlcov/
 
-# Optional third-party tools: generated files only (ASTRA's build/ has sources).
-/third_party/simccl/src/build/
-/third_party/simccl/results/
-/third_party/aicb/results/
-/third_party/aicb/workload/aiob_inputs/
-/third_party/vidur/vidur/data/aicb_workload/
-/third_party/vidur/simulator_output/
-/third_party/astra_sim/build/*/build/
-/third_party/astra_sim/build/*/result/
-*.egg-info/
+# Local builds, experiments, and scratch files
+/build/
+/dist/
+/.cache/
 
-# Editor and operating-system temporary files
+# Local editor and assistant state
+/.vscode/
+/.obsidian/
+/.workbuddy/
+
+# Operating-system and editor temporary files
 *.swp
 *.swo
 *~
 .DS_Store
+Thumbs.db
+
+# Per-run remote test binaries and temporary build files
+/simulation/tests/*/build/
+/simulation/tests/*/tmp/
+
+# Local simulator diagnostics
+/ncclFlowModel_detailed_flows.csv
+/simccl.log
