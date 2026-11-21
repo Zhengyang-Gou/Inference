@@ -145,6 +145,7 @@ class KvObject:
     holders: dict[str, int] = field(default_factory=dict)
     reads: int = 0
     received: bool = False
+    written_bytes: int = 0
 
     @property
     def holder_count(self) -> int:
@@ -298,6 +299,7 @@ class KvCatalog:
             )
         self.ledger.commit(obj.reservation)
         obj.state = READY
+        obj.written_bytes = obj.bytes
         obj.received = bool(received)
         return obj
 
@@ -316,6 +318,9 @@ class KvCatalog:
                     )
                 ]
             )
+        if obj.reads:
+            raise SimulationError([_diag(ErrorCode.KV_READ_BUSY, f"kv.{object_id}",
+                                         "object still has an in-flight read", str(obj.reads))])
         self.ledger.rollback(obj.reservation)
         obj.state = ABORTED
         return obj
@@ -370,15 +375,28 @@ class KvCatalog:
     # In-flight reads
     # ------------------------------------------------------------------ #
 
-    def begin_read(self, object_id: str) -> KvObject:
+    def record_prefix_write(self, object_id: str, end_offset: int) -> None:
+        """Record the contiguous byte prefix now available for a range read."""
         obj = self.object(object_id)
-        if obj.state != READY:
+        if obj.state not in (RESERVED, READY) or not 0 < end_offset <= obj.bytes:
+            raise SimulationError([_diag(ErrorCode.KV_INVALID_STATE, f"kv.{object_id}",
+                                         "write exceeds the available reservation", str(end_offset))])
+        obj.written_bytes = max(obj.written_bytes, end_offset)
+
+    def begin_read(self, object_id: str, *, offset: int = 0, nbytes: int | None = None) -> KvObject:
+        obj = self.object(object_id)
+        if nbytes is None:
+            readable = obj.state == READY and offset == 0
+        else:
+            readable = (obj.state in (RESERVED, READY) and offset >= 0 and nbytes > 0
+                        and offset + nbytes <= obj.written_bytes)
+        if not readable:
             raise SimulationError(
                 [
                     _diag(
                         ErrorCode.KV_INVALID_STATE,
                         f"kv.{object_id}",
-                        "only a ready object can be read",
+                        "only a ready object can be read" if nbytes is None else "only written KV bytes can be read",
                         obj.state,
                     )
                 ]
@@ -534,8 +552,9 @@ class KvTransaction:
         self._opened.append(obj)
         return obj
 
-    def commit_layer(self, layer: int, *, received: bool = False) -> tuple[KvObject, ...]:
-        """Commit only one layer's objects, keeping the transaction open.
+    def commit_layer(self, layer: int, *, received: bool = False,
+                     shard: int | None = None) -> tuple[KvObject, ...]:
+        """Commit one layer, or a selected shard, while other objects remain reserved.
 
         Prefill writes layer by layer, so its reservation must convert layer by
         layer; committing everything up front would claim bytes that have not
@@ -547,7 +566,7 @@ class KvTransaction:
             return ()
         committed: list[KvObject] = []
         for obj in self._opened:
-            if obj.layer == layer and obj.state == RESERVED:
+            if obj.layer == layer and obj.state == RESERVED and (shard is None or obj.shard == shard):
                 committed.append(self.catalog.mark_ready(obj.id, received=received))
         if all(obj.state != RESERVED for obj in self._opened):
             self.state = "committed"

@@ -1,0 +1,7 @@
+{
+  "kind": "vidur-h20",
+  "id": "vidur-h20-analytical",
+  "source": "upstream_analytical",
+  "includes_communication": false,
+  "description": "Vidur generic AICB H20 pure-compute formulas. Dense MLP uses the busiest rank's expert assignments as a proxy for Qwen3 expert compute."
+}

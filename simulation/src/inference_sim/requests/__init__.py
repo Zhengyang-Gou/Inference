@@ -1,6 +1,7 @@
 """Request lifecycle, fixed P/D handoff and per-request metrics."""
 
-from .pipeline import FixedBindingPipeline, InstanceRuntime, PipelineReport, RequestSpec
+from .pipeline import FixedBindingPipeline, PipelineReport, RequestSpec
+from .runtime import InstanceRuntime, build_instance_runtimes
 from .state import TERMINAL, RequestRecord, RequestState
 
 __all__ = [
@@ -11,4 +12,5 @@ __all__ = [
     "RequestRecord",
     "RequestSpec",
     "RequestState",
+    "build_instance_runtimes",
 ]

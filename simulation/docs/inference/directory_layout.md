@@ -1,6 +1,6 @@
 # 目录约定
 
-本地根目录：`C:\m0nesy\Inference\simulation`。远端根目录：`/home/s223/m0nesy/Inference/simulation`。源码和文档保持同步；开发、构建、调试、测试与仿真实验通过 `ssh m0nesy` 在现有 `simai` 环境中完成。
+开发、构建、调试和验证在远端 `/home/s223/m0nesy/Inference/simulation` 的 `simai` 环境执行。
 
 ```text
 simulation/
@@ -61,7 +61,7 @@ simulation/
         └── api.cc
 ```
 
-`src/inference_sim/` 中 A 阶段模块（`config.py`、`contracts.py`、`metrics/`）、B 阶段模块（`bridge/`）、C 阶段模块（`cluster/`）、D 阶段模块（`communication/`）、E 阶段模块（`execution/`）、F 阶段模块（`kv/`、`resources/`）、G 阶段模块（`requests/`、`__main__.py`）与 H 阶段模块（`network/`）已实现并验收；C++ `flowsim/bridge/` 已提供 ABI v1（含只读链路观测）并接入 CMake 目标 `FlowSimBridge`；`prediction/`、`scheduling/` 已实现 I～K 的预测、KV 调度和窗口式联合绑定，L 的原始实验位于 tests/。`configs/` 现有 6 类模板与 3 个场景，除模型结构取自公开模型卡外均标记为 synthetic/assumed。`profiles/compute/` 只有一份合成计算 profile，明确不含通信分量。
+自有模块的边界见 [架构说明](architecture.md)。`requests/` 管理 P/D 队列与请求交接，`execution/` 管理计算和逐层依赖，`kv/` 管理 KV 目录和传输块，`prediction/` 复用请求运行时进行影子仿真。计算 profile 统一放在 `profiles/compute/` 并在清单登记，通信时间由在线后端推进。
 
 ## 保留的上游目录
 

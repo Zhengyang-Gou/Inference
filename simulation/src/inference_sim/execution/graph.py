@@ -8,10 +8,9 @@ Per layer the shape is::
 
     attention -> [AllReduce] -> mlp -> [AllReduce] -> (layer terminal)
 
-Square brackets mean the step exists only when the tensor-parallel size is
-greater than one.  A layer becomes KV-ready exactly at its terminal segment, so
-layer ``l`` is releasable while layer ``l+1`` is still computing; a stage never
-waits for the whole batch before the first layer is usable.
+Square brackets denote optional tensor-parallel steps. A shared Attention/EP
+round runs Attention on each populated rank and exchanges activations across the
+group. Attention completion and the layer terminal are distinct dependency points.
 
 The plan carries no time of its own beyond the profile's pure compute duration,
 and no communication duration at all: those arrive as completion events.
@@ -32,7 +31,7 @@ from ..contracts import (
     SimulationError,
     dtype_nbytes,
 )
-from .profile import INT64_MAX, ComputeProfile, MeasuredComputeProfile
+from .profile import INT64_MAX, ComputeProfile, MeasuredComputeProfile, VidurH20ComputeProfile
 from .experts import expert_token_counts
 from ..communication.planner import MAX_COLLECTIVE_BYTES
 
@@ -56,6 +55,7 @@ class SegmentKind(str, Enum):
     P2P = "p2p"
     EP_DISPATCH = "ep_dispatch"
     EP_COMBINE = "ep_combine"
+    LAYER_JOIN = "layer_join"
 
 
 def _diag(code: ErrorCode, path: str, message: str, detail: str = "") -> Diagnostic:
@@ -76,6 +76,7 @@ class BatchSpec:
     vidur_num_tokens: tuple[int, ...] = ()
     attention_rank: int = 0
     context_tokens: int | None = None
+    prefill_routing_key: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -122,6 +123,12 @@ class BatchSpec:
                 ]
             )
 
+    @property
+    def prefill_token_offset(self) -> int:
+        if self.phase == "prefill" and self.context_tokens is not None:
+            return self.context_tokens - self.tokens
+        return 0
+
     def to_document(self) -> dict:
         document = {
             "id": self.id,
@@ -155,6 +162,8 @@ class Segment:
     src_rank: Identity | None = None
     dst_rank: Identity | None = None
     expert_counts: tuple[int, ...] = ()
+    attention_rank: int | None = None
+    expert_routes: tuple[tuple[int, tuple[int, ...]], ...] = ()
 
     @property
     def is_compute(self) -> bool:
@@ -174,6 +183,10 @@ class Segment:
             document.update({"op": self.op, "bytes": self.nbytes, "group": self.group})
         if self.expert_counts:
             document["expert_tokens_by_rank"] = list(self.expert_counts)
+        if self.attention_rank is not None:
+            document["attention_rank"] = self.attention_rank
+        if self.expert_routes:
+            document["expert_routes"] = {str(src): list(row) for src, row in self.expert_routes}
         if self.kind is SegmentKind.P2P:
             document.update(
                 {
@@ -196,6 +209,13 @@ class ExecutionPlan:
     tp_size: int
     hidden_size: int
     dtype: str
+    members: tuple[BatchSpec, ...] = ()
+
+    def batch_document(self) -> dict:
+        document = self.batch.to_document()
+        if self.members:
+            document["members"] = [member.to_document() for member in self.members]
+        return document
 
     def segment(self, segment_id: str) -> Segment:
         for segment in self.segments:
@@ -209,7 +229,7 @@ class ExecutionPlan:
 
     def to_document(self) -> dict:
         return {
-            "batch": self.batch.to_document(),
+            "batch": self.batch_document(),
             "instance": self.instance,
             "stage": self.stage,
             "layers": list(self.layers),
@@ -251,6 +271,7 @@ def build_layer_plan(
     tp_size: int,
     profile: ComputeProfile,
     stage_send: tuple[Identity, Identity, int] | None = None,
+    members: tuple[BatchSpec, ...] = (),
 ) -> ExecutionPlan:
     """Expand one batch into its segment DAG for a single stage."""
 
@@ -314,31 +335,81 @@ def build_layer_plan(
         raise SimulationError([_diag(ErrorCode.EXEC_OVERFLOW, "plan.collective_bytes",
                                      "payload exceeds supported SimCCL int32 range", str(payload))])
 
+    by_rank: dict[int, list[BatchSpec]] = {}
+    if members:
+        if not instance.parallel.shared_attention_ep or stage_send is not None:
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PLAN, "plan.members",
+                                         "EP rounds require shared Attention/EP and one stage")])
+        if (len({member.id for member in members}) != len(members)
+                or sum(member.tokens for member in members) != batch.tokens
+                or any((member.stage, member.phase) != (stage, batch.phase)
+                       or not 0 <= member.attention_rank < ep_size for member in members)):
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_BATCH, "plan.members",
+                                         "inconsistent members in an EP round")])
+        for member in members:
+            by_rank.setdefault(member.attention_rank, []).append(member)
+
+    # Attention ranks run in parallel. Vidur prices each rank's batch together,
+    # while the existing profiles supply additive per-request timings.
+    attention_cost = {}
+    for rank, items in (by_rank if members else {None: [batch]}).items():
+        if isinstance(profile, VidurH20ComputeProfile):
+            attention_cost[rank] = profile.attention_batch_ns(
+                batch.phase, [(item.tokens, item.context_tokens) for item in items],
+            )
+        else:
+            attention_cost[rank] = sum(
+                profile.segment_ns("attention", item.tokens, phase=item.phase,
+                                   context_tokens=item.context_tokens)
+                for item in items
+            )
+
     prefix = f"{batch.id}/s{stage}"
     segments: list[Segment] = []
     terminals: dict[int, str] = {}
     gate: tuple[str, ...] = ()
-
-    attention_ns = profile.segment_ns("attention", batch.tokens,
-                                      phase=batch.phase, context_tokens=batch.context_tokens)
     for layer in ordered:
         is_moe = ep_size > 1 and layer in model.moe.layers
-        counts = expert_token_counts(model.moe, batch.id, layer, batch.tokens,
-                                     ep_size) if is_moe else ()
-        mlp_ns = profile.segment_ns("mlp", max(counts) if counts else batch.tokens)
+        routes = []
+        if is_moe:
+            sources = by_rank if members else {batch.attention_rank: [batch]}
+            for rank, items in sorted(sources.items()):
+                rows = [
+                    expert_token_counts(
+                        model.moe, item.prefill_routing_key or item.id, layer, item.tokens, ep_size,
+                        token_offset=item.prefill_token_offset if item.prefill_routing_key else 0,
+                    )
+                    for item in items
+                ]
+                routes.append((rank, tuple(map(sum, zip(*rows)))))
+        counts = tuple(map(sum, zip(*(row for _, row in routes)))) if routes else ()
+        expert_routes = tuple(routes) if members else ()
 
-        attention_id = f"{prefix}/l{layer}/attention"
-        segments.append(
-            Segment(
-                id=attention_id,
-                kind=SegmentKind.ATTENTION,
-                stage=stage,
-                layer=layer,
-                deps=gate,
-                ns=attention_ns,
-            )
-        )
-        previous = attention_id
+        attention_ids = []
+        for rank, ns in attention_cost.items():
+            attention_id = f"{prefix}/l{layer}/attention"
+            if rank is not None:
+                attention_id += f"/r{rank}"
+            attention_ids.append(attention_id)
+            segments.append(Segment(attention_id, SegmentKind.ATTENTION, stage, layer, gate,
+                                    ns=ns, attention_rank=rank))
+        previous = tuple(attention_ids)
+
+        if members and not is_moe:
+            # Dense layers run locally on each Attention rank. The round's
+            # next layer and output wait for the current layer on all ranks.
+            dense_ids = []
+            for (rank, items), attention_id in zip(by_rank.items(), attention_ids):
+                dense_id = f"{prefix}/l{layer}/mlp/r{rank}"
+                dense_ids.append(dense_id)
+                ns = sum(profile.segment_ns("mlp", item.tokens) for item in items)
+                segments.append(Segment(dense_id, SegmentKind.MLP, stage, layer, (attention_id,),
+                                        ns=ns, attention_rank=rank))
+            join = f"{prefix}/l{layer}/join"
+            segments.append(Segment(join, SegmentKind.LAYER_JOIN, stage, layer, tuple(dense_ids)))
+            terminals[layer] = join
+            gate = (join,)
+            continue
 
         if tp_size > 1:
             first = f"{prefix}/l{layer}/ar_attn"
@@ -348,39 +419,31 @@ def build_layer_plan(
                     kind=SegmentKind.COLLECTIVE,
                     stage=stage,
                     layer=layer,
-                    deps=(attention_id,),
+                    deps=previous,
                     op="allreduce",
                     nbytes=payload,
                     group=str(group),
                 )
             )
-            previous = first
+            previous = (first,)
 
-        remote_tokens = counts and sum(counts) - counts[batch.attention_rank]
+        remote_tokens = any(sum(row) > row[src] for src, row in routes)
         if remote_tokens:
             dispatch_id = f"{prefix}/l{layer}/ep_dispatch"
             segments.append(Segment(dispatch_id, SegmentKind.EP_DISPATCH, stage, layer,
-                                    (previous,), expert_counts=counts))
-            previous = dispatch_id
+                                    previous, expert_counts=counts, expert_routes=expert_routes))
+            previous = (dispatch_id,)
 
         mlp_id = f"{prefix}/l{layer}/mlp"
-        segments.append(
-            Segment(
-                id=mlp_id,
-                kind=SegmentKind.MLP,
-                stage=stage,
-                layer=layer,
-                deps=(previous,),
-                ns=mlp_ns,
-                expert_counts=counts,
-            )
-        )
-        previous = mlp_id
+        mlp_ns = profile.segment_ns("mlp", max(counts) if counts else batch.tokens)
+        segments.append(Segment(mlp_id, SegmentKind.MLP, stage, layer, previous,
+                                ns=mlp_ns, expert_counts=counts))
+        previous = (mlp_id,)
         if remote_tokens:
             combine_id = f"{prefix}/l{layer}/ep_combine"
             segments.append(Segment(combine_id, SegmentKind.EP_COMBINE, stage, layer,
-                                    (previous,), expert_counts=counts))
-            previous = combine_id
+                                    previous, expert_counts=counts, expert_routes=expert_routes))
+            previous = (combine_id,)
 
         if tp_size > 1:
             second = f"{prefix}/l{layer}/ar_mlp"
@@ -396,10 +459,10 @@ def build_layer_plan(
                     group=str(group),
                 )
             )
-            previous = second
+            previous = (second,)
 
-        terminals[layer] = previous
-        gate = (previous,)
+        terminals[layer] = previous[0]
+        gate = previous
 
     if stage_send is not None:
         src_rank, dst_rank, send_bytes = stage_send
@@ -465,4 +528,5 @@ def build_layer_plan(
         tp_size=tp_size,
         hidden_size=model.hidden_size,
         dtype=model.dtype,
+        members=members,
     )

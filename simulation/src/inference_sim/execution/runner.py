@@ -227,6 +227,8 @@ class StageExecutor:
         self._violations: list[str] = []
         self._dispatched = False
         self._layer_hooks: list = []
+        self._attention_hooks: list = []
+        self._batch_hooks: list = []
         manager.add_completion_listener(self._on_operation_done)
 
     def add_layer_hook(self, hook) -> None:
@@ -238,6 +240,14 @@ class StageExecutor:
         """
 
         self._layer_hooks.append(hook)
+
+    def add_attention_hook(self, hook) -> None:
+        """Register a callback for K/V writes completed by Attention on each rank."""
+        self._attention_hooks.append(hook)
+
+    def add_batch_hook(self, hook) -> None:
+        """Register a callback after the last layer and all member callbacks finish."""
+        self._batch_hooks.append(hook)
 
     # ------------------------------------------------------------------ #
     # Planning
@@ -308,6 +318,7 @@ class StageExecutor:
         batch: BatchSpec,
         *,
         stage_send: tuple[Identity, Identity, int] | None = None,
+        members: tuple[BatchSpec, ...] = (),
     ) -> ExecutionPlan:
         self._validate_deployment()
         if batch.stage != self.stage:
@@ -351,6 +362,7 @@ class StageExecutor:
             tp_size=self.tp_size,
             profile=self.profile,
             stage_send=stage_send,
+            members=members,
         )
         index = len(self._plans)
         self._plans.append(plan)
@@ -361,6 +373,8 @@ class StageExecutor:
                     ranks = (0,)
                 elif segment.expert_counts:
                     ranks = tuple(rank for rank, count in enumerate(segment.expert_counts) if count > 0)
+                elif segment.attention_rank is not None:
+                    ranks = (segment.attention_rank,)
                 else:
                     ranks = (batch.attention_rank,)
             node = _Node(plan_index=index, segment=segment, compute_ranks=ranks)
@@ -410,6 +424,11 @@ class StageExecutor:
         node.run = run
         self._runs.append(run)
 
+        if segment.kind is SegmentKind.LAYER_JOIN:
+            self.clock.schedule_at(now, event_class=EventClass.SETTLE,
+                                   callback=lambda: self._finish_compute(node))
+            return
+
         if segment.is_compute:
             self._busy_ranks.update(node.compute_ranks)
             end = now + segment.ns
@@ -440,9 +459,9 @@ class StageExecutor:
             batch = self._plan_of(node).batch
             suffix = "all" if self.instance.parallel.shared_attention_ep else "dp0-pp0-tp0"
             group = f"{self.instance.id}/ep/{suffix}"
-            operation = self.manager.submit_expert_exchange(
-                group, segment.kind.value, batch.attention_rank, segment.expert_counts,
-                self.model.hidden_size * dtype_nbytes(self.model.dtype),
+            routes = segment.expert_routes or ((batch.attention_rank, segment.expert_counts),)
+            operation = self.manager.submit_expert_round(
+                group, segment.kind.value, routes, self.model.hidden_size * dtype_nbytes(self.model.dtype),
             )
             node.operation = operation.id
             self._op_nodes[operation.id] = segment.id
@@ -486,6 +505,13 @@ class StageExecutor:
         node.run.end_ns = now
         node.run.compute_ns = node.segment.ns
         self._busy_ranks.difference_update(node.compute_ranks)
+        if node.segment.kind is SegmentKind.ATTENTION:
+            plan = self._plan_of(node)
+            for member in plan.members or (plan.batch,):
+                if plan.members and member.attention_rank != node.segment.attention_rank:
+                    continue
+                for hook in self._attention_hooks:
+                    hook(member.id, node.segment.layer, now)
         self._emit_layer_ready(node)
         self._after_compute(node)
         self._dispatch()
@@ -497,10 +523,6 @@ class StageExecutor:
         if plan.layer_terminal.get(node.segment.layer) != node.segment.id:
             return
         now = self.clock.now_ns()
-        # Stage E reports that the layer's compute and its local KV writes are
-        # complete.  Binding this to a concrete KV block identity is stage F's
-        # job; inventing a block here would fabricate a resource that does not
-        # exist yet.
         self.clock.schedule_at(
             now,
             EventKind.LAYER_READY,
@@ -521,8 +543,12 @@ class StageExecutor:
                 terminal=node.segment.id,
             )
         )
-        for hook in self._layer_hooks:
-            hook(plan.batch.id, node.segment.layer, now)
+        for member in plan.members or (plan.batch,):
+            for hook in self._layer_hooks:
+                hook(member.id, node.segment.layer, now)
+        if node.segment.layer == plan.layers[-1]:
+            for hook in self._batch_hooks:
+                hook()
 
     def _after_compute(self, node: _Node) -> None:
         """Decide whether the compute resource stays parked for a collective."""
@@ -541,7 +567,8 @@ class StageExecutor:
         )
         if successor is not None:
             self._busy_ranks.update(node.compute_ranks)
-            self._release_on[successor.segment.id] = node.compute_ranks
+            parked = self._release_on.get(successor.segment.id, ())
+            self._release_on[successor.segment.id] = parked + node.compute_ranks
 
     def _on_operation_done(self, operation: Operation) -> None:
         segment_id = self._op_nodes.get(operation.id)
@@ -590,7 +617,7 @@ class StageExecutor:
             stage=self.stage,
             overlap=self.overlap,
             profile=self.profile.to_document(),
-            batches=[plan.batch.to_document() for plan in self._plans],
+            batches=[plan.batch_document() for plan in self._plans],
             plans=[plan.to_document() for plan in self._plans],
             segments=list(self._runs),
             layers=list(self._layers),

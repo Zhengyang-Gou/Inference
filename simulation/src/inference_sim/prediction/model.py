@@ -33,12 +33,12 @@ from typing import Any, Mapping, Sequence
 from ..bridge.clock import UnifiedClock
 from ..cluster import ClusterLayout
 from ..communication import CommunicationManager, load_planner_library
-from ..config import InstanceConfig, ModelConfig
+from ..config import EpBatchingConfig, InstanceConfig, ModelConfig
 from ..contracts import EventClass, Diagnostic, ErrorCode, SimulationError
-from ..execution import ComputeProfile, StageExecutor
-from ..kv import KvCatalog, KvGeometry
+from ..execution import ComputeProfile
+from ..kv import KvGeometry
 from ..network import GatePolicy, KvStartGate, NetworkObserver
-from ..requests import FixedBindingPipeline, InstanceRuntime, RequestSpec
+from ..requests import FixedBindingPipeline, RequestSpec, build_instance_runtimes
 from ..resources import MemoryLedger
 from .shadow_engine import ShadowFlowEngine
 
@@ -198,9 +198,9 @@ class _ShadowWorld:
         priority_request: str | None = None,
         instances: Sequence[InstanceConfig] | None = None,
         kv_after_prefill: bool = False,
+        kv_block_bytes: int | None = None,
+        ep_batching: EpBatchingConfig | None = None,
     ) -> None:
-        self.layout = layout
-        self.model = model
         fabric = layout.fabric
         self.engine = ShadowFlowEngine(device_count=len(fabric.devices), npu_count=fabric.npu_count)
         fabric.start(self.engine)
@@ -211,32 +211,11 @@ class _ShadowWorld:
         domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
         self.ledger = MemoryLedger(domains)
         self.geometry = KvGeometry.from_model(model, shards=prefill.parallel.tp)
-        layers = tuple(range(model.num_layers))
-
-        def executor_for(instance: InstanceConfig) -> StageExecutor:
-            return StageExecutor(
-                clock=self.clock,
-                layout=layout,
-                manager=self.manager,
-                instance=instance,
-                model=model,
-                stage=0,
-                layers=layers,
-                profile=profile,
-                tp_size=instance.parallel.tp,
-                tp_group=f"{instance.id}/tp/dp0-pp0-ep0" if instance.parallel.tp > 1 else None,
-                overlap=overlap,
-            )
-
-        runtimes = {
-            instance.id: InstanceRuntime(
-                instance=instance, executor=executor_for(instance),
-                catalog=KvCatalog(self.ledger, self.geometry), ledger=self.ledger, layers=layers,
-            )
-            for instance in (instances if instances is not None else (prefill, decode))
-        }
-        self.prefill_runtime = runtimes[prefill.id]
-        self.decode_runtime = runtimes[decode.id]
+        runtimes = build_instance_runtimes(
+            instances if instances is not None else (prefill, decode),
+            manager=self.manager, ledger=self.ledger, geometry=self.geometry,
+            model=model, profile=profile, overlap=overlap,
+        )
         self.observer = NetworkObserver(self.engine, layout)
         self.gate: KvStartGate | None = None
         if gate_policy is not None:
@@ -260,12 +239,14 @@ class _ShadowWorld:
             layout=layout,
             model=model,
             geometry=self.geometry,
-            prefill=self.prefill_runtime,
-            decode=self.decode_runtime,
+            prefill=runtimes[prefill.id],
+            decode=runtimes[decode.id],
             log=None,
             gate=self.gate,
             runtimes=runtimes,
             kv_after_prefill=kv_after_prefill,
+            kv_block_bytes=kv_block_bytes,
+            ep_batching=ep_batching,
         )
 
     def submit(self, plan: RequestPlan) -> None:
@@ -302,6 +283,8 @@ class LatencyPredictor:
         overlap: str = "across_batches",
         instances: Sequence[InstanceConfig] | None = None,
         kv_after_prefill: bool = False,
+        kv_block_bytes: int | None = None,
+        ep_batching: EpBatchingConfig | None = None,
     ) -> None:
         if prefill.model != decode.model or prefill.model != model.id:
             raise SimulationError(
@@ -338,6 +321,8 @@ class LatencyPredictor:
         self._planner_library = load_planner_library(build_dir)
         self._gate_policy = gate_policy
         self._kv_after_prefill = kv_after_prefill
+        self._kv_block_bytes = kv_block_bytes
+        self._ep_batching = ep_batching
         self._overlap = overlap
         self.shadow_runs = 0
         self.wall_clock_events = 0
@@ -407,6 +392,8 @@ class LatencyPredictor:
             priority_request=priority_request,
             instances=self._instances,
             kv_after_prefill=self._kv_after_prefill,
+            kv_block_bytes=self._kv_block_bytes,
+            ep_batching=self._ep_batching,
         )
         self.shadow_runs += 1
         try:

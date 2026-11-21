@@ -3,10 +3,10 @@
 Timeline of a request::
 
     arrival -> binding commit -> prefill batches on P
-        layer l ready  ->  KV shard transfer l (as-ready, one flow per shard)
+        layer l K/V written  ->  KV chunks eligible for transfer
         last layer     ->  first token
         P finished + every transfer received + handoff + D resources
-                       ->  decode steps on D, one token each -> finish
+                       ->  decode steps on D, one token per request -> finish
 
 The decode side never starts on a hope: it waits for all four conditions and,
 if one is missing, stays in ``handoff_wait`` so the run ends as incomplete rather
@@ -15,33 +15,32 @@ than as a fabricated success.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from ..bridge.clock import UnifiedClock
 from ..cluster import ClusterLayout
-from ..communication.collectives import CommunicationManager, Operation
-from ..config import InstanceConfig, ModelConfig
+from ..communication.collectives import Operation
+from ..config import EpBatchingConfig, ModelConfig
 from ..contracts import (
     Diagnostic,
     ErrorCode,
     EventClass,
     EventKind,
-    Identity,
     SimulationError,
     batch_id,
-    instance_id,
     kv_block_id,
-    rank_id,
-    request_id,
 )
 from ..execution.experts import attention_rank
-from ..execution import BatchSpec, LinearComputeProfile, StageExecutor
-from ..kv import KvCatalog, KvGeometry, KvObject, KvTransaction
+from ..execution.profile import MeasuredComputeProfile
+from ..execution import BatchSpec
+from ..kv import KvGeometry, KvObject, KvTransaction
+from ..kv.transfer import KvTransfer, split_layer_transfer
 from ..metrics.eventlog import EventLog
 from ..network import KvBlock, KvStartGate
-from ..resources import MemoryLedger
-from .state import RequestRecord, RequestState, TERMINAL
+from .batching import EpBatchQueue
+from .runtime import InstanceRuntime
+from .state import RequestRecord, RequestState
 
 __all__ = ["RequestSpec", "InstanceRuntime", "FixedBindingPipeline", "PipelineReport"]
 
@@ -60,22 +59,6 @@ class RequestSpec:
     decode_instance: str
     deadline_ns: int | None = None
     prefix: str | None = None
-
-
-@dataclass
-class InstanceRuntime:
-    instance: InstanceConfig
-    executor: StageExecutor
-    catalog: KvCatalog
-    ledger: MemoryLedger
-    layers: tuple[int, ...]
-
-    def rank_for_shard(self, shard: int, request: str | None = None) -> Identity:
-        owner = attention_rank(request, self.instance.parallel.attention_ranks) if request is not None else 0
-        return rank_id(instance_id(self.instance.id), self.instance.parallel.tp * owner + shard)
-
-    def gpu_of_shard(self, shard: int, request: str | None = None) -> Identity:
-        return self.executor.layout.ranks[self.rank_for_shard(shard, request)].gpu
 
 
 @dataclass
@@ -117,6 +100,8 @@ class FixedBindingPipeline:
         gate: KvStartGate | None = None,
         runtimes: Mapping[str, InstanceRuntime] | None = None,
         kv_after_prefill: bool = False,
+        kv_block_bytes: int | None = None,
+        ep_batching: EpBatchingConfig | None = None,
     ) -> None:
         if kv_after_prefill and gate is not None:
             raise ValueError("whole-prefill KV transfer requires ready mode")
@@ -129,32 +114,48 @@ class FixedBindingPipeline:
         self.log = log
         self.gate = gate
         self.kv_after_prefill = kv_after_prefill
+        if kv_block_bytes is not None and (
+            not isinstance(kv_block_bytes, int) or isinstance(kv_block_bytes, bool) or kv_block_bytes <= 0
+        ):
+            raise ValueError("KV block size must be a positive integer number of bytes")
+        self.kv_block_bytes = kv_block_bytes
         self.runtimes = dict(runtimes) if runtimes is not None else {
             prefill.instance.id: prefill, decode.instance.id: decode,
         }
+        if ep_batching is not None and any(
+            not runtime.instance.parallel.shared_attention_ep for runtime in self.runtimes.values()
+        ):
+            raise ValueError("EP batch limits require shared Attention/EP")
+        self.ep_batching = ep_batching if ep_batching is not None else EpBatchingConfig()
         self.admissions: list[tuple[int, int, tuple[RequestSpec, ...]]] = []
+        self._ep_queues = {
+            name: EpBatchQueue() for name, runtime in self.runtimes.items()
+            if runtime.instance.parallel.shared_attention_ep
+        }
 
         self.records: dict[str, RequestRecord] = {}
-        self._prefill_batch: dict[str, str] = {}      # batch id -> request id
+        self._prefill_batch: dict[str, tuple[RequestRecord, BatchSpec]] = {}
         self._decode_batch: dict[str, str] = {}       # batch id -> request id
-        self._pending_layers: dict[str, int] = {}     # request id -> transfers outstanding
+        self._pending_kv_bytes: dict[str, int] = {}
+        self._shard_remaining: dict[tuple[str, int, int], int] = {}
         self._kv_by_layer: dict[tuple[str, int, int], KvObject] = {}
         self._decode_objects: dict[tuple[str, int, int], KvObject] = {}
-        # value: (request, transferred layers, shard, gate block id or None)
-        self._transfer_ops: dict[str, tuple[str, tuple[int, ...], int, str | None]] = {}
-        self._block_of: dict[str, tuple[str, int, int]] = {}
+        self._transfer_ops: dict[str, KvTransfer] = {}
+        self._waiting_transfers: dict[str, KvTransfer] = {}
         self._prefill_tx: dict[str, KvTransaction] = {}
         self._decode_tx: dict[str, KvTransaction] = {}
-        self._prefill_done: set[str] = set()
-        self._decode_started: set[str] = set()
-        self._finish_events: list[dict] = []
-        self._violations: list[str] = []
 
         if gate is not None:
             gate.set_start_handler(self._on_gate_start)
-        for runtime in self.runtimes.values():
-            hook = self._on_prefill_layer if runtime.instance.role == "prefill" else self._on_decode_layer
-            runtime.executor.add_layer_hook(hook)
+        for name, runtime in self.runtimes.items():
+            if runtime.instance.role == "prefill":
+                runtime.executor.add_layer_hook(self._on_prefill_layer)
+                if runtime.instance.parallel.ep > 1:
+                    runtime.executor.add_attention_hook(self._on_prefill_kv_written)
+            else:
+                runtime.executor.add_layer_hook(self._on_decode_layer)
+            if name in self._ep_queues:
+                runtime.executor.add_batch_hook(lambda runtime=runtime: self._complete_ep_batch(runtime))
         prefill.executor.manager.add_completion_listener(self._on_operation_done)
 
     # ------------------------------------------------------------------ #
@@ -314,8 +315,7 @@ class FixedBindingPipeline:
                             obj = tx.open(instance=spec.decode_instance, layer=layer, shard=shard,
                                           domain=self._domain(decode, shard, spec.id), tokens=capacity_tokens,
                                           tag=spec.id + tag)
-                            if shared:
-                                destinations[spec.id, layer, shard] = obj
+                            destinations[spec.id, layer, shard] = obj
         except Exception:
             for tx in reversed(transactions):
                 if tx.state == "open":
@@ -332,104 +332,204 @@ class FixedBindingPipeline:
     def _start_prefill(self, record: RequestRecord, spec: RequestSpec) -> None:
         if record.terminal:
             return
-        now = self.clock.now_ns()
-        record.move(RequestState.PREFILL_RUNNING, now)
         prefill = self.runtimes[record.prefill_instance]
         if record.id not in self._prefill_tx:
             self._reserve_group((spec,), shared=False, tag="")
-        batch = BatchSpec(id=f"{record.id}/p", stage=0, tokens=record.prompt_tokens, phase="prefill",
-                          attention_rank=attention_rank(record.id, prefill.instance.parallel.attention_ranks))
-        self._prefill_batch[batch.id] = record.id
-        self._pending_layers[record.id] = len(prefill.layers) * self.geometry.shards
-        prefill.executor.submit_batch(batch)
-        prefill.executor.begin()
+        self._enqueue_prefill(prefill, record, offset=0)
 
-    def _start_transfer(self, record_id: str, layers: tuple[int, ...], shard: int, block_id: str | None) -> None:
-        record = self.records[record_id]
+    def _enqueue_prefill(self, runtime: InstanceRuntime, record: RequestRecord, *, offset: int) -> None:
+        key = f"{record.id}/p"
+        batch = BatchSpec(
+            id=f"{key}{offset}" if offset else key, stage=0, tokens=record.prompt_tokens - offset,
+            phase="prefill", attention_rank=attention_rank(record.id, runtime.instance.parallel.attention_ranks),
+            prefill_routing_key=key if self.ep_batching.prefill_tokens_per_rank is not None else None,
+        )
+        self._enqueue_batch(runtime, record, batch)
+
+    def _enqueue_batch(self, runtime: InstanceRuntime, record: RequestRecord, batch: BatchSpec) -> None:
+        queue = self._ep_queues.get(runtime.instance.id)
+        if queue is None:
+            self._register_batch_member(runtime, record, batch)
+            runtime.executor.submit_batch(batch)
+            runtime.executor.begin()
+            return
+        queue.pending.append((record, batch))
+        self._schedule_ep_batch(runtime, queue)
+
+    def _schedule_ep_batch(self, runtime: InstanceRuntime, queue: EpBatchQueue) -> None:
+        if queue.running or queue.scheduled or not queue.pending:
+            return
+        queue.scheduled = True
+        self.clock.schedule_at(self.clock.now_ns(), event_class=EventClass.DECIDE,
+                               callback=lambda: self._dispatch_ep_batch(runtime, queue))
+
+    def _dispatch_ep_batch(self, runtime: InstanceRuntime, queue: EpBatchQueue) -> None:
+        queue.scheduled = False
+        profile = runtime.executor.profile
+        expert_limit = profile.experts[-1][0] if isinstance(profile, MeasuredComputeProfile) else None
+        moe = self.model.moe
+        assert moe is not None
+        selected = queue.take_batch(runtime.instance, self.ep_batching, moe, expert_limit=expert_limit)
+        if not selected:
+            return
+
+        queue.running = True
+        queue.sequence += 1
+        members = tuple(member for _, member in selected)
+        batch = BatchSpec(id=f"round/{runtime.instance.id}/{queue.sequence}", stage=0,
+                          tokens=sum(member.tokens for member in members), phase=members[0].phase)
+        for record, member in selected:
+            self._register_batch_member(runtime, record, member)
+
+        def start() -> None:
+            runtime.executor.submit_batch(batch, members=members)
+            runtime.executor.begin()
+
+        payload = {"instance": runtime.instance.id, "phase": batch.phase, "tokens": batch.tokens,
+                   "requests": [record.id for record, _ in selected]}
+        payload["members"] = [
+            {"request": record.id, "rank": member.attention_rank, "tokens": member.tokens}
+            for record, member in selected
+        ]
+        if batch.phase == "prefill":
+            for row, member in zip(payload["members"], members):
+                row["token_offset"] = member.prefill_token_offset
+        self.clock.schedule_at(
+            self.clock.now_ns(), EventKind.BATCH_START, batch=batch_id(batch.id),
+            payload=payload, callback=start,
+        )
+
+    def _register_batch_member(self, runtime: InstanceRuntime, record: RequestRecord, batch: BatchSpec) -> None:
+        now = self.clock.now_ns()
+        if batch.phase == "prefill":
+            self._prefill_batch[batch.id] = record, batch
+            if record.state is RequestState.PENDING_BINDING:
+                record.move(RequestState.PREFILL_RUNNING, now)
+                self._pending_kv_bytes[record.id] = (
+                    len(runtime.layers) * self.geometry.shards * self.geometry.layer_shard_bytes(record.prompt_tokens)
+                )
+        else:
+            if record.state is RequestState.DECODE_READY:
+                record.decode_start_ns = now
+                record.move(RequestState.DECODING, now)
+            self._decode_batch[batch.id] = record.id
+
+    def _complete_ep_batch(self, runtime: InstanceRuntime) -> None:
+        queue = self._ep_queues[runtime.instance.id]
+        queue.running = False
+        self._schedule_ep_batch(runtime, queue)
+
+    def _start_transfer(self, transfer: KvTransfer) -> None:
+        record = self.records[transfer.request]
         prefill = self.runtimes[record.prefill_instance]
         decode = self.runtimes[record.decode_instance]
-        objects = [self._kv_by_layer[record_id, layer, shard] for layer in layers]
-        nbytes = sum(obj.bytes for obj in objects)
-        payload = {"shard": shard, "bytes": nbytes, "source": record_id,
-                   "target": decode.instance.id, "gated": block_id is not None}
+        layers, shard = transfer.layers, transfer.shard
+        payload = {**transfer.payload(), "source": record.id,
+                   "target": decode.instance.id, "gated": self.gate is not None}
         if len(layers) == 1:
-            transfer_id = objects[0].id
+            identity = self._kv_by_layer[record.id, layers[0], shard].id
             payload["layer"] = layers[0]
         else:
-            transfer_id = f"kv:{prefill.instance.id}/all/s{shard}/{record_id}"
+            identity = f"kv:{prefill.instance.id}/all/s{shard}/{record.id}"
             payload["layers"] = list(layers)
+        identity += transfer.suffix
         self.clock.schedule_at(
-            self.clock.now_ns(),
-            EventKind.KV_TRANSFER_START,
-            request=record.identity,
-            kv_block=kv_block_id(transfer_id),
-            payload=payload,
+            self.clock.now_ns(), EventKind.KV_TRANSFER_START, request=record.identity,
+            kv_block=kv_block_id(identity), payload=payload,
         )
         operation = prefill.executor.manager.submit_point_to_point(
-            src_rank=prefill.rank_for_shard(shard, record_id),
-            dst_rank=decode.rank_for_shard(shard, record_id),
-            bytes_=nbytes,
+            src_rank=prefill.rank_for_shard(shard, record.id),
+            dst_rank=decode.rank_for_shard(shard, record.id),
+            bytes_=transfer.nbytes,
             kv=True,
         )
-        self._transfer_ops[operation.id] = (record_id, layers, shard, block_id)
+        self._transfer_ops[operation.id] = transfer
 
     def kv_remaining_bytes(self, record: RequestRecord) -> int:
-        """Unreceived prompt KV, including layers still being produced."""
-        return self._pending_layers[record.id] * self.geometry.bytes_per_token_layer_shard * record.prompt_tokens
+        """Prompt KV in chunks that have yet to complete, including unwritten layers."""
+        return self._pending_kv_bytes[record.id]
 
     def _on_gate_start(self, block: KvBlock) -> None:
-        record_id, layer, shard = self._block_of[block.id]
-        self._start_transfer(record_id, (layer,), shard, block.id)
+        self._start_transfer(self._waiting_transfers.pop(block.id))
+
+    def _on_prefill_kv_written(self, batch_id: str, layer: int, ready_ns: int) -> None:
+        active = self._prefill_batch.get(batch_id)
+        if active is None or active[0].terminal:
+            return
+        record, member = active
+        offset = member.prefill_token_offset * self.geometry.bytes_per_token_layer_shard
+        nbytes = self.geometry.layer_shard_bytes(member.tokens)
+        last_chunk = member.prefill_token_offset + member.tokens == record.prompt_tokens
+        if last_chunk:
+            self._prefill_tx[record.id].commit_layer(layer)
+        prefill = self.runtimes[record.prefill_instance]
+        if prefill.instance.parallel.ep > 1:
+            for shard in range(self.geometry.shards):
+                obj = self._kv_by_layer[record.id, layer, shard]
+                if not last_chunk:
+                    prefill.catalog.record_prefix_write(obj.id, offset + nbytes)
+                payload = {"layer": layer, "shard": shard, "bytes": nbytes}
+                if member.prefill_routing_key is not None:
+                    payload["offset_bytes"] = offset
+                    payload["prefill_batch"] = batch_id
+                self.clock.schedule_at(
+                    ready_ns, EventKind.LAYER_KV_READY, request=record.identity,
+                    kv_block=kv_block_id(obj.id), payload=payload,
+                )
+        if record.max_output_tokens > 1 and not self.kv_after_prefill:
+            self._release_layer_for_transfer(record, layer, ready_ns, offset=offset, nbytes=nbytes)
 
     def _on_prefill_layer(self, batch_id: str, layer: int, ready_ns: int) -> None:
-        record_id = self._prefill_batch.get(batch_id)
-        if record_id is None:
+        active = self._prefill_batch.get(batch_id)
+        if active is None:
             return
-        record = self.records[record_id]
-        if record.terminal:
-            # Cancelled or timed out: keep computing (in-flight work is not
-            # truncated) but do not start new transfers or commit new layers.
-            return
+        record, member = active
         prefill = self.runtimes[record.prefill_instance]
-        self._prefill_tx[record_id].commit_layer(layer)
-        last_layer = layer == prefill.layers[-1]
-        if record.max_output_tokens > 1:
-            if self.kv_after_prefill:
-                if last_layer:
-                    for shard in range(self.geometry.shards):
-                        for ready_layer in prefill.layers:
-                            prefill.catalog.begin_read(self._kv_by_layer[record_id, ready_layer, shard].id)
-                        self._start_transfer(record_id, prefill.layers, shard, None)
-            else:
-                self._release_layer_for_transfer(record, layer, ready_ns)
-        if last_layer:
-            self._prefill_done.add(record_id)
-            self._emit_first_token(record_id, ready_ns)
+        if prefill.instance.parallel.ep == 1:
+            self._on_prefill_kv_written(batch_id, layer, ready_ns)
+        if layer != prefill.layers[-1]:
+            return
+        self._prefill_batch.pop(batch_id)
+        if record.terminal:
+            return
+        next_offset = member.prefill_token_offset + member.tokens
+        if next_offset < record.prompt_tokens:
+            self._enqueue_prefill(prefill, record, offset=next_offset)
+            return
+        if self.kv_after_prefill and record.max_output_tokens > 1:
+            for shard in range(self.geometry.shards):
+                transfers = [self._kv_by_layer[record.id, layer, shard] for layer in prefill.layers]
+                for obj in transfers:
+                    prefill.catalog.begin_read(obj.id)
+                self._start_transfer(
+                    KvTransfer(record.id, prefill.layers, shard, sum(obj.bytes for obj in transfers))
+                )
+        self._emit_first_token(record.id, ready_ns)
 
-    def _release_layer_for_transfer(self, record: RequestRecord, layer: int, ready_ns: int) -> None:
+    def _release_layer_for_transfer(
+        self, record: RequestRecord, layer: int, ready_ns: int, *, offset: int, nbytes: int,
+    ) -> None:
         record_id = record.id
         prefill = self.runtimes[record.prefill_instance]
         decode = self.runtimes[record.decode_instance]
         for shard in range(self.geometry.shards):
-            obj = self._kv_by_layer[(record_id, layer, shard)]
-            prefill.catalog.begin_read(obj.id)
-            if self.gate is not None:
-                block_id = f"{record_id}/l{layer}/s{shard}"
-                self._block_of[block_id] = (record_id, layer, shard)
-                self.gate.submit(
-                    KvBlock(
-                        id=block_id,
-                        request=record_id,
-                        layer=layer,
-                        shard=shard,
-                        nbytes=obj.bytes,
+            obj = self._kv_by_layer[record_id, layer, shard]
+            self._shard_remaining.setdefault((record_id, layer, shard), obj.bytes)
+            for transfer in split_layer_transfer(
+                record_id, obj, offset=offset, nbytes=nbytes, block_bytes=self.kv_block_bytes,
+            ):
+                prefill.catalog.begin_read(obj.id, offset=transfer.offset, nbytes=transfer.nbytes)
+                if self.gate is None:
+                    self._start_transfer(transfer)
+                else:
+                    self._waiting_transfers[transfer.id] = transfer
+                    self.gate.submit(KvBlock(
+                        id=transfer.id, request=record_id, layer=layer, shard=shard,
+                        nbytes=transfer.nbytes,
                         hops=self.layout.fabric.hops(prefill.gpu_of_shard(shard, record_id).value,
                                                      decode.gpu_of_shard(shard, record_id).value),
                         arrival_ns=ready_ns,
-                    )
-                )
-                continue
-            self._start_transfer(record_id, (layer,), shard, None)
+                    ))
 
     def _emit_first_token(self, record_id: str, now_ns: int) -> None:
         record = self.records[record_id]
@@ -458,42 +558,43 @@ class FixedBindingPipeline:
             if self.gate is not None and operation.op in ("ep_dispatch", "ep_combine"):
                 self.gate.poll(self.clock.now_ns())
             return
-        record_id, layers, shard, block_id = transfer
+        record = self.records[transfer.request]
         now = self.clock.now_ns()
-        record = self.records[record_id]
         if not record.terminal:
-            self._pending_layers[record_id] -= len(layers)
-        if block_id is not None and self.gate is not None:
-            self.gate.complete(block_id, now)
+            self._pending_kv_bytes[record.id] -= transfer.nbytes
         catalog = self.runtimes[record.prefill_instance].catalog
-        for layer in layers:
-            source = self._kv_by_layer[(record_id, layer, shard)]
+        for layer in transfer.layers:
+            key = (record.id, layer, transfer.shard)
+            source = self._kv_by_layer[key]
             catalog.end_read(source.id)
-            self._release_source(record, source, "layer transferred")
             if record.terminal:
+                self._release_source(record, source, "request ended")
                 continue
 
-            destination = self._decode_object(record_id, layer, shard)
-            self._decode_tx[record_id].commit_layer(layer, received=True)
+            if self.kv_after_prefill:
+                received, remaining = source.bytes, 0
+            else:
+                received = transfer.nbytes
+                remaining = self._shard_remaining[key] - received
+            destination = self._decode_objects[key]
+            if remaining:
+                self._shard_remaining[key] = remaining
+            else:
+                self._shard_remaining.pop(key, None)
+                # Every prompt chunk has written this layer, and its final byte has arrived.
+                self._release_source(record, source, "shard transferred")
+                self._decode_tx[record.id].commit_layer(layer, received=True, shard=transfer.shard)
+            identity = destination.id + transfer.suffix
             self.clock.schedule_at(
-                now,
-                EventKind.KV_TRANSFER_COMPLETE,
-                request=self.records[record_id].identity,
-                kv_block=kv_block_id(destination.id),
-                payload={"layer": layer, "shard": shard, "bytes": destination.bytes},
+                now, EventKind.KV_TRANSFER_COMPLETE, request=record.identity,
+                kv_block=kv_block_id(identity),
+                payload={**transfer.payload(), "layer": layer, "bytes": received,
+                         "shard_ready": remaining == 0},
             )
-        if record.terminal:
-            return
-        if self._pending_layers[record_id] == 0:
-            self._maybe_start_decode(record_id, now)
-
-    def _decode_object(self, record_id: str, layer: int, shard: int) -> KvObject:
-        key = (record_id, layer, shard)
-        if key not in self._decode_objects:
-            decode = self.runtimes[self.records[record_id].decode_instance]
-            object_id = f"kv:{decode.instance.id}/l{layer}/s{shard}/{record_id}"
-            self._decode_objects[key] = decode.catalog.object(object_id)
-        return self._decode_objects[key]
+        if self.gate is not None:
+            self.gate.complete(transfer.id, now)
+        if not record.terminal and self._pending_kv_bytes[record.id] == 0:
+            self._maybe_start_decode(record.id, now)
 
     # ------------------------------------------------------------------ #
     # Decode
@@ -501,18 +602,10 @@ class FixedBindingPipeline:
 
     def _maybe_start_decode(self, record_id: str, now_ns: int) -> None:
         record = self.records[record_id]
-        if record.state is not RequestState.HANDOFF_WAIT:
+        # HANDOFF_WAIT is entered at the last prefill layer. Zero pending bytes
+        # means all shards were received and their reservations committed.
+        if record.state is not RequestState.HANDOFF_WAIT or self._pending_kv_bytes[record_id]:
             return
-        if record_id not in self._prefill_done:
-            return
-        if self._pending_layers.get(record_id, 1) != 0:
-            return
-        if record_id in self._decode_started:
-            return
-        # Handoff information is the binding plus the received KV set; resources
-        # are committed because every received object converted its reservation.
-        self._decode_started.add(record_id)
-        record.decode_start_ns = now_ns
         record.move(RequestState.DECODE_READY, now_ns)
         self.clock.schedule_at(
             now_ns,
@@ -531,16 +624,12 @@ class FixedBindingPipeline:
         if record.terminal:
             return
         decode = self.runtimes[record.decode_instance]
-        if record.state is RequestState.DECODE_READY:
-            record.move(RequestState.DECODING, now_ns)
         batch = BatchSpec(
             id=f"{record_id}/d{record.emitted}", stage=0, tokens=1, phase="decode",
             context_tokens=record.prompt_tokens + record.emitted,
             attention_rank=attention_rank(record_id, decode.instance.parallel.attention_ranks),
         )
-        self._decode_batch[batch.id] = record_id
-        decode.executor.submit_batch(batch)
-        decode.executor.begin()
+        self._enqueue_batch(decode, record, batch)
 
     def _on_decode_layer(self, batch_id: str, layer: int, ready_ns: int) -> None:
         record_id = self._decode_batch.get(batch_id)
@@ -549,6 +638,7 @@ class FixedBindingPipeline:
         record = self.records[record_id]
         if layer != self.runtimes[record.decode_instance].layers[-1]:
             return
+        self._decode_batch.pop(batch_id)
         if record.state is not RequestState.DECODING:
             return
         record.emit_token(ready_ns)
@@ -587,8 +677,11 @@ class FixedBindingPipeline:
         owner = f"prefill:{record.prefill_instance}:{record.id}"
         if owner in obj.holders:
             catalog.drop_holder(obj.id, owner)
-        if obj.state == "ready" and obj.reference_total == 0 and obj.reads == 0:
-            catalog.release(obj.id, reason=reason)
+        if obj.reference_total == 0 and obj.reads == 0:
+            if obj.state == "ready":
+                catalog.release(obj.id, reason=reason)
+            elif obj.state == "reserved":
+                catalog.abort(obj.id)
 
     def _release_prefill_kv(self, record: RequestRecord) -> None:
         transaction = self._prefill_tx.get(record.id)
@@ -610,22 +703,26 @@ class FixedBindingPipeline:
 
     def _cleanup_reservations(self, record: RequestRecord) -> None:
         """Release one request's references, keeping shared and active reads."""
-        if self.gate is not None:
-            pending = {block.id for block in self.gate.pending}
-            for block_id, (owner, layer, shard) in self._block_of.items():
-                if owner == record.id and block_id in pending:
-                    self.gate.cancel(block_id)
-                    obj = self._kv_by_layer[owner, layer, shard]
-                    self.runtimes[record.prefill_instance].catalog.end_read(obj.id)
+        queued = [transfer for transfer in self._waiting_transfers.values() if transfer.request == record.id]
+        for transfer in queued:
+            self.gate.cancel(transfer.id)
+            self._waiting_transfers.pop(transfer.id)
+            obj = self._kv_by_layer[record.id, transfer.layers[0], transfer.shard]
+            self.runtimes[record.prefill_instance].catalog.end_read(obj.id)
+        for key in tuple(self._shard_remaining):
+            if key[0] == record.id:
+                self._shard_remaining.pop(key)
         self._release_prefill_kv(record)
         self._release_decode_kv(record)
         prefill = self._prefill_tx.get(record.id)
         if prefill is not None and prefill.state == "open":
-            if all(not obj.holders for obj in prefill.objects):
+            if all(not obj.holders and not obj.reads for obj in prefill.objects):
                 prefill.rollback()
         decode = self._decode_tx.get(record.id)
         if decode is not None and decode.state == "open":
             decode.rollback()
+        if queued:
+            self.gate.poll(self.clock.now_ns())
 
     def _expire(self, record: RequestRecord, deadline_ns: int) -> None:
         if record.terminal:
@@ -681,7 +778,7 @@ class FixedBindingPipeline:
     def report(self) -> PipelineReport:
         return PipelineReport(
             requests=[self.records[key] for key in sorted(self.records)],
-            events={"violations": list(self._violations)},
+            events={"violations": []},
         )
 
     def _domain(self, runtime: InstanceRuntime, shard: int, request: str) -> str:

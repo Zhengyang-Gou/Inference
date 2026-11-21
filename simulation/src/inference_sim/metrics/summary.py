@@ -9,9 +9,9 @@ with a reason instead of being reported as zero and counted as a pass.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Mapping, Sequence
-import json
+
+from .runinfo import write_json
 
 __all__ = ["build_summary", "write_json"]
 
@@ -92,15 +92,3 @@ def build_summary(
     if extra:
         doc.update(dict(extra))
     return doc
-
-
-def write_json(path: str | Path, payload: Any) -> Path:
-    from .runinfo import json_default
-
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False, default=json_default) + "\n",
-        encoding="utf-8",
-    )
-    return target

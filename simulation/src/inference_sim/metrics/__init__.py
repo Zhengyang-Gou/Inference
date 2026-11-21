@@ -15,7 +15,8 @@ aggregation belongs to stages G and L and is not present here.
 
 from .checklist import Assertion, CaseResult, CaseStatus, Checklist, PlannedCase
 from .eventlog import EventLog, TickGuard, Violation
-from .summary import build_summary, write_json
+from .runinfo import write_json
+from .summary import build_summary
 
 __all__ = [
     "Assertion",

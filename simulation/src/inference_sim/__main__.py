@@ -19,23 +19,17 @@ from .bridge import FlowEngine, UnifiedClock, load_default_library
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
 from .config import load_scenario
-from .execution import ComputeProfile, StageExecutor, load_compute_profile
-from .kv import KvCatalog, KvGeometry
+from .execution import ComputeProfile, load_compute_profile
+from .kv import KvGeometry
 from .network import GatePolicy, KvStartGate, NetworkObserver
-from .metrics.eventlog import EventLog
+from .metrics import EventLog, write_json
 from .prediction import LatencyPredictor, RequestPlan, build_snapshot
-from .requests import FixedBindingPipeline, InstanceRuntime, RequestSpec
+from .requests import FixedBindingPipeline, RequestSpec, build_instance_runtimes
 from .resources import MemoryLedger
 
 
 def _read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _write_json(path: Path, payload) -> None:
-    from .metrics.runinfo import write_json
-
-    write_json(path, payload)
 
 
 def _profile(path: Path | None) -> ComputeProfile:
@@ -105,30 +99,9 @@ def run(args: argparse.Namespace) -> int:
     prefill_id, decode_id = prefill_instance.id, decode_instance.id
 
     geometry = KvGeometry.from_model(model, shards=prefill_instance.parallel.tp)
-    layers = tuple(range(model.num_layers))
-
-    def executor_for(instance) -> StageExecutor:
-        return StageExecutor(
-            clock=clock,
-            layout=layout,
-            manager=manager,
-            instance=instance,
-            model=model,
-            stage=0,
-            layers=layers,
-            profile=profile,
-            tp_size=instance.parallel.tp,
-            tp_group=f"{instance.id}/tp/dp0-pp0-ep0" if instance.parallel.tp > 1 else None,
-            overlap="across_batches",
-        )
-
-    runtimes = {
-        instance.id: InstanceRuntime(
-            instance=instance, executor=executor_for(instance),
-            catalog=KvCatalog(ledger, geometry), ledger=ledger, layers=layers,
-        )
-        for instance in instances
-    }
+    runtimes = build_instance_runtimes(
+        instances, manager=manager, ledger=ledger, geometry=geometry, model=model, profile=profile,
+    )
     prefill_runtime = runtimes[prefill_id]
     decode_runtime = runtimes[decode_id]
     gate = None
@@ -142,6 +115,7 @@ def run(args: argparse.Namespace) -> int:
         if gate_mode != "ready":
             gate_window = time_to_ns(policy.kv_budget_window_ms, "ms")
     gate_policy = None
+    observer = NetworkObserver(engine, layout)
     if gate_window:
         explicit_gate = bool(getattr(args, "gate_window_ns", None))
         gate_policy = GatePolicy(
@@ -150,8 +124,7 @@ def run(args: argparse.Namespace) -> int:
             collective_reserve_milli=args.gate_reserve_milli,
             max_concurrent_flows=args.gate_concurrency if explicit_gate else policy.kv_concurrency,
         )
-        gate = KvStartGate(NetworkObserver(engine, layout), gate_policy, on_start=lambda block: None)
-    observer = NetworkObserver(engine, layout)
+        gate = KvStartGate(observer, gate_policy, on_start=lambda block: None)
 
     pipeline = FixedBindingPipeline(
         clock=clock,
@@ -164,6 +137,8 @@ def run(args: argparse.Namespace) -> int:
         gate=gate,
         runtimes=runtimes,
         kv_after_prefill=kv_after_prefill,
+        kv_block_bytes=policy.kv_block_bytes,
+        ep_batching=bundle.scenario.ep_batching,
     )
 
     workload = bundle.active_workload
@@ -179,13 +154,15 @@ def run(args: argparse.Namespace) -> int:
             for request in workload.requests
         }
 
-        def make_predictor():
-            return LatencyPredictor(
-                layout=layout, model=model, profile=profile,
-                prefill=prefill_instance, decode=decode_instance, build_dir=build_dir,
-                gate_policy=gate_policy, instances=instances if current_stage else None,
-                kv_after_prefill=kv_after_prefill,
-            )
+    def make_predictor() -> LatencyPredictor:
+        return LatencyPredictor(
+            layout=layout, model=model, profile=profile,
+            prefill=prefill_instance, decode=decode_instance, build_dir=build_dir,
+            gate_policy=gate_policy, instances=instances if current_stage else None,
+            kv_after_prefill=kv_after_prefill,
+            kv_block_bytes=policy.kv_block_bytes,
+            ep_batching=bundle.scenario.ep_batching,
+        )
 
     if gate is not None and gate_mode == "slo":
         from .scheduling import SloKvOrderer, SloOrderPolicy
@@ -249,18 +226,7 @@ def run(args: argparse.Namespace) -> int:
 
     prediction = None
     if getattr(args, "predict", False):
-        predictor = LatencyPredictor(
-            layout=layout,
-            model=model,
-            profile=profile,
-            prefill=prefill_instance,
-            decode=decode_instance,
-            build_dir=build_dir,
-            gate_policy=gate_policy,
-            overlap="across_batches",
-            instances=instances if current_stage else None,
-            kv_after_prefill=kv_after_prefill,
-        )
+        predictor = make_predictor()
         candidates = [
             RequestPlan(
                 id=request.id,
@@ -274,7 +240,7 @@ def run(args: argparse.Namespace) -> int:
         ]
         snapshot = build_snapshot(clock, pipeline, observer, gate)
         prediction = predictor.predict(replay=[], candidates=candidates, snapshot=snapshot)
-        _write_json(
+        write_json(
             run_dir / "predictions.json",
             {
                 "snapshot": snapshot,
@@ -287,7 +253,7 @@ def run(args: argparse.Namespace) -> int:
     report = pipeline.run()
     log.end_run(clock.now_ns())
 
-    _write_json(
+    write_json(
         run_dir / "config_snapshot.json",
         {
             "scenario": bundle.snapshot(),
@@ -295,10 +261,14 @@ def run(args: argparse.Namespace) -> int:
             "profile": profile.to_document(),
             "geometry": geometry.to_document(),
             "kv_transfer_timing": "prefill_done" if kv_after_prefill else "layer_ready",
+            "kv_transfer_block_bytes": None if kv_after_prefill else policy.kv_block_bytes,
+            "layer_kv_ready_at": "attention_complete" if prefill_instance.parallel.ep > 1 else "layer_complete",
+            "batch_scheduling": "ep_rounds" if prefill_instance.parallel.shared_attention_ep else "per_request",
+            "ep_batching": pipeline.ep_batching.to_document() if prefill_instance.parallel.shared_attention_ep else None,
             "memory_domains": {name: domain.to_document() for name, domain in ledger.domains.items()},
         },
     )
-    _write_json(run_dir / "requests.json", report.to_document())
+    write_json(run_dir / "requests.json", report.to_document())
     with (run_dir / "tokens.jsonl").open("w", encoding="utf-8") as handle:
         for record in report.requests:
             for token_index, when in enumerate(record.token_ns):
@@ -322,7 +292,7 @@ def run(args: argparse.Namespace) -> int:
                         "batch": event.batch.token if event.batch else None,
                         "layer": event.layer.token if event.layer else None,
                         "operation": event.operation.token if event.operation else None,
-                        "payload": dict(event.payload),
+                        "payload": event.as_dict()["payload"],
                     },
                     sort_keys=True,
                 )
@@ -358,24 +328,36 @@ def run(args: argparse.Namespace) -> int:
             for domain in ledger.domains
         }
         summary["rejected"] = rejected
-        _write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
+        write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
     if args.stage == "M":
-        _write_json(run_dir / "results" / "expert_exchanges.json", [operation.to_document()
+        from .metrics.moe_traffic import write_moe_traffic
+
+        write_json(run_dir / "results" / "expert_exchanges.json", [operation.to_document()
                     for operation in manager.operations if operation.op in ("ep_dispatch", "ep_combine")])
-        _write_json(run_dir / "results" / "execution.json", {
-            name: runtime.executor.report().to_document() for name, runtime in runtimes.items()
+        execution = {name: runtime.executor.report() for name, runtime in runtimes.items()}
+        write_json(run_dir / "results" / "execution.json", {
+            name: trace.to_document() for name, trace in execution.items()
         })
+        ep_segments = {
+            segment.operation: {"instance": name, "batch": segment.batch,
+                                "layer": segment.layer, "segment": segment.segment_id}
+            for name, trace in execution.items() for segment in trace.segments
+            if segment.kind in ("ep_dispatch", "ep_combine")
+        }
+        traffic = write_moe_traffic(run_dir / "results" / "network_flows.jsonl",
+                                    manager.operations, fabric, ep_segments)
+        write_json(run_dir / "results" / "ep_kv_link_summary.json", traffic)
     if joint_binder is not None:
-        _write_json(run_dir / "binding_decisions.json", joint_binder.to_document())
+        write_json(run_dir / "binding_decisions.json", joint_binder.to_document())
     if gate is not None:
         summary["gate"] = gate.to_document()
     if scheduler is not None:
         summary["kv_scheduler"] = scheduler.to_document()
     if prediction is not None:
         summary["prediction"] = _prediction_errors(report, prediction)
-    _write_json(run_dir / "run_summary.json", summary)
+    write_json(run_dir / "run_summary.json", summary)
     if prediction is not None:
-        _write_json(
+        write_json(
             run_dir / "results" / "prediction_errors.json",
             summary["prediction"],
         )

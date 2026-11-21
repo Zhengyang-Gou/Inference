@@ -722,6 +722,22 @@ class PolicyConfig:
 
 
 @dataclass(frozen=True)
+class EpBatchingConfig:
+    prefill_requests_per_rank: int = 16
+    decode_requests_per_rank: int = 16
+    prefill_tokens_per_rank: int | None = None
+
+    def to_document(self) -> dict:
+        doc = {
+            "prefill_requests_per_rank": self.prefill_requests_per_rank,
+            "decode_requests_per_rank": self.decode_requests_per_rank,
+        }
+        if self.prefill_tokens_per_rank is not None:
+            doc["prefill_tokens_per_rank"] = self.prefill_tokens_per_rank
+        return doc
+
+
+@dataclass(frozen=True)
 class ScenarioConfig:
     id: str
     stage: str
@@ -733,6 +749,7 @@ class ScenarioConfig:
     drain_timeout_ms: float
     description: str = ""
     compute_profile: str | None = None
+    ep_batching: EpBatchingConfig | None = None
 
     def to_document(self) -> dict:
         doc = {
@@ -749,6 +766,8 @@ class ScenarioConfig:
         }
         if self.compute_profile is not None:
             doc["run"]["compute_profile"] = self.compute_profile
+        if self.ep_batching is not None:
+            doc["run"]["ep_batching"] = self.ep_batching.to_document()
         if self.description:
             doc["description"] = self.description
         return doc
@@ -1674,12 +1693,29 @@ def parse_scenario(doc: Mapping[str, Any], ctx: _Ctx) -> ScenarioConfig | None:
     run_raw = _optional(doc, "run", {"drain_timeout_ms": 60000.0}, ctx, "schema default")
     drain_timeout = None
     compute_profile = None
+    ep_batching = None
     if run_raw is not None:
         run_doc = _require_object(run_raw, ctx.child("run"))
         if run_doc is not None:
-            _reject_extra(run_doc, ("drain_timeout_ms", "compute_profile"), ctx.child("run"))
+            _reject_extra(run_doc, ("drain_timeout_ms", "compute_profile", "ep_batching"),
+                          ctx.child("run"))
             if "compute_profile" in run_doc:
                 compute_profile = _string(run_doc["compute_profile"], ctx.child("run").child("compute_profile"))
+            if "ep_batching" in run_doc:
+                batching_ctx = ctx.child("run").child("ep_batching")
+                batching_doc = _require_object(run_doc["ep_batching"], batching_ctx)
+                if batching_doc is not None:
+                    defaults = EpBatchingConfig()
+                    fields = (
+                        "prefill_requests_per_rank", "decode_requests_per_rank", "prefill_tokens_per_rank",
+                    )
+                    _reject_extra(batching_doc, fields, batching_ctx)
+                    values = {
+                        name: _integer(batching_doc[name], batching_ctx.child(name), minimum=1)
+                        if name in batching_doc else getattr(defaults, name)
+                        for name in fields
+                    }
+                    ep_batching = EpBatchingConfig(**values)
             timeout_raw = _optional(
                 run_doc, "drain_timeout_ms", 60000.0, ctx.child("run"), "schema default"
             )
@@ -1697,6 +1733,7 @@ def parse_scenario(doc: Mapping[str, Any], ctx: _Ctx) -> ScenarioConfig | None:
         bindings=tuple(bindings),
         drain_timeout_ms=drain_timeout,  # type: ignore[arg-type]
         compute_profile=compute_profile,
+        ep_batching=ep_batching,
         description=_parse_description(doc, ctx),
     )
 
@@ -2373,6 +2410,13 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
                 f"{d_instance.id} has role {d_instance.role}",
             )
         bound.add(binding.request)
+
+    if bundle.scenario.ep_batching is not None and any(
+        not item.parallel.shared_attention_ep
+        for deployment in bundle.deployments.values() for item in deployment.instances
+    ):
+        ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "scenario.run.ep_batching",
+                  "EP batch limits require shared Attention/EP")
 
     policy = bundle.active_policy
     if policy.binding_mode == "fixed":

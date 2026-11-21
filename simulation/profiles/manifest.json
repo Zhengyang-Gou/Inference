@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "synthetic_and_measured",
+  "status": "synthetic_measured_and_analytical",
   "entries": [
     {
       "id": "linear-synthetic-1000ns",
@@ -14,6 +14,19 @@
       "includes_communication": false,
       "validated_by": "simulation/tests/<stage E run>/summary.json",
       "note": "Invented round numbers. No measurement, no calibration, no hardware claim."
+    },
+    {
+      "id": "vidur-h20-analytical",
+      "path": "compute/vidur-h20-analytical.json",
+      "kind": "compute",
+      "source": "upstream_analytical",
+      "model": "Vidur generic AICB formulas applied to Qwen3-235B-A22B",
+      "hardware": "NVIDIA H20 reference coefficients",
+      "unit": "nanosecond",
+      "scope": "Per-rank batched Attention and dense MLP proxy for local expert assignments",
+      "includes_communication": false,
+      "source_file": "simulation/vidur-alibabacloud/vidur/execution_time_predictor/sklearn_execution_time_predictor.py",
+      "note": "Analytical estimate. Upstream Qwen3 EP32 AIOB measurement data is required for a configuration-specific calibration."
     },
     {
       "id": "qwen3-235b-a5000-bf16",

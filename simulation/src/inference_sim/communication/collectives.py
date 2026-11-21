@@ -482,20 +482,32 @@ class CommunicationManager:
     def submit_expert_exchange(
         self, group_id: str, op: str, anchor: int, tokens_by_rank: Sequence[int], bytes_per_token: int,
     ) -> Operation:
-        """Submit routed activation messages as a single dependency barrier."""
+        return self.submit_expert_round(group_id, op, ((anchor, tuple(tokens_by_rank)),),
+                                        bytes_per_token)
+
+    def submit_expert_round(
+        self, group_id: str, op: str, routes: Sequence[tuple[int, tuple[int, ...]]],
+        bytes_per_token: int,
+    ) -> Operation:
+        """Submit the routed messages for all origins as one dependency barrier."""
         domain = self.layout.domain(group_id)
-        if (domain.kind != "ep" or len(domain.members) != len(tokens_by_rank)
-                or not 0 <= anchor < len(domain.members) or op not in ("ep_dispatch", "ep_combine")):
+        size = len(domain.members)
+        if (domain.kind != "ep" or not routes or op not in ("ep_dispatch", "ep_combine")
+                or any(not 0 <= origin < size or len(row) != size for origin, row in routes)):
             raise SimulationError([_diag(ErrorCode.COMM_OPERATION_INVALID, group_id,
                                          "invalid expert exchange")])
         self._operation_seq += 1
         op_id = f"{op}:{group_id}#{self._operation_seq}"
         planned = []
         flows = []
-        for target, tokens in enumerate(tokens_by_rank):
-            if target == anchor or tokens == 0:
-                continue
-            src, dst = (anchor, target) if op == "ep_dispatch" else (target, anchor)
+        messages = (
+            (origin, target, tokens)
+            for origin, row in routes
+            for target, tokens in enumerate(row)
+            if target != origin and tokens
+        )
+        for origin, target, tokens in messages:
+            src, dst = (origin, target) if op == "ep_dispatch" else (target, origin)
             src_rank, dst_rank = domain.members[src], domain.members[dst]
             source, dest = self.layout.ranks[src_rank].gpu, self.layout.ranks[dst_rank].gpu
             nbytes = tokens * bytes_per_token

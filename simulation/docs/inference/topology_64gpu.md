@@ -33,4 +33,10 @@ EP dispatch 和 combine 按合成模型的逐 token 专家分配产生流量。�
 
 ## Qwen3 的 Attention DP
 
-Qwen3 场景在每侧的同一批 32 张卡上运行 Attention DP32 和 EP32。每个请求按 ID 选定一个 Attention rank，P/D 对应 rank 持有它的 KV。不同 Attention rank 可以同时计算。专家 MLP 占用收到 token 的 rank，实例内同一张卡上的计算片段互斥。每个请求的 Decode 步仍为独立的单 token batch。详见 [校准与验证](../../tests/2026-11-18_14-24-11/report.md)。
+Qwen3 场景的 P、D 各在一组 32 张卡上运行 Attention DP32 和 EP32。每个请求按 ID 选定 Attention rank，P/D 对应 rank 持有它的 KV。各侧独立开批，每轮的 EP dispatch 等参与 batch 的 Attention rank 就绪后发起。H20 经验模型按 rank 的 batch 估算 Attention，专家计算按最忙 rank 的专家分配次数估算。
+
+场景的 `run.ep_batching` 分别限制两侧每 rank 的请求数。Prefill 还限每 rank 的 token 数，超过当轮预算的 prompt 后续继续执行。首 token 在最后一个 Prefill 分块的最后一层完成时产生。Decode 只从 KV 已到齐的队列取请求，每轮每个请求推进一个 token。 [场景参数](../../configs/scenarios/qwen3-235b-64gpu-ready.json) · [计算 profile](../../profiles/compute/README.md)
+
+MoE Prefill 的 K/V 在所在 rank 完成当前 Attention 分块时就绪。逐层模式只发送这次写入的字节范围，`kv_gate.block_bytes` 限制每条传输块大小。FIFO 和 SLO 按块放行。D 收齐某个分片的全部字节后提交该分片的预留，全部分片到齐且 Prefill 完成后才进入 Decode 队列。整份 KV 对照模式在 Prefill 完成后按分片发送。
+
+阶段 M 的输出中，`results/network_flows.jsonl` 记录 EP dispatch、EP combine 和 KV 的每条流、端点、路径、提交、激活和完成时刻。`results/ep_kv_link_summary.json` 统计每条有向链路上两类流量同时处于激活状态的时间。逐跳字节统计会在路径的每一跳计入该流，统计口径为 flowSim 的流级模型。

@@ -32,6 +32,11 @@
   ],
   "run": {
     "drain_timeout_ms": 1000,
-    "compute_profile": "../../profiles/compute/qwen3-235b-a5000-bf16.json"
+    "ep_batching": {
+      "prefill_tokens_per_rank": 4096,
+      "prefill_requests_per_rank": 16,
+      "decode_requests_per_rank": 16
+    },
+    "compute_profile": "../../profiles/compute/vidur-h20-analytical.json"
   }
 }
