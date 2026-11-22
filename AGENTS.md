@@ -6,12 +6,12 @@
 
 - 全部功能开发、编译、调试、测试和仿真实验通过 `ssh s223` 在远程 `/home/s223/m0nesy/Inference` 完成。
 - 复用 `/home/s223/miniconda3/envs/simai`；非交互命令使用 `/home/s223/miniconda3/bin/conda run -n simai --no-capture-output <命令>`。
-- 本地工作区只有 `/Users/m0nesy/Postgraduate/Inference-results`，用于浏览实验结果。本地不存在源码副本，实现问题一律以本目录为准。
+- 本地 `/Users/m0nesy/Postgraduate/Inference` 包含 `result/` 和 `design/`。前者保存报告和图表，后者维护调度研究方案、方案插图和参考资料。源码工作区在本服务器。
 - 开始前阅读本文件并检查 `git status`，保留已有改动。
 
 ## 文档归属
 
-- 开发文档——架构、目录职责、开发规则、接口、实现计划、验证方案、阶段验收——只写在 `simulation/docs/inference/`，随 `main` 提交。这里是代码与开发文档的唯一真源。
+- 开发文档随代码维护在 `simulation/docs/inference/`，包括架构说明、目录职责、开发规则、接口、实施记录和阶段验收。本地 `design/` 另行维护调度设计；现行运行契约、场景和部署参数以源码仓为准。
 - 阶段验收结论追加到 `simulation/docs/inference/acceptance_log.md`，不在本文件堆叠证据链。
 - 每轮运行报告写在 `simulation/tests/<运行ID>/publication/report.md`，随原始证据保留。是否同步到结果仓库，按结果仓库 `AGENTS.md` 的收录判据决定。
 - 本文件只写规则，不记录某轮跑出了什么数。
@@ -22,14 +22,14 @@
 - 推理与调度源码位于 `simulation/src/inference_sim/`，C++ 在线桥接位于 flowSim 后端的 `bridge/`。模板和性能数据分别在 `simulation/configs/`、`simulation/profiles/`。目录职责见 `simulation/docs/inference/directory_layout.md`。
 - 原 SimGrid 主线的源码、开发步骤文档、验收记录及测试产物已由 SimAI 替换，不恢复旧 `simulation/simgrid/` 或沿用其已验收结论。
 - 旧 joint_scheduling、flow-level-simulation、third_party 及旧 outputs/work/artifacts 测试流程已按用户要求删除，不恢复这些目录和旧任务编号流程。
-- 保留研究方案、参考论文、相关图和现有 simai 环境。不得清空 Git 历史；提交和推送前先核对 `git status` 与待推提交范围，告知用户后再执行。
+- 保留现有 simai 环境和 Git 历史。提交和推送前核对 `git status` 与待推提交范围，并告知用户。
 
 ## 版本控制结构
 
-- `Inference/main` 跟踪研究文档、图表和 `simulation/` 下的源码、配置、性能数据及可复用测试脚本，是代码与开发文档的唯一真源，必须与 `origin/main` 保持一致。
+- `Inference/main` 版本化仿真源码、配置、性能数据、可复用测试脚本和配套开发文档。调度研究方案由本地 `design/` 维护。
 - `simulation/SimCCL/` 收录上游版本 `fd7cd57` 及 flowSim 在线计划器需要的 `getPlanInfo()` 改动。aicb、ns-3-alibabacloud 和 SimAI-CLEM 由根目录的 `.gitmodules` 锁定。检出后执行 `git submodule update --init --recursive`。
 - 时间戳实验目录保留在 s223。运行记录的 `source_manifest.json` 保存实际源码和输入的逐文件哈希；失败与被取代的记录照常留存。
-- 源码主线在 `main` 上提交并推送；远端 `main` 落后于工作区时先补提交，不留长期未推送的提交。实验结果使用同一个 GitHub 仓库中独立历史的 `experiment-results` 分支，两条历史不做 merge。
+- 源码在服务器工作区的 `main` 上维护，向 GitHub 的 `origin/main` 发布前核对待推范围。本地结果和方案分别同步到 `experiment-results` 与 `design`，三个分支独立维护。
 
 ## 唯一测试目录
 

@@ -14,4 +14,4 @@
 | 6 | [接口约定](interfaces.md) | 已实现的配置/身份/事件/记录契约与后续待实现接口 |
 | 7 | [已有 flowSim 后端](../flowsim_backend.md) | 当前网络能力、模型限制和真实历史验证记录 |
 
-研究目标依据根目录 [联合调度框架说明](../../../joint_scheduling_explanation.md)。源码位于 `simulation/src/inference_sim/`，原生桥接预留在现有 flowSim 的 `bridge/`。文档中标注“待实现”的部分不代表功能已实现，也不构成自动安装、构建或运行授权。
+研究目标依据本地 `Inference/design/01-研究提案/joint_scheduling_explanation.md`。源码位于 `simulation/src/inference_sim/`，原生桥接预留在现有 flowSim 的 `bridge/`。文档中标注“待实现”的部分不代表功能已实现，也不构成自动安装、构建或运行授权。

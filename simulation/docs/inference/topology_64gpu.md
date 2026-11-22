@@ -1,6 +1,6 @@
 # 64 GPU MoE 实验拓扑
 
-2026-11-18 确定的规模为 64 GPU，P/D 各 32 卡，两侧均为 EP=32、TP=1。PP 不作为实验变量，配置时取 PP=1。以下布局和链路数值是基于项目[参考拓扑图](../../../assets/04_research_topology.png)的首轮仿真假设。
+2026-11-18 确定的规模为 64 GPU，P/D 各 32 卡，两侧均为 EP=32、TP=1。PP 不作为实验变量，配置时取 PP=1。以下布局和链路数值是基于本地 `Inference/design/01-研究提案/assets/04_research_topology.png`的首轮仿真假设。
 
 ## 节点与部署
 

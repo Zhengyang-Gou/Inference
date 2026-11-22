@@ -2,7 +2,7 @@
 
 面向大模型 Prefill–Decode 分离推理的调度研究，重点是 P/D 联合绑定、逐层 KV 传输、集合通信竞争与请求级 SLO 达标完成吞吐。
 
-`Inference/main` 管理研究文档和 `simulation/` 仿真源码。当前基于阿里云 SimAI 提交 `a57d765`，使用 flowSim 和轻量 SLO KV 调度。SimCCL 的当前源码及在线计划器改动随仓库维护。
+`Inference/main` 管理 `simulation/` 的仿真源码、配置、依赖、可复用测试及开发文档。当前基于阿里云 SimAI 提交 `a57d765`，使用 flowSim 和轻量 SLO KV 调度。SimCCL 的当前源码及在线计划器改动随仓库维护。
 
 ## 源码与实验
 
@@ -21,13 +21,8 @@ git submodule update --init --recursive
 
 在 `s223` 上复用 `simai` 环境。构建与运行记录都放在远端 `simulation/tests/YYYY-MM-DD_HH-mm-ss/`，按 Asia/Shanghai 的实际启动时刻建目录。日志、摘要和原始结果保留在该目录。
 
-## 研究资料
+## 本地资料
 
-| 文件 | 用途 |
-| --- | --- |
-| [联合调度框架说明](joint_scheduling_explanation.md) | P/D 选择、SLO 定义、容量约束与 KV 调度机制 |
-| [分层 KV 缓存设想](初步想法.md) | P/D 本地保留与共享 Cache 的后续扩展讨论 |
-| [多轮分离推理论文](2602.14516v2.pdf) | Efficient Multi-round LLM Inference over Disaggregated Serving，AMPD 参考论文 |
-| [参考拓扑图](assets/04_research_topology.png) | 研究部署与拓扑参考 |
-
-`assets/01_*` 至 `assets/03_*` 是联合调度说明引用的架构、逐层 KV 调度和资源生命周期图。
+- 调度研究方案、方案图和参考资料在本地 `Inference/design/`，同步到 [design](https://github.com/Zhengyang-Gou/Inference/tree/design)。
+- 实验报告和引用的图表在本地 `Inference/result/`，同步到 [experiment-results](https://github.com/Zhengyang-Gou/Inference/tree/experiment-results)。
+- 原始运行记录保存在服务器的时间戳目录。该目录由 Git 忽略，供回溯和复现使用。

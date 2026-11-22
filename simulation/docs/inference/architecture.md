@@ -1,6 +1,6 @@
 # 架构与模块职责
 
-当前入口 `python -m inference_sim run` 支持固定或窗口式 P/D 绑定。请求经过 P 侧组批、逐层计算与 EP 通信、KV 写入和传输，再进入 D 侧组批。调度目标与约束见根目录的 [研究方案](../../../joint_scheduling_explanation.md)。
+当前入口 `python -m inference_sim run` 支持固定或窗口式 P/D 绑定。请求经过 P 侧组批、逐层计算与 EP 通信、KV 写入和传输，再进入 D 侧组批。调度目标与约束见本地 `Inference/design/01-研究提案/joint_scheduling_explanation.md`。
 
 | 模块 | 主要职责 |
 | --- | --- |
