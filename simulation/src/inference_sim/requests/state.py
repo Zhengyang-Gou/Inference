@@ -84,6 +84,15 @@ class RequestRecord:
     decode_start_ns: int | None = None
     finish_ns: int | None = None
     history: list[str] = field(default_factory=list)
+    prefill_rank: int | None = None
+    decode_rank: int | None = None
+    dispatch_ns: int = 0
+    prefill_tokens_done: int = 0
+    prefill_chunk_tokens: int = 0
+    prefill_layers_done: int = 0
+    prefill_layers_written: int = 0
+    decode_layers_done: int = 0
+    decode_step_running: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -191,6 +200,8 @@ class RequestRecord:
             "max_output_tokens": self.max_output_tokens,
             "prefill_instance": self.prefill_instance,
             "decode_instance": self.decode_instance,
+            **({"prefill_rank": self.prefill_rank, "decode_rank": self.decode_rank}
+               if self.prefill_rank is not None else {}),
             "state": self.state.value,
             "emitted_tokens": self.emitted,
             "token_ns": list(self.token_ns),

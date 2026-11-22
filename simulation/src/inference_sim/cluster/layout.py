@@ -633,7 +633,7 @@ def build_layout(bundle: ScenarioBundle, *, version: int = 1) -> ClusterLayout:
                 gpu_nodes[identity] = node.id
                 gpu_racks[identity] = node.rack
                 gpu_capacity[identity] = gpu.memory_bytes
-        for link in topology.links:
+        for link in topology.fabric_links:
             resource = f"link:{topology.id}:{link.src}->{link.dst}"
             latency_ns = int(
                 (Decimal(str(link.latency_us)) * 1000).to_integral_value(rounding=ROUND_CEILING)
@@ -766,7 +766,7 @@ def build_layout(bundle: ScenarioBundle, *, version: int = 1) -> ClusterLayout:
                 shared_attention_ep=shared,
             )
 
-    switches = tuple(sorted({switch for top in topology_index.values() for switch in top.switches}))
+    switches = tuple(sorted({switch for top in topology_index.values() for switch in top.fabric_switches}))
     fabric = NetworkFabric(gpu_owner, switches, link_index)
     # Communication domains and their physical reachability.
     for instance_key, mapping in instances.items():
@@ -876,9 +876,9 @@ def build_layout(bundle: ScenarioBundle, *, version: int = 1) -> ClusterLayout:
 
     # KV shard transfers for every fixed binding.
     transfers: list[tuple[str, str, int, TransferPath]] = []
-    seen_pairs: set[tuple[str, str]] = set()
+    seen_pairs: set[tuple[str, str, int | None, int | None]] = set()
     for binding in bundle.scenario.bindings:
-        pair = (binding.prefill_instance, binding.decode_instance)
+        pair = (binding.prefill_instance, binding.decode_instance, binding.prefill_rank, binding.decode_rank)
         if pair in seen_pairs:
             continue
         seen_pairs.add(pair)
@@ -920,14 +920,14 @@ def build_layout(bundle: ScenarioBundle, *, version: int = 1) -> ClusterLayout:
         for shard in range(p_mapping.tp):
             src_rank = rank_id(
                 instance_id(binding.prefill_instance),
-                _local_rank(
+                binding.prefill_rank * p_mapping.tp + shard if binding.prefill_rank is not None else _local_rank(
                     (p_mapping.dp, p_mapping.pp, p_mapping.ep, p_mapping.tp),
                     (0, p_mapping.pp - 1, 0, shard),
                 ),
             )
             dst_rank = rank_id(
                 instance_id(binding.decode_instance),
-                _local_rank(
+                binding.decode_rank * d_mapping.tp + shard if binding.decode_rank is not None else _local_rank(
                     (d_mapping.dp, d_mapping.pp, d_mapping.ep, d_mapping.tp),
                     (0, 0, 0, shard),
                 ),

@@ -18,7 +18,7 @@ from pathlib import Path
 from .bridge import FlowEngine, UnifiedClock, load_default_library
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
-from .config import load_scenario
+from .config import BindingConfig, load_scenario
 from .execution import ComputeProfile, load_compute_profile
 from .kv import KvGeometry
 from .network import GatePolicy, KvStartGate, NetworkObserver
@@ -73,15 +73,16 @@ def run(args: argparse.Namespace) -> int:
     bindings = {item.request: item for item in bundle.scenario.bindings}
     policy = bundle.active_policy
     joint = policy.binding_mode == "window"
+    round_robin = policy.binding_mode == "rank_round_robin"
     current_stage = args.stage in ("K", "L", "M")
     deploy = tuple(bundle.instance(item.value) for item in layout.instances)
-    if joint:
+    if joint or round_robin:
         if bindings:
-            raise SystemExit("window mode requires an empty scenario.bindings list")
+            raise SystemExit(f"{policy.binding_mode} requires an empty scenario.bindings list")
         prefill_instance = next((item for item in deploy if item.role == "prefill"), None)
         decode_instance = next((item for item in deploy if item.role == "decode"), None)
         if prefill_instance is None or decode_instance is None:
-            raise SystemExit("window mode requires prefill and decode instances")
+            raise SystemExit(f"{policy.binding_mode} requires prefill and decode instances")
     else:
         if not bindings:
             raise SystemExit("scenario has no fixed P/D bindings; stage G requires them")
@@ -139,6 +140,7 @@ def run(args: argparse.Namespace) -> int:
         kv_after_prefill=kv_after_prefill,
         kv_block_bytes=policy.kv_block_bytes,
         ep_batching=bundle.scenario.ep_batching,
+        fixed_binding_label=policy.binding_mode if round_robin else "fixed",
     )
 
     workload = bundle.active_workload
@@ -194,7 +196,7 @@ def run(args: argparse.Namespace) -> int:
             ):
                 raise SystemExit("binding prefixes must map known request IDs to nonempty identical-prompt labels")
         joint_binder = WindowBinder(
-            pipeline=pipeline, clock=clock, observer=observer, predictor=make_predictor(),
+            pipeline=pipeline, clock=clock, observer=observer,
             policy=WindowPolicy(
                 window_ns=time_to_ns(policy.binding_window_ms, "ms"),
                 max_wait_ns=time_to_ns(policy.binding_max_wait_ms, "ms"),
@@ -205,6 +207,17 @@ def run(args: argparse.Namespace) -> int:
             ),
             limits=request_limits,
         )
+
+    if round_robin:
+        # Stable sort preserves trace order for simultaneous arrivals.
+        prefill_ranks = sorted((layout.rank(prefill_id, rank) for rank in range(prefill_instance.parallel.attention_ranks)),
+                               key=lambda worker: (worker.node, worker.local_rank))
+        decode_ranks = sorted((layout.rank(decode_id, rank) for rank in range(decode_instance.parallel.attention_ranks)),
+                              key=lambda worker: (worker.node, worker.local_rank))
+        for i, request in enumerate(sorted(workload.requests, key=workload.arrival_ns)):
+            p = prefill_ranks[i % len(prefill_ranks)]
+            d = decode_ranks[i % len(decode_ranks)]
+            bindings[request.id] = BindingConfig(request.id, prefill_id, decode_id, p.local_rank, d.local_rank)
 
     for request in workload.requests:
         binding = bindings.get(request.id)
@@ -218,6 +231,8 @@ def run(args: argparse.Namespace) -> int:
             decode_instance=binding.decode_instance if binding else "",
             deadline_ns=None if timeout_ns is None else arrival + timeout_ns,
             prefix=prefixes.get(request.id),
+            prefill_rank=binding.prefill_rank if binding else None,
+            decode_rank=binding.decode_rank if binding else None,
         )
         if joint_binder is not None:
             joint_binder.submit(spec)
@@ -235,6 +250,8 @@ def run(args: argparse.Namespace) -> int:
                 max_output_tokens=request.max_output_tokens,
                 prefill_instance=bindings[request.id].prefill_instance,
                 decode_instance=bindings[request.id].decode_instance,
+                prefill_rank=bindings[request.id].prefill_rank,
+                decode_rank=bindings[request.id].decode_rank,
             )
             for request in workload.requests
         ]
@@ -482,7 +499,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("--binding-early-ns", type=int, default=0)
     run_parser.add_argument("--binding-dispatch-ns", type=int, default=0)
-    run_parser.add_argument("--binding-budget", type=int, default=64)
+    run_parser.add_argument(
+        "--binding-budget", type=int, default=64,
+        help="detailed pair estimates per request before falling back to the remaining candidates",
+    )
     run_parser.add_argument("--binding-no-protection", action="store_true")
     run_parser.add_argument("--binding-prefixes", help="JSON request-to-identical-prompt labels")
     run_parser.set_defaults(func=run)

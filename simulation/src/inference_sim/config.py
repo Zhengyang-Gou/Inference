@@ -112,7 +112,7 @@ SUPPORTED_KINDS = (
 _SOURCE_TYPES = ("synthetic", "public_model_card", "measured", "derived", "assumed")
 _DTYPES = ("fp32", "fp16", "bf16", "fp8_e4m3", "fp8_e5m2", "int8")
 _GATE_MODES = ("ready", "fifo", "slo")
-_BINDING_MODES = ("fixed", "window")
+_BINDING_MODES = ("fixed", "window", "rank_round_robin")
 
 _MISSING = object()
 
@@ -420,10 +420,29 @@ class GpuConfig:
 
 
 @dataclass(frozen=True)
+class NicConfig:
+    id: str
+    gpus: tuple[int, ...]
+    leaf: str
+    bandwidth_gbps: float
+    latency_us: float
+
+    def ports(self, node: str) -> tuple[str, str]:
+        return f"{node}/{self.id}:tx", f"{node}/{self.id}:rx"
+
+    def to_document(self) -> dict:
+        return {
+            "id": self.id, "gpus": list(self.gpus), "leaf": self.leaf,
+            "bandwidth_gbps": self.bandwidth_gbps, "latency_us": self.latency_us,
+        }
+
+
+@dataclass(frozen=True)
 class NodeConfig:
     id: str
     rack: str
     gpus: tuple[GpuConfig, ...]
+    nics: tuple[NicConfig, ...] = ()
 
     def gpu(self, index: int) -> GpuConfig:
         for item in self.gpus:
@@ -436,6 +455,7 @@ class NodeConfig:
             "id": self.id,
             "rack": self.rack,
             "gpus": [gpu.to_document() for gpu in self.gpus],
+            **({"nics": [nic.to_document() for nic in self.nics]} if self.nics else {}),
         }
 
 
@@ -470,15 +490,39 @@ class TopologyConfig:
                 return node
         raise KeyError(node_id)
 
+    @property
+    def fabric_switches(self) -> tuple[str, ...]:
+        return self.switches + tuple(port for node in self.nodes for nic in node.nics for port in nic.ports(node.id))
+
+    @property
+    def fabric_links(self) -> tuple[LinkConfig, ...]:
+        links = list(self.links)
+        for node in self.nodes:
+            for nic in node.nics:
+                tx, rx = nic.ports(node.id)
+                links.extend((
+                    LinkConfig(tx, nic.leaf, nic.bandwidth_gbps, nic.latency_us),
+                    LinkConfig(nic.leaf, rx, nic.bandwidth_gbps, nic.latency_us),
+                ))
+                for gpu in nic.gpus:
+                    endpoint = f"{node.id}/gpu{gpu}"
+                    # One physical NIC has a shared uplink per direction. Split
+                    # its ports so a pair cannot use the NIC as an on-node switch.
+                    links.extend((
+                        LinkConfig(endpoint, tx, nic.bandwidth_gbps, 0),
+                        LinkConfig(rx, endpoint, nic.bandwidth_gbps, 0),
+                    ))
+        return tuple(links)
+
     def link(self, src: str, dst: str) -> LinkConfig:
-        for link in self.links:
+        for link in self.fabric_links:
             if link.src == src and link.dst == dst:
                 return link
         raise KeyError((src, dst))
 
     @property
     def directed_link_count(self) -> int:
-        return len(self.links)
+        return len(self.fabric_links)
 
     def to_document(self) -> dict:
         doc = {
@@ -666,12 +710,16 @@ class BindingConfig:
     request: str
     prefill_instance: str
     decode_instance: str
+    prefill_rank: int | None = None
+    decode_rank: int | None = None
 
     def to_document(self) -> dict:
         return {
             "request": self.request,
             "prefill_instance": self.prefill_instance,
             "decode_instance": self.decode_instance,
+            **({"prefill_rank": self.prefill_rank, "decode_rank": self.decode_rank}
+               if self.prefill_rank is not None else {}),
         }
 
 
@@ -1061,6 +1109,43 @@ def _validate_endpoint(text: str, topology_nodes: Mapping[str, NodeConfig], ctx:
     return text
 
 
+def _parse_nics(raw: Any, gpus: Sequence[GpuConfig], ctx: _Ctx) -> tuple[NicConfig, ...]:
+    nics = []
+    ids: set[str] = set()
+    assigned: set[int] = set()
+    expected = {gpu.index for gpu in gpus}
+    for i, raw_nic in enumerate(_require_list(raw, ctx.child("nics"), min_len=1) or ()):
+        path = ctx.index("nics", i)
+        doc = _require_object(raw_nic, path)
+        if doc is None:
+            continue
+        _reject_extra(doc, ("id", "gpus", "leaf", "bandwidth_gbps", "latency_us"), path)
+        name = _identifier(_required(doc, "id", path), path.child("id"), "node")
+        leaf = _identifier(_required(doc, "leaf", path), path.child("leaf"), "node")
+        bandwidth = _positive_number(_required(doc, "bandwidth_gbps", path), path.child("bandwidth_gbps"))
+        delay = _optional(doc, "latency_us", 0.5, path, "NIC access propagation default")
+        latency = 0.0 if type(delay) in (int, float) and delay == 0 else _positive_number(delay, path.child("latency_us"))
+        slots = []
+        for j, value in enumerate(_require_list(_required(doc, "gpus", path), path.child("gpus"), min_len=1) or ()):
+            index = _integer(value, path.index("gpus", j), minimum=0)
+            if index is None:
+                continue
+            if index not in expected or index in assigned:
+                path.error(ErrorCode.CONFIG_INVALID_DOCUMENT, f"{path.path}.gpus",
+                           "NIC must reference a local GPU assigned only once", str(index))
+            assigned.add(index)
+            slots.append(index)
+        if name is not None and (name in ids or "/" in name or ":" in name):
+            path.error(ErrorCode.CONFIG_INVALID_DOCUMENT, f"{path.path}.id", "invalid or duplicate NIC ID", name)
+        if name is not None and leaf is not None and bandwidth is not None and latency is not None and slots:
+            ids.add(name)
+            nics.append(NicConfig(name, tuple(slots), leaf, bandwidth, latency))
+    if assigned != expected:
+        ctx.error(ErrorCode.CONFIG_INVALID_DOCUMENT, f"{ctx.path}.nics", "each GPU needs one NIC assignment",
+                  f"missing GPU IDs: {sorted(expected - assigned)}")
+    return tuple(nics)
+
+
 def parse_topology(doc: Mapping[str, Any], ctx: _Ctx) -> TopologyConfig | None:
     header = _parse_header(doc, ctx, "topology", _TOPOLOGY_FIELDS)
     if header is None:
@@ -1082,7 +1167,7 @@ def parse_topology(doc: Mapping[str, Any], ctx: _Ctx) -> TopologyConfig | None:
                 node_doc = _require_object(item, node_ctx)
                 if node_doc is None:
                     continue
-                _reject_extra(node_doc, ("id", "rack", "gpus"), node_ctx)
+                _reject_extra(node_doc, ("id", "rack", "gpus", "nics"), node_ctx)
                 node_identifier = _required(node_doc, "id", node_ctx)
                 if node_identifier is _MISSING:
                     continue
@@ -1145,7 +1230,8 @@ def parse_topology(doc: Mapping[str, Any], ctx: _Ctx) -> TopologyConfig | None:
                                 continue
                             gpus.append(GpuConfig(index=index, memory_bytes=memory))
                 if rack is not None and gpus:
-                    nodes.append(NodeConfig(id=node_name, rack=rack, gpus=tuple(gpus)))
+                    nics = _parse_nics(node_doc["nics"], gpus, node_ctx) if "nics" in node_doc else ()
+                    nodes.append(NodeConfig(id=node_name, rack=rack, gpus=tuple(gpus), nics=nics))
 
     node_map = {node.id: node for node in nodes}
     # If the node block already failed, endpoint resolution would only emit
@@ -1164,6 +1250,12 @@ def parse_topology(doc: Mapping[str, Any], ctx: _Ctx) -> TopologyConfig | None:
                                  "switch must be a distinct plain identifier", switch)
                 continue
             switches.add(switch)
+
+    nic_leaves = {nic.leaf for node in nodes for nic in node.nics}
+    for leaf in sorted(nic_leaves - switches):
+        ctx.error(ErrorCode.CONFIG_UNRESOLVED_REFERENCE, "topology.nodes.nics.leaf",
+                  "NIC must connect to a declared switch", leaf)
+    attached = {f"{node.id}/gpu{gpu}" for node in nodes for nic in node.nics for gpu in nic.gpus}
 
     links_raw = _optional(doc, "links", [], ctx, "schema default")
     links: list[LinkConfig] = []
@@ -1202,6 +1294,11 @@ def parse_topology(doc: Mapping[str, Any], ctx: _Ctx) -> TopologyConfig | None:
                         _validate_endpoint(src_text, node_map, link_ctx.child("src"))
                     if dst_text not in switches:
                         _validate_endpoint(dst_text, node_map, link_ctx.child("dst"))
+                if ((src_text in attached and dst_text in nic_leaves)
+                        or (dst_text in attached and src_text in nic_leaves)):
+                    link_ctx.error(ErrorCode.CONFIG_INVALID_DOCUMENT, link_ctx.path,
+                                   "a GPU with NIC placement must not link directly to a leaf",
+                                   f"{src_text} -> {dst_text}")
                 key = (src_text, dst_text)
                 if key in seen_links:
                     link_ctx.error(
@@ -1666,7 +1763,7 @@ def parse_scenario(doc: Mapping[str, Any], ctx: _Ctx) -> ScenarioConfig | None:
                     continue
                 _reject_extra(
                     binding_doc,
-                    ("request", "prefill_instance", "decode_instance"),
+                    ("request", "prefill_instance", "decode_instance", "prefill_rank", "decode_rank"),
                     binding_ctx,
                 )
                 req_raw = _required(binding_doc, "request", binding_ctx)
@@ -1688,7 +1785,14 @@ def parse_scenario(doc: Mapping[str, Any], ctx: _Ctx) -> ScenarioConfig | None:
                     )
                     continue
                 seen_requests.add(req)
-                bindings.append(BindingConfig(request=req, prefill_instance=p_inst, decode_instance=d_inst))
+                has_ranks = "prefill_rank" in binding_doc or "decode_rank" in binding_doc
+                p_rank = d_rank = None
+                if has_ranks:
+                    p_rank = _integer(_required(binding_doc, "prefill_rank", binding_ctx),
+                                      binding_ctx.child("prefill_rank"), minimum=0)
+                    d_rank = _integer(_required(binding_doc, "decode_rank", binding_ctx),
+                                      binding_ctx.child("decode_rank"), minimum=0)
+                bindings.append(BindingConfig(req, p_inst, d_inst, p_rank, d_rank))
 
     run_raw = _optional(doc, "run", {"drain_timeout_ms": 60000.0}, ctx, "schema default")
     drain_timeout = None
@@ -2034,8 +2138,9 @@ STAGE_CAPABILITIES: Mapping[str, Capabilities] = MappingProxyType(
             note="stage L evaluates the stage K execution and scheduling paths",
         ),
         "M": Capabilities(
-            stage="M", kv_gate_modes=("ready", "fifo", "slo"), max_ep=32, max_dp=32, prediction=True,
-            note="multi-hop fabric and fixed pairs of TP1 MoE expert groups",
+            stage="M", binding_modes=("fixed", "rank_round_robin", "window"),
+            kv_gate_modes=("ready", "fifo", "slo"), max_ep=32, max_dp=32, prediction=True,
+            note="multi-hop fabric and rank binding for TP1 MoE expert groups",
         ),
         "E": Capabilities(
             stage="E",
@@ -2341,7 +2446,8 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
                 )
 
     workload = bundle.active_workload
-    slo_optional = bundle.stage == "M" and bundle.active_policy.kv_gate_mode == "ready"
+    slo_optional = (bundle.stage == "M" and bundle.active_policy.kv_gate_mode == "ready"
+                    and bundle.active_policy.binding_mode != "window")
     if workload.slo is None and not slo_optional:
         ctx.error(
             ErrorCode.CONFIG_MISSING_FIELD,
@@ -2409,6 +2515,14 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
                 "decode side must reference a decode instance",
                 f"{d_instance.id} has role {d_instance.role}",
             )
+        for role, instance, rank in (("prefill", p_instance, binding.prefill_rank),
+                                     ("decode", d_instance, binding.decode_rank)):
+            path = f"scenario.bindings.{binding.request}.{role}_rank"
+            if bundle.stage == "M" and bundle.active_policy.binding_mode == "fixed" and rank is None:
+                ctx.error(ErrorCode.CONFIG_MISSING_FIELD, path, "Stage M fixed binding requires explicit P and D ranks")
+            if rank is not None and instance is not None and rank >= instance.parallel.attention_ranks:
+                ctx.error(ErrorCode.CONFIG_OUT_OF_RANGE, path,
+                          "rank must exist in the selected Attention instance", str(rank))
         bound.add(binding.request)
 
     if bundle.scenario.ep_batching is not None and any(
@@ -2428,6 +2542,9 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
                 "fixed binding requires one binding per request",
                 f"unbound requests: {missing}",
             )
+    elif bundle.stage == "M" and bound:
+        ctx.error(ErrorCode.CONFIG_INVALID_DOCUMENT, "scenario.bindings",
+                  "dynamic rank binding requires an empty bindings list")
 
     # 3. Duplicate request ids across loaded workloads are allowed (one active
     #    workload per run), but ids within a workload were already checked.
@@ -2437,12 +2554,24 @@ def _validate_moe_run(bundle: ScenarioBundle, ctx: _Ctx) -> None:
     instances = [item for dep in bundle.deployments.values() for item in dep.instances]
     if len(bundle.topologies) != 1:
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "topology", "stage M requires one physical fabric")
+    if bundle.active_policy.binding_mode != "fixed" and any(
+        not item.parallel.shared_attention_ep for item in instances
+    ):
+        ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "policy.binding.mode",
+                  "dynamic rank binding requires shared Attention/EP in Stage M")
     if sorted(item.role for item in instances) != ["decode", "prefill"]:
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "deployment", "stage M requires one P and one D group")
     if len({(item.parallel.ep, item.parallel.shared_attention_ep) for item in instances}) > 1:
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "deployment",
                   "P and D expert groups require equal sizes and the same attention layout")
     for item in instances:
+        topology = bundle.topologies.get(item.topology)
+        if topology is not None:
+            without_nics = {node.id for node in topology.nodes if not node.nics}
+            missing_nics = [placement.node for placement in item.placement if placement.node in without_nics]
+            if missing_nics:
+                ctx.error(ErrorCode.CONFIG_MISSING_FIELD, f"deployment.instance.{item.id}.placement",
+                          "Stage M requires explicit node NIC placement", ", ".join(missing_nics))
         model = bundle.models.get(item.model)
         shape = item.parallel
         if (model is None or model.moe is None or shape.ep < 2 or model.moe.experts % shape.ep

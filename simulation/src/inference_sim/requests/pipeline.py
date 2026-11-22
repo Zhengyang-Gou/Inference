@@ -31,7 +31,6 @@ from ..contracts import (
     batch_id,
     kv_block_id,
 )
-from ..execution.experts import attention_rank
 from ..execution.profile import MeasuredComputeProfile
 from ..execution import BatchSpec
 from ..kv import KvGeometry, KvObject, KvTransaction
@@ -59,6 +58,8 @@ class RequestSpec:
     decode_instance: str
     deadline_ns: int | None = None
     prefix: str | None = None
+    prefill_rank: int | None = None
+    decode_rank: int | None = None
 
 
 @dataclass
@@ -102,6 +103,7 @@ class FixedBindingPipeline:
         kv_after_prefill: bool = False,
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
+        fixed_binding_label: str = "fixed",
     ) -> None:
         if kv_after_prefill and gate is not None:
             raise ValueError("whole-prefill KV transfer requires ready mode")
@@ -114,6 +116,7 @@ class FixedBindingPipeline:
         self.log = log
         self.gate = gate
         self.kv_after_prefill = kv_after_prefill
+        self.fixed_binding_label = fixed_binding_label
         if kv_block_bytes is not None and (
             not isinstance(kv_block_bytes, int) or isinstance(kv_block_bytes, bool) or kv_block_bytes <= 0
         ):
@@ -181,17 +184,48 @@ class FixedBindingPipeline:
         return record
 
     def _validate_spec(self, spec: RequestSpec) -> None:
-        for role, name in (("prefill", spec.prefill_instance), ("decode", spec.decode_instance)):
+        if (spec.prefill_rank is None) != (spec.decode_rank is None):
+            raise SimulationError([
+                _diag(ErrorCode.REQ_UNKNOWN_BINDING, "request.ranks", "both P and D ranks must be specified together")
+            ])
+        for role, name, rank in (
+            ("prefill", spec.prefill_instance, spec.prefill_rank),
+            ("decode", spec.decode_instance, spec.decode_rank),
+        ):
             runtime = self.runtimes.get(name)
             if runtime is None or runtime.instance.role != role:
                 raise SimulationError([
                     _diag(ErrorCode.REQ_UNKNOWN_BINDING, f"request.{role}_instance",
                           f"binding names a {role} instance the pipeline does not own", name)
                 ])
-            if runtime.instance.parallel.tp != self.geometry.shards:
+            parallel = runtime.instance.parallel
+            if rank is None and parallel.attention_ranks > 1:
+                raise SimulationError([
+                    _diag(ErrorCode.REQ_UNKNOWN_BINDING, f"request.{role}_rank",
+                          "a multi-rank Attention instance requires an explicit rank")
+                ])
+            if rank is not None and (
+                type(rank) is not int or not 0 <= rank < parallel.attention_ranks
+            ):
+                raise SimulationError([
+                    _diag(ErrorCode.REQ_UNKNOWN_BINDING, f"request.{role}_rank",
+                          "explicit rank must exist in the selected Attention instance", str(rank))
+                ])
+            if parallel.tp != self.geometry.shards:
                 raise SimulationError([
                     _diag(ErrorCode.REQ_INCOMPATIBLE_LAYOUT, "request.shards",
                           "KV shards must match tensor parallelism", name)
+                ])
+
+        if spec.prefill_rank is not None and spec.max_output_tokens > 1:
+            prefill = self.runtimes[spec.prefill_instance]
+            decode = self.runtimes[spec.decode_instance]
+            src = prefill.gpu_of_shard(0, selected_rank=spec.prefill_rank).value
+            dst = decode.gpu_of_shard(0, selected_rank=spec.decode_rank).value
+            if not self.layout.fabric.hops(src, dst):
+                raise SimulationError([
+                    _diag(ErrorCode.REQ_INCOMPATIBLE_LAYOUT, "request.ranks",
+                          "KV source and destination ranks need a directed fabric route", f"{src} -> {dst}")
                 ])
 
     @staticmethod
@@ -199,8 +233,20 @@ class FixedBindingPipeline:
         return RequestRecord(
             id=spec.id, arrival_ns=spec.arrival_ns, prompt_tokens=spec.prompt_tokens,
             max_output_tokens=spec.max_output_tokens, prefill_instance=spec.prefill_instance,
-            decode_instance=spec.decode_instance,
+            decode_instance=spec.decode_instance, prefill_rank=spec.prefill_rank, decode_rank=spec.decode_rank,
         )
+
+    def _rank_placements(self, spec: RequestSpec) -> dict:
+        if spec.prefill_rank is None:
+            return {}
+        placements = {}
+        for role, name, owner in (
+            ("prefill", spec.prefill_instance, spec.prefill_rank),
+            ("decode", spec.decode_instance, spec.decode_rank),
+        ):
+            binding = self.layout.ranks[self.runtimes[name].rank_for_shard(0, selected_rank=owner)]
+            placements.update({f"{role}_rank": owner, f"{role}_node": binding.node, f"{role}_gpu": binding.gpu.value})
+        return placements
 
     def _schedule_deadline(self, record: RequestRecord, spec: RequestSpec) -> None:
         if spec.deadline_ns is not None:
@@ -226,9 +272,10 @@ class FixedBindingPipeline:
             EventKind.BINDING_COMMIT,
             request=record.identity,
             payload={
-                "mode": "fixed",
+                "mode": self.fixed_binding_label,
                 "prefill": record.prefill_instance,
                 "decode": record.decode_instance,
+                **self._rank_placements(spec),
             },
             callback=lambda: self._start_prefill(record, spec),
         )
@@ -252,6 +299,7 @@ class FixedBindingPipeline:
             if spec.arrival_ns > now or (spec.deadline_ns is not None and spec.deadline_ns <= dispatch_ns):
                 raise ValueError(f"invalid admission times for {spec.id}")
             records[spec.id] = self._record(spec)
+            records[spec.id].dispatch_ns = dispatch_ns
         try:
             self._reserve_group(specs, shared=True, tag=f"/admit-{version}")
         except SimulationError as exc:
@@ -266,7 +314,8 @@ class FixedBindingPipeline:
             self.clock.schedule_at(
                 now, EventKind.BINDING_COMMIT, request=record.identity,
                 payload={"mode": "window", "prefill": spec.prefill_instance,
-                         "decode": spec.decode_instance, "dispatch_ns": dispatch_ns},
+                         "decode": spec.decode_instance, "dispatch_ns": dispatch_ns,
+                         **self._rank_placements(spec)},
             )
             self.clock.schedule_at(
                 dispatch_ns, event_class=EventClass.DECIDE,
@@ -285,7 +334,8 @@ class FixedBindingPipeline:
                 prefill = self.runtimes[spec.prefill_instance]
                 decode = self.runtimes[spec.decode_instance]
                 owner = f"prefill:{spec.prefill_instance}:{spec.id}"
-                key = (spec.prefill_instance, spec.prefix, spec.prompt_tokens, prefill.rank_for_shard(0, spec.id))
+                key = (spec.prefill_instance, spec.prefix, spec.prompt_tokens,
+                       prefill.rank_for_shard(0, selected_rank=spec.prefill_rank))
                 group = shared_sources.get(key) if shared and spec.prefix else None
                 if group is None:
                     tx = KvTransaction(prefill.catalog, owner=owner)
@@ -293,7 +343,7 @@ class FixedBindingPipeline:
                     for layer in prefill.layers:
                         for shard in range(self.geometry.shards):
                             tx.open(instance=spec.prefill_instance, layer=layer, shard=shard,
-                                    domain=self._domain(prefill, shard, spec.id), tokens=spec.prompt_tokens,
+                                    domain=self._domain(prefill, shard, spec.prefill_rank), tokens=spec.prompt_tokens,
                                     tag=spec.id + tag, kind="prefix" if shared and spec.prefix else "request")
                     if shared and spec.prefix:
                         shared_sources[key] = tx
@@ -313,7 +363,7 @@ class FixedBindingPipeline:
                     for layer in decode.layers:
                         for shard in range(self.geometry.shards):
                             obj = tx.open(instance=spec.decode_instance, layer=layer, shard=shard,
-                                          domain=self._domain(decode, shard, spec.id), tokens=capacity_tokens,
+                                          domain=self._domain(decode, shard, spec.decode_rank), tokens=capacity_tokens,
                                           tag=spec.id + tag)
                             destinations[spec.id, layer, shard] = obj
         except Exception:
@@ -341,7 +391,7 @@ class FixedBindingPipeline:
         key = f"{record.id}/p"
         batch = BatchSpec(
             id=f"{key}{offset}" if offset else key, stage=0, tokens=record.prompt_tokens - offset,
-            phase="prefill", attention_rank=attention_rank(record.id, runtime.instance.parallel.attention_ranks),
+            phase="prefill", attention_rank=record.prefill_rank or 0,
             prefill_routing_key=key if self.ep_batching.prefill_tokens_per_rank is not None else None,
         )
         self._enqueue_batch(runtime, record, batch)
@@ -403,6 +453,8 @@ class FixedBindingPipeline:
         now = self.clock.now_ns()
         if batch.phase == "prefill":
             self._prefill_batch[batch.id] = record, batch
+            record.prefill_chunk_tokens = batch.tokens
+            record.prefill_layers_done = record.prefill_layers_written = 0
             if record.state is RequestState.PENDING_BINDING:
                 record.move(RequestState.PREFILL_RUNNING, now)
                 self._pending_kv_bytes[record.id] = (
@@ -413,6 +465,8 @@ class FixedBindingPipeline:
                 record.decode_start_ns = now
                 record.move(RequestState.DECODING, now)
             self._decode_batch[batch.id] = record.id
+            record.decode_step_running = True
+            record.decode_layers_done = 0
 
     def _complete_ep_batch(self, runtime: InstanceRuntime) -> None:
         queue = self._ep_queues[runtime.instance.id]
@@ -438,8 +492,8 @@ class FixedBindingPipeline:
             kv_block=kv_block_id(identity), payload=payload,
         )
         operation = prefill.executor.manager.submit_point_to_point(
-            src_rank=prefill.rank_for_shard(shard, record.id),
-            dst_rank=decode.rank_for_shard(shard, record.id),
+            src_rank=prefill.rank_for_shard(shard, selected_rank=record.prefill_rank),
+            dst_rank=decode.rank_for_shard(shard, selected_rank=record.decode_rank),
             bytes_=transfer.nbytes,
             kv=True,
         )
@@ -449,6 +503,14 @@ class FixedBindingPipeline:
         """Prompt KV in chunks that have yet to complete, including unwritten layers."""
         return self._pending_kv_bytes[record.id]
 
+    def queued_kv_transfers(self):
+        """Read KV work that has been produced and has yet to reach the engine."""
+        return self._waiting_transfers.values()
+
+    def submitted_kv_transfers(self):
+        """Read KV work already included in the engine's link counters."""
+        return self._transfer_ops.values()
+
     def _on_gate_start(self, block: KvBlock) -> None:
         self._start_transfer(self._waiting_transfers.pop(block.id))
 
@@ -457,6 +519,7 @@ class FixedBindingPipeline:
         if active is None or active[0].terminal:
             return
         record, member = active
+        record.prefill_layers_written += 1
         offset = member.prefill_token_offset * self.geometry.bytes_per_token_layer_shard
         nbytes = self.geometry.layer_shard_bytes(member.tokens)
         last_chunk = member.prefill_token_offset + member.tokens == record.prompt_tokens
@@ -487,12 +550,16 @@ class FixedBindingPipeline:
         prefill = self.runtimes[record.prefill_instance]
         if prefill.instance.parallel.ep == 1:
             self._on_prefill_kv_written(batch_id, layer, ready_ns)
+        record.prefill_layers_done += 1
         if layer != prefill.layers[-1]:
             return
         self._prefill_batch.pop(batch_id)
         if record.terminal:
             return
         next_offset = member.prefill_token_offset + member.tokens
+        record.prefill_tokens_done = next_offset
+        record.prefill_chunk_tokens = 0
+        record.prefill_layers_done = record.prefill_layers_written = 0
         if next_offset < record.prompt_tokens:
             self._enqueue_prefill(prefill, record, offset=next_offset)
             return
@@ -526,8 +593,10 @@ class FixedBindingPipeline:
                     self.gate.submit(KvBlock(
                         id=transfer.id, request=record_id, layer=layer, shard=shard,
                         nbytes=transfer.nbytes,
-                        hops=self.layout.fabric.hops(prefill.gpu_of_shard(shard, record_id).value,
-                                                     decode.gpu_of_shard(shard, record_id).value),
+                        hops=self.layout.fabric.hops(
+                            prefill.gpu_of_shard(shard, selected_rank=record.prefill_rank).value,
+                            decode.gpu_of_shard(shard, selected_rank=record.decode_rank).value,
+                        ),
                         arrival_ns=ready_ns,
                     ))
 
@@ -627,7 +696,7 @@ class FixedBindingPipeline:
         batch = BatchSpec(
             id=f"{record_id}/d{record.emitted}", stage=0, tokens=1, phase="decode",
             context_tokens=record.prompt_tokens + record.emitted,
-            attention_rank=attention_rank(record_id, decode.instance.parallel.attention_ranks),
+            attention_rank=record.decode_rank or 0,
         )
         self._enqueue_batch(decode, record, batch)
 
@@ -636,8 +705,11 @@ class FixedBindingPipeline:
         if record_id is None:
             return
         record = self.records[record_id]
+        record.decode_layers_done += 1
         if layer != self.runtimes[record.decode_instance].layers[-1]:
             return
+        record.decode_step_running = False
+        record.decode_layers_done = 0
         self._decode_batch.pop(batch_id)
         if record.state is not RequestState.DECODING:
             return
@@ -781,5 +853,5 @@ class FixedBindingPipeline:
             events={"violations": []},
         )
 
-    def _domain(self, runtime: InstanceRuntime, shard: int, request: str) -> str:
-        return self.layout.ranks[runtime.rank_for_shard(shard, request)].memory_domain
+    def _domain(self, runtime: InstanceRuntime, shard: int, rank: int | None) -> str:
+        return self.layout.ranks[runtime.rank_for_shard(shard, selected_rank=rank)].memory_domain

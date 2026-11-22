@@ -9,7 +9,6 @@ from ..communication import CommunicationManager
 from ..config import InstanceConfig, ModelConfig
 from ..contracts import Identity, instance_id, rank_id
 from ..execution import ComputeProfile, StageExecutor
-from ..execution.experts import attention_rank
 from ..kv import KvCatalog, KvGeometry
 from ..resources import MemoryLedger
 
@@ -22,12 +21,14 @@ class InstanceRuntime:
     ledger: MemoryLedger
     layers: tuple[int, ...]
 
-    def rank_for_shard(self, shard: int, request: str | None = None) -> Identity:
-        owner = attention_rank(request, self.instance.parallel.attention_ranks) if request is not None else 0
+    def rank_for_shard(self, shard: int, *, selected_rank: int | None = None) -> Identity:
+        if selected_rank is None and self.instance.parallel.attention_ranks > 1:
+            raise ValueError("a multi-rank Attention instance requires an explicit rank")
+        owner = selected_rank if selected_rank is not None else 0
         return rank_id(instance_id(self.instance.id), self.instance.parallel.tp * owner + shard)
 
-    def gpu_of_shard(self, shard: int, request: str | None = None) -> Identity:
-        return self.executor.layout.ranks[self.rank_for_shard(shard, request)].gpu
+    def gpu_of_shard(self, shard: int, *, selected_rank: int | None = None) -> Identity:
+        return self.executor.layout.ranks[self.rank_for_shard(shard, selected_rank=selected_rank)].gpu
 
 
 def build_instance_runtimes(
