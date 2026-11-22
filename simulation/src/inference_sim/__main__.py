@@ -62,9 +62,17 @@ def run(args: argparse.Namespace) -> int:
     fabric = layout.fabric
     engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count)
     fabric.start(engine)
-    log = EventLog(run_id=f"run-{run_dir.name}", config_digest=bundle.digest)
-    log.begin_run(payload={"scenario": scenario_path.name, "stage": bundle.stage})
-    clock = UnifiedClock(engine, log=log, flow_prefix="g")
+    summary_only = getattr(args, "summary_only", False)
+    max_clock_steps = getattr(args, "max_clock_steps", 1_000_000)
+    if max_clock_steps < 1:
+        raise SystemExit("--max-clock-steps requires a positive integer")
+    if summary_only and (args.stage != "M" or getattr(args, "predict", False)):
+        raise SystemExit("--summary-only requires Stage M without --predict")
+    log = None if summary_only else EventLog(run_id=f"run-{run_dir.name}", config_digest=bundle.digest)
+    if log is not None:
+        log.begin_run(payload={"scenario": scenario_path.name, "stage": bundle.stage})
+    engine.ledger.retain_records = not summary_only
+    clock = UnifiedClock(engine, log=log, flow_prefix="g", collect_details=not summary_only)
     manager = CommunicationManager(clock=clock, layout=layout, library_path=planner_lib)
 
     domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
@@ -117,6 +125,10 @@ def run(args: argparse.Namespace) -> int:
             gate_window = time_to_ns(policy.kv_budget_window_ms, "ms")
     gate_policy = None
     observer = NetworkObserver(engine, layout)
+    if summary_only:
+        from .metrics.moe_traffic import CompactTraffic
+
+        compact_traffic = CompactTraffic(manager, observer, run_dir / "progress.json")
     if gate_window:
         explicit_gate = bool(getattr(args, "gate_window_ns", None))
         gate_policy = GatePolicy(
@@ -267,13 +279,16 @@ def run(args: argparse.Namespace) -> int:
             },
         )
 
-    report = pipeline.run()
-    log.end_run(clock.now_ns())
+    report = pipeline.run(max_clock_steps=max_clock_steps)
+    if log is not None:
+        log.end_run(clock.now_ns())
 
     write_json(
         run_dir / "config_snapshot.json",
         {
             "scenario": bundle.snapshot(),
+            "max_clock_steps": max_clock_steps,
+            "summary_only": summary_only,
             "layout": layout.snapshot(),
             "profile": profile.to_document(),
             "geometry": geometry.to_document(),
@@ -296,27 +311,34 @@ def run(args: argparse.Namespace) -> int:
                     )
                     + "\n"
                 )
-    with (run_dir / "results" / "event_log.jsonl").open("w", encoding="utf-8") as handle:
-        for event in log.events:
-            handle.write(
-                json.dumps(
-                    {
-                        "seq": event.seq,
-                        "sim_time_ns": event.sim_time_ns,
-                        "kind": event.kind.value,
-                        "request": event.request.token if event.request else None,
-                        "kv_block": event.kv_block.token if event.kv_block else None,
-                        "batch": event.batch.token if event.batch else None,
-                        "layer": event.layer.token if event.layer else None,
-                        "operation": event.operation.token if event.operation else None,
-                        "payload": event.as_dict()["payload"],
-                    },
-                    sort_keys=True,
+    if log is not None:
+        with (run_dir / "results" / "event_log.jsonl").open("w", encoding="utf-8") as handle:
+            for event in log.events:
+                handle.write(
+                    json.dumps(
+                        {
+                            "seq": event.seq,
+                            "sim_time_ns": event.sim_time_ns,
+                            "kind": event.kind.value,
+                            "request": event.request.token if event.request else None,
+                            "kv_block": event.kv_block.token if event.kv_block else None,
+                            "batch": event.batch.token if event.batch else None,
+                            "layer": event.layer.token if event.layer else None,
+                            "operation": event.operation.token if event.operation else None,
+                            "payload": event.as_dict()["payload"],
+                        },
+                        sort_keys=True,
+                    )
+                    + "\n"
                 )
-                + "\n"
-            )
 
-    violations = report.events.get("violations", [])
+    violations = list(report.events.get("violations", []))
+    if summary_only:
+        violations.extend(clock.violations)
+        violations.extend(engine.ledger.errors)
+        violations.extend(manager.violations)
+        for runtime in runtimes.values():
+            violations.extend(runtime.executor.violations())
     incomplete = [record.id for record in report.requests if not record.terminal]
     failed = [
         record.id for record in report.requests if record.state.value in ("cancelled", "timed_out")
@@ -332,6 +354,8 @@ def run(args: argparse.Namespace) -> int:
         "cancelled_or_timed_out": failed,
         "tokens": sum(record.emitted for record in report.requests),
         "simulated_time_ns": clock.now_ns(),
+        "clock_steps": clock.step_count,
+        "max_clock_steps": max_clock_steps,
         "complete": report.complete and not rejected,
         "violations": violations,
         "ledger": ledger.snapshot(),
@@ -339,14 +363,17 @@ def run(args: argparse.Namespace) -> int:
     }
     if current_stage:
         summary["engine"] = engine.stats()
-        summary["ledger_peaks"] = {
-            domain: max((entry["occupied_bytes"] + entry["reserved_bytes"]
-                         for entry in ledger.audit() if entry["domain"] == domain), default=0)
-            for domain in ledger.domains
-        }
+        audit = ledger.audit()
+        peaks = dict.fromkeys(ledger.domains, 0)
+        for entry in audit:
+            domain = entry["domain"]
+            peaks[domain] = max(peaks[domain], entry["occupied_bytes"] + entry["reserved_bytes"])
+        summary["ledger_peaks"] = peaks
         summary["rejected"] = rejected
-        write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
-    if args.stage == "M":
+        write_json(run_dir / "results" / "ledger_audit.json", audit)
+    if summary_only:
+        write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(clock.now_ns()))
+    elif args.stage == "M":
         from .metrics.moe_traffic import write_moe_traffic
 
         write_json(run_dir / "results" / "expert_exchanges.json", [operation.to_document()
@@ -472,6 +499,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--build-dir", required=True, help="directory holding the flowSim libraries")
     run_parser.add_argument("--stage", default="G", help="capability stage to load the scenario under")
     run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
+    run_parser.add_argument("--max-clock-steps", type=int, default=1_000_000,
+                            help="maximum number of unified clock advances for this run")
+    run_parser.add_argument("--summary-only", action="store_true",
+                            help="retain Stage M request metrics and aggregate network traffic")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
     run_parser.add_argument("--gate-window-ns", type=int, default=None,

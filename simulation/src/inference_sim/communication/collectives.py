@@ -160,6 +160,8 @@ class CommunicationManager:
         )
         self._planners: dict[str, tuple[SimCclPlanner, tuple[Identity, ...]]] = {}
         self.operations: list[Operation] = []
+        self._finished_operations: set[str] = set()
+        self._finished_flows = 0
         self.by_id: dict[str, Operation] = {}
         self.flows: dict[int, OperationFlow] = {}
         self._waiting: dict[str, list[str]] = {}
@@ -273,7 +275,7 @@ class CommunicationManager:
                 ]
             )
         for dep in deps:
-            if dep not in self.by_id:
+            if dep not in self.by_id and dep not in self._finished_operations:
                 raise SimulationError(
                     [
                         _diag(
@@ -334,10 +336,11 @@ class CommunicationManager:
             flows=tuple(flows),
             deps=tuple(deps),
         )
-        self.operations.append(operation)
+        if self.clock.collect_details:
+            self.operations.append(operation)
         self.by_id[op_id] = operation
 
-        pending = [dep for dep in deps if self.by_id[dep].state != "done"]
+        pending = [dep for dep in deps if dep not in self._finished_operations and self.by_id[dep].state != "done"]
         if pending:
             operation.state = "waiting"
             self._waiting[op_id] = pending
@@ -527,7 +530,8 @@ class CommunicationManager:
                               algorithm=100, protocol=0, group_type=0)
         operation = Operation(op_id, operation_id(op_id), group_id, op, total, plan,
                               tuple(flows), state="ready")
-        self.operations.append(operation)
+        if self.clock.collect_details:
+            self.operations.append(operation)
         self.by_id[op_id] = operation
         self.clock.schedule_at(self.clock.now_ns(), event_class=EventClass.DECIDE,
                                callback=lambda: self._submit_ready(operation))
@@ -584,7 +588,7 @@ class CommunicationManager:
                     ]
                 )
         for dep in deps:
-            if dep not in self.by_id:
+            if dep not in self.by_id and dep not in self._finished_operations:
                 raise SimulationError(
                     [
                         _diag(
@@ -645,10 +649,11 @@ class CommunicationManager:
             deps=tuple(deps),
             kv=kv,
         )
-        self.operations.append(operation)
+        if self.clock.collect_details:
+            self.operations.append(operation)
         self.by_id[op_id] = operation
 
-        pending = [dep for dep in deps if self.by_id[dep].state != "done"]
+        pending = [dep for dep in deps if dep not in self._finished_operations and self.by_id[dep].state != "done"]
         if pending:
             operation.state = "waiting"
             self._waiting[op_id] = pending
@@ -681,12 +686,12 @@ class CommunicationManager:
         if operation.completed > operation.expected:
             self.violations.append(f"operation {operation.id} completed too many flows")
             return
-        now = self.clock.now_ns()
-        self.clock.schedule_at(
-            now,
-            event_class=EventClass.DECIDE,
-            callback=lambda: self._submit_ready(operation),
-        )
+        if operation.plan.edges:
+            self.clock.schedule_at(
+                self.clock.now_ns(),
+                event_class=EventClass.DECIDE,
+                callback=lambda: self._submit_ready(operation),
+            )
         if operation.completed == operation.expected:
             operation.state = "done"
             operation.finish_ns = finish_ns
@@ -706,12 +711,18 @@ class CommunicationManager:
             for listener in self._completion_listeners:
                 listener(operation)
             self._release_waiters(operation.id)
+            if not self.clock.collect_details:
+                self._finished_operations.add(operation.id)
+                self._finished_flows += len(operation.flows)
+                for item in operation.flows:
+                    self.flows.pop(item.global_flow, None)
+                self.by_id.pop(operation.id)
 
     def _release_waiters(self, finished_id: str) -> None:
         for op_id, deps in list(self._waiting.items()):
             if finished_id not in deps:
                 continue
-            remaining = [dep for dep in deps if self.by_id[dep].state != "done"]
+            remaining = [dep for dep in deps if dep not in self._finished_operations and self.by_id[dep].state != "done"]
             if remaining:
                 self._waiting[op_id] = remaining
                 continue
@@ -726,6 +737,16 @@ class CommunicationManager:
     # ------------------------------------------------------------------ #
 
     def stats(self) -> dict:
+        if not self.clock.collect_details:
+            return {
+                "operations": self._operation_seq,
+                "operations_done": len(self._finished_operations),
+                "operations_waiting": len(self._waiting),
+                "flows_submitted": self._flow_seq,
+                "flows_finished": self._finished_flows,
+                "max_tag": self._flow_seq,
+                "violations": list(self.violations),
+            }
         states = collections.Counter(operation.state for operation in self.operations)
         submitted_flows = sum(1 for flow in self.flows.values() if flow.submit_ns is not None)
         finished_flows = sum(1 for flow in self.flows.values() if flow.finish_ns is not None)

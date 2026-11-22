@@ -843,8 +843,8 @@ class FixedBindingPipeline:
     # Driving and reporting
     # ------------------------------------------------------------------ #
 
-    def run(self) -> PipelineReport:
-        self.clock.drain()
+    def run(self, *, max_clock_steps: int = 1_000_000) -> PipelineReport:
+        self.clock.drain(max_steps=max_clock_steps)
         return self.report()
 
     def report(self) -> PipelineReport:

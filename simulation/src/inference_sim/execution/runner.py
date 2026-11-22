@@ -216,7 +216,10 @@ class StageExecutor:
 
         from .vidur_adapter import stage_queue
         self._ready_queue = stage_queue()
-        self._plans: list[ExecutionPlan] = []
+        self._plans: dict[int, ExecutionPlan] = {}
+        self._plan_ids: set[str] = set()
+        self._segments_left: dict[int, int] = {}
+        self._plan_count = 0
         self._nodes: dict[str, _Node] = {}
         self._order: list[_Node] = []
         self._runs: list[SegmentRun] = []
@@ -332,7 +335,7 @@ class StageExecutor:
                     )
                 ]
             )
-        if any(plan.batch.id == batch.id for plan in self._plans):
+        if batch.id in self._plan_ids:
             raise SimulationError(
                 [
                     _diag(
@@ -364,8 +367,12 @@ class StageExecutor:
             stage_send=stage_send,
             members=members,
         )
-        index = len(self._plans)
-        self._plans.append(plan)
+        index = self._plan_count
+        self._plan_count += 1
+        self._plan_ids.add(batch.id)
+        self._plans[index] = plan
+        if not self.clock.collect_details:
+            self._segments_left[index] = len(plan.segments)
         for segment in plan.segments:
             ranks = ()
             if segment.is_compute:
@@ -422,7 +429,8 @@ class StageExecutor:
             wait_ns=wait_ns,
         )
         node.run = run
-        self._runs.append(run)
+        if self.clock.collect_details:
+            self._runs.append(run)
 
         if segment.kind is SegmentKind.LAYER_JOIN:
             self.clock.schedule_at(now, event_class=EventClass.SETTLE,
@@ -514,6 +522,7 @@ class StageExecutor:
                     hook(member.id, node.segment.layer, now)
         self._emit_layer_ready(node)
         self._after_compute(node)
+        self._discard_finished_plan(node)
         self._dispatch()
 
     def _emit_layer_ready(self, node: _Node) -> None:
@@ -535,14 +544,15 @@ class StageExecutor:
                 "terminal": node.segment.id,
             },
         )
-        self._layers.append(
-            LayerReady(
-                batch=plan.batch.id,
-                layer=node.segment.layer,
-                ready_ns=now,
-                terminal=node.segment.id,
+        if self.clock.collect_details:
+            self._layers.append(
+                LayerReady(
+                    batch=plan.batch.id,
+                    layer=node.segment.layer,
+                    ready_ns=now,
+                    terminal=node.segment.id,
+                )
             )
-        )
         for member in plan.members or (plan.batch,):
             for hook in self._layer_hooks:
                 hook(member.id, node.segment.layer, now)
@@ -571,7 +581,7 @@ class StageExecutor:
             self._release_on[successor.segment.id] = parked + node.compute_ranks
 
     def _on_operation_done(self, operation: Operation) -> None:
-        segment_id = self._op_nodes.get(operation.id)
+        segment_id = self._op_nodes.pop(operation.id, None)
         if segment_id is None:
             return
         node = self._nodes[segment_id]
@@ -585,7 +595,21 @@ class StageExecutor:
             node.run.end_ns = now
         self._busy_ranks.difference_update(self._release_on.pop(segment_id, ()))
         self._emit_layer_ready(node)
+        self._discard_finished_plan(node)
         self._dispatch()
+
+    def _discard_finished_plan(self, node: _Node) -> None:
+        if self.clock.collect_details:
+            return
+        index = node.plan_index
+        self._segments_left[index] -= 1
+        if self._segments_left[index]:
+            return
+        del self._segments_left[index]
+        plan = self._plans.pop(index)
+        for segment in plan.segments:
+            del self._nodes[segment.id]
+        self._order = [other for other in self._order if other.plan_index != index]
 
     # ------------------------------------------------------------------ #
     # Driver
@@ -617,8 +641,8 @@ class StageExecutor:
             stage=self.stage,
             overlap=self.overlap,
             profile=self.profile.to_document(),
-            batches=[plan.batch_document() for plan in self._plans],
-            plans=[plan.to_document() for plan in self._plans],
+            batches=[plan.batch_document() for plan in self._plans.values()],
+            plans=[plan.to_document() for plan in self._plans.values()],
             segments=list(self._runs),
             layers=list(self._layers),
             operations=[operation.to_document() for operation in self.manager.operations],

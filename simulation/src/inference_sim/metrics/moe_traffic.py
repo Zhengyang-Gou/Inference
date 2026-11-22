@@ -91,3 +91,77 @@ def write_moe_traffic(
                   for (src, dst), traffic in sorted(links.items())],
         "overlap_scope": "Activation-to-completion intervals of completed flows on the same directed link",
     }
+
+
+class CompactTraffic:
+    """Exact delivered traffic totals and periodic readings of NIC utilization."""
+
+    def __init__(self, manager, observer, progress: Path):
+        from time import perf_counter
+
+        self.clock = manager.clock
+        self.observer = observer
+        self.fabric = manager.layout.fabric
+        self.progress = progress
+        self.by_route = defaultdict(lambda: [0, 0])
+        self.nic_hops = tuple(hop for hop in sorted(self.fabric.links)
+                              if "/nic" in hop[0] or "/nic" in hop[1])
+        self.samples = dict.fromkeys(self.nic_hops, 0)
+        self.saturated = dict.fromkeys(self.nic_hops, 0)
+        self.peaks = dict.fromkeys(self.nic_hops, 0)
+        self.next_sample_ns = 0
+        self.next_progress = perf_counter()
+        self.completed_operations = 0
+        manager.add_completion_listener(self._record)
+
+    def _record(self, operation):
+        from time import perf_counter
+
+        kind = "kv" if operation.kv else operation.op
+        if kind not in ("kv", "ep_dispatch", "ep_combine"):
+            return
+        self.completed_operations += 1
+        for flow in operation.flows:
+            route = kind, flow.src_gpu.value, flow.dst_gpu.value
+            counts = self.by_route[route]
+            counts[0] += 1
+            counts[1] += flow.bytes
+        at = operation.finish_ns
+        if at >= self.next_sample_ns:
+            self.next_sample_ns = at + 25_000_000
+            for hop in self.nic_hops:
+                utilization = self.observer.observe(*hop).utilisation_milli
+                self.samples[hop] += 1
+                self.saturated[hop] += utilization >= 950
+                self.peaks[hop] = max(self.peaks[hop], utilization)
+        wall = perf_counter()
+        if wall >= self.next_progress:
+            self.next_progress = wall + 20
+            data = {"simulated_ns": at, "clock_steps": self.clock.step_count,
+                    "completed_operations": self.completed_operations}
+            pending = self.progress.with_suffix(".tmp")
+            pending.write_text(json.dumps(data) + "\n")
+            pending.replace(self.progress)
+
+    def to_document(self, duration_ns):
+        flows = defaultdict(int)
+        links = defaultdict(lambda: defaultdict(int))
+        for (kind, src, dst), (count, size) in self.by_route.items():
+            flows[kind] += count
+            for hop in self.fabric.hops(src, dst):
+                category = "kv" if kind == "kv" else "ep"
+                links[hop][f"{category}_flows"] += count
+                links[hop][f"{category}_path_bytes"] += size
+        records = []
+        for hop in sorted(links.keys() | self.samples.keys()):
+            src, dst = hop
+            counters = links[hop]
+            bandwidth_gbps = self.fabric.links[hop][1]
+            total = counters["ep_path_bytes"] + counters["kv_path_bytes"]
+            records.append({"src": src, "dst": dst, "nic_samples": self.samples.get(hop),
+                            "saturated_samples": self.saturated.get(hop),
+                            "max_sample_utilisation_milli": self.peaks.get(hop),
+                            "mean_utilization": total * 8 / (bandwidth_gbps * duration_ns) if duration_ns else 0,
+                            **counters})
+        return {"completed_flows": dict(flows), "links": records, "sample_min_spacing_ns": 25_000_000,
+                "sample_scope": "NIC hop share at the first completed operation after each interval"}

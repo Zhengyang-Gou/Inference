@@ -109,8 +109,10 @@ class UnifiedClock:
         log: EventLog | None = None,
         max_events_per_tick: int = 100_000,
         flow_prefix: str = "flow",
+        collect_details: bool = True,
     ) -> None:
         self.engine = engine
+        self.collect_details = collect_details
         self.log = log
         self.max_events_per_tick = max_events_per_tick
         self._tick_guard = TickGuard(max_events_per_tick=max_events_per_tick)
@@ -244,15 +246,13 @@ class UnifiedClock:
         """Submit a flow at the current clock and log it as a FLOW_SUBMIT event."""
 
         now = self.engine.now_ns()
-        identity = self._flow_identities.get(flow_number)
-        if identity is None:
-            identity = make_flow_id(f"{self.flow_prefix}-{flow_number}")
-            self._flow_identities[flow_number] = identity
         if kv:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=True)
         else:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag)
         if self.log is not None:
+            identity = make_flow_id(f"{self.flow_prefix}-{flow_number}")
+            self._flow_identities[flow_number] = identity
             record = self.log.append(
                 now,
                 EventKind.FLOW_SUBMIT,
@@ -275,10 +275,9 @@ class UnifiedClock:
                 f"completion for flow {flow_number} at {finish_ns} is older than clock {current}"
             )
             return
-        identity = self._flow_identities.get(flow_number) or make_flow_id(
-            f"{self.flow_prefix}-{flow_number}"
-        )
-        self._flow_identities[flow_number] = identity
+        identity = self._flow_identities.pop(flow_number, None)
+        if identity is None and self.log is not None:
+            identity = make_flow_id(f"{self.flow_prefix}-{flow_number}")
         self.schedule_at(
             finish_ns,
             EventKind.FLOW_COMPLETE,
@@ -299,9 +298,9 @@ class UnifiedClock:
             return None
         return heapq.heappop(self._heap)[3]
 
-    def _execute(self, event: PyEvent) -> dict:
+    def _execute(self, event: PyEvent) -> dict | None:
         if event.kind is not None and self.log is not None:
-            cause = self._flow_submit_records.get(event.payload.get("flow_number")) if event.kind is EventKind.FLOW_COMPLETE else None
+            cause = self._flow_submit_records.pop(event.payload.get("flow_number"), None) if event.kind is EventKind.FLOW_COMPLETE else None
             self.log.append(
                 event.time_ns,
                 event.kind,
@@ -319,6 +318,8 @@ class UnifiedClock:
                 hook(flow_number, event.time_ns)
         if event.callback is not None:
             event.callback()
+        if not self.collect_details:
+            return None
         return {
             "kind": event.kind.value if event.kind is not None else None,
             "event_class": event.event_class.name,
@@ -337,7 +338,9 @@ class UnifiedClock:
                     continue
                 break
             self._tick_guard.observe(time_ns)
-            processed.append(self._execute(event))
+            detail = self._execute(event)
+            if detail is not None:
+                processed.append(detail)
         return tuple(processed)
 
     def step(self) -> StepRecord | None:
@@ -361,7 +364,7 @@ class UnifiedClock:
                     )
                 ]
             )
-        completions_before = len(self.engine.ledger.records)
+        completions_before = self.engine.ledger.callbacks
         self.engine.advance_to_ns(target)
         self._last_time = target
         after = self.engine.now_ns()
@@ -377,7 +380,7 @@ class UnifiedClock:
                 ]
             )
         python_events = self._drain_tick(target)
-        completions = len(self.engine.ledger.records) - completions_before
+        completions = self.engine.ledger.callbacks - completions_before
 
         if next_python == target and next_network == target:
             source = "both"
@@ -396,10 +399,11 @@ class UnifiedClock:
             completion_count=completions,
             next_python_ns=self._peek_python_ns(),
             next_network_ns=self.engine.next_event_ns(),
-            network_stats=self._engine_counters(),
+            network_stats=self._engine_counters() if self.collect_details else {},
         )
         self._step_index += 1
-        self.steps.append(record)
+        if self.collect_details:
+            self.steps.append(record)
         self._last_time = target
         return record
 
@@ -421,7 +425,8 @@ class UnifiedClock:
             record = self.step()
             if record is None:
                 return records
-            records.append(record)
+            if self.collect_details:
+                records.append(record)
         raise SimulationError(
             [
                 Diagnostic(
@@ -471,10 +476,15 @@ class UnifiedClock:
             record = self.step()
             if record is None:  # pragma: no cover - guarded by candidates above
                 return records
-            records.append(record)
+            if self.collect_details:
+                records.append(record)
 
-    def drain(self) -> list[StepRecord]:
-        return self.run()
+    def drain(self, *, max_steps: int = 1_000_000) -> list[StepRecord]:
+        return self.run(max_steps=max_steps)
+
+    @property
+    def step_count(self) -> int:
+        return self._step_index
 
     # ------------------------------------------------------------------ #
 

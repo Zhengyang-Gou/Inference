@@ -171,6 +171,8 @@ class CompletionLedger:
     counts: dict[int, int] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
     _last_finish: int = 0
+    retain_records: bool = True
+    callbacks: int = 0
 
     def record(self, flow_id: int, finish_ns: int) -> None:
         if not isinstance(flow_id, int) or flow_id <= 0:
@@ -181,8 +183,10 @@ class CompletionLedger:
                 f"completion time went backwards: {finish_ns} < {self._last_finish}"
             )
         self._last_finish = finish_ns
-        self.counts[flow_id] = self.counts.get(flow_id, 0) + 1
-        self.records.append({"flow_id": flow_id, "finish_ns": finish_ns})
+        self.callbacks += 1
+        if self.retain_records:
+            self.counts[flow_id] = self.counts.get(flow_id, 0) + 1
+            self.records.append({"flow_id": flow_id, "finish_ns": finish_ns})
 
     def count_of(self, flow_id: int) -> int:
         return self.counts.get(flow_id, 0)
