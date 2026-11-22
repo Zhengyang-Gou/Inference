@@ -22,14 +22,14 @@
 - 推理与调度源码位于 `simulation/src/inference_sim/`，C++ 在线桥接位于 flowSim 后端的 `bridge/`。模板和性能数据分别在 `simulation/configs/`、`simulation/profiles/`。目录职责见 `simulation/docs/inference/directory_layout.md`。
 - 原 SimGrid 主线的源码、开发步骤文档、验收记录及测试产物已由 SimAI 替换，不恢复旧 `simulation/simgrid/` 或沿用其已验收结论。
 - 旧 joint_scheduling、flow-level-simulation、third_party 及旧 outputs/work/artifacts 测试流程已按用户要求删除，不恢复这些目录和旧任务编号流程。
-- 保留现有 simai 环境和 Git 历史。提交和推送前核对 `git status` 与待推提交范围，并告知用户。
+- 保留现有 simai 环境和 Git 历史。提交前核对 `git status` 与实际变更范围。
 
 ## 版本控制结构
 
 - `Inference/main` 版本化仿真源码、配置、性能数据、可复用测试脚本和配套开发文档。调度研究方案由本地 `design/` 维护。
 - `simulation/SimCCL/` 收录上游版本 `fd7cd57` 及 flowSim 在线计划器需要的 `getPlanInfo()` 改动。aicb、ns-3-alibabacloud 和 SimAI-CLEM 由根目录的 `.gitmodules` 锁定。检出后执行 `git submodule update --init --recursive`。
 - 时间戳实验目录保留在 s223。运行记录的 `source_manifest.json` 保存实际源码和输入的逐文件哈希；失败与被取代的记录照常留存。
-- 源码在服务器工作区的 `main` 上维护，向 GitHub 的 `origin/main` 发布前核对待推范围。本地结果和方案分别同步到 `experiment-results` 与 `design`，三个分支独立维护。
+- 源码在服务器工作区的 `main` 上提交。本地结果和方案分别在 Mac 上的 `experiment-results` 与 `design` 提交，三个仓库独立维护。
 
 ## 唯一测试目录
 
@@ -48,7 +48,7 @@
 1. 每轮实验结束后，在对应的 `simulation/tests/<运行ID>/publication/` 生成 `report.md` 和 `figures/`。沿用该轮运行 ID，保留原始证据。失败或中止也写报告，没有可绘制的数据时注明。
 2. 报告记录远端原始目录、实际配置和运行状态、关键指标及单位、源码 HEAD 和 `source_manifest.json` 的 SHA256。工作区有改动时注明。按原始数据制图，Markdown 使用相对路径引用图表。
 3. 本地只同步报告和选定图表。收录判据、目录结构和检查方式见结果仓库根目录的 `AGENTS.md`；不满足判据的轮次只留在远端，不复制到本地。
-4. 从本地按任务授权将交付物提交并推送到 `Zhengyang-Gou/Inference` 的 `experiment-results`，核对 GitHub 分支指向的提交。源码主线的发布独立处理。
+4. 从 Mac 按任务授权将交付物提交到本机 `experiment-results`。源码提交在服务器的 `main` 独立完成。
 
 ## 验证与记录
 

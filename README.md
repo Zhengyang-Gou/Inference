@@ -23,6 +23,6 @@ git submodule update --init --recursive
 
 ## 本地资料
 
-- 调度研究方案、方案图和参考资料在本地 `Inference/design/`，同步到 [design](https://github.com/Zhengyang-Gou/Inference/tree/design)。
-- 实验报告和引用的图表在本地 `Inference/result/`，同步到 [experiment-results](https://github.com/Zhengyang-Gou/Inference/tree/experiment-results)。
+- 调度研究方案、方案图和参考资料在本地 `Inference/design/`，由本机 Git 管理。
+- 实验报告和引用的图表在本地 `Inference/result/`，由本机 Git 管理。
 - 原始运行记录保存在服务器的时间戳目录。该目录由 Git 忽略，供回溯和复现使用。
