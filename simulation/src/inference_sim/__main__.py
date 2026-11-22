@@ -63,6 +63,7 @@ def run(args: argparse.Namespace) -> int:
     engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count)
     fabric.start(engine)
     summary_only = getattr(args, "summary_only", False)
+    collect_kv_details = not getattr(args, "compact_kv_telemetry", False)
     max_clock_steps = getattr(args, "max_clock_steps", 1_000_000)
     if max_clock_steps < 1:
         raise SystemExit("--max-clock-steps requires a positive integer")
@@ -137,7 +138,8 @@ def run(args: argparse.Namespace) -> int:
             collective_reserve_milli=args.gate_reserve_milli,
             max_concurrent_flows=args.gate_concurrency if explicit_gate else policy.kv_concurrency,
         )
-        gate = KvStartGate(observer, gate_policy, on_start=lambda block: None)
+        gate = KvStartGate(observer, gate_policy, on_start=lambda block: None,
+                           collect_details=collect_kv_details)
 
     pipeline = FixedBindingPipeline(
         clock=clock,
@@ -190,7 +192,7 @@ def run(args: argparse.Namespace) -> int:
                 poll_interval_ns=int(getattr(args, "gate_slo_poll_ms", 1.0) * 1_000_000),
                 request_limits=request_limits,
             ),
-            clock=clock, pipeline=pipeline, gate=gate,
+            clock=clock, pipeline=pipeline, gate=gate, collect_details=collect_kv_details,
         )
 
     prefixes = {}
@@ -503,6 +505,8 @@ def build_parser() -> argparse.ArgumentParser:
                             help="maximum number of unified clock advances for this run")
     run_parser.add_argument("--summary-only", action="store_true",
                             help="retain Stage M request metrics and aggregate network traffic")
+    run_parser.add_argument("--compact-kv-telemetry", action="store_true",
+                            help="aggregate KV gate decisions and ranking telemetry")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
     run_parser.add_argument("--gate-window-ns", type=int, default=None,

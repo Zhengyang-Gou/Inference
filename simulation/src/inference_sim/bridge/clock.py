@@ -327,21 +327,22 @@ class UnifiedClock:
             "payload": dict(event.payload),
         }
 
-    def _drain_tick(self, time_ns: int) -> tuple[dict, ...]:
+    def _drain_tick(self, time_ns: int) -> tuple[tuple[dict, ...], int | None]:
         processed: list[dict] = []
         while True:
-            if self.engine.next_event_ns() == time_ns:
+            next_network = self.engine.next_event_ns()
+            if next_network == time_ns:
                 self.engine.advance_to_ns(time_ns)
+                next_network = self.engine.next_event_ns()
             event = self._pop_due(time_ns)
             if event is None:
-                if self.engine.next_event_ns() == time_ns:
+                if next_network == time_ns:
                     continue
-                break
+                return tuple(processed), next_network
             self._tick_guard.observe(time_ns)
             detail = self._execute(event)
             if detail is not None:
                 processed.append(detail)
-        return tuple(processed)
 
     def step(self) -> StepRecord | None:
         """Advance to the next instant and process both sides; None when idle."""
@@ -379,7 +380,7 @@ class UnifiedClock:
                     )
                 ]
             )
-        python_events = self._drain_tick(target)
+        python_events, following_network = self._drain_tick(target)
         completions = self.engine.ledger.callbacks - completions_before
 
         if next_python == target and next_network == target:
@@ -398,7 +399,7 @@ class UnifiedClock:
             python_events=python_events,
             completion_count=completions,
             next_python_ns=self._peek_python_ns(),
-            next_network_ns=self.engine.next_event_ns(),
+            next_network_ns=following_network,
             network_stats=self._engine_counters() if self.collect_details else {},
         )
         self._step_index += 1

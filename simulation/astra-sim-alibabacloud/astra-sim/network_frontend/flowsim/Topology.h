@@ -55,6 +55,8 @@ class Topology {
   int devices_count_,npus_count_;
   std::vector<std::shared_ptr<Device>> devices_;
   std::map<LinkKey,std::shared_ptr<Link>> links_;
+  // Keep the same directed-link order as links_ for max-min tie breaking.
+  std::map<LinkKey,Link*> active_links_;
   mutable std::map<LinkKey,std::vector<int>> routes_;
   std::map<Chunk*,std::unique_ptr<Chunk>> owned_;
   std::map<uint64_t,Chunk*> active_;

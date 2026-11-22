@@ -20,6 +20,7 @@ own successor start before its data is available.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from heapq import heappop, heappush
 from typing import Sequence
 
 from ..bridge.clock import UnifiedClock
@@ -154,6 +155,8 @@ class ExecutionReport:
 class _Node:
     plan_index: int
     segment: Segment
+    order: int
+    remaining_deps: int
     state: str = "pending"
     start_ns: int | None = None
     end_ns: int | None = None
@@ -214,8 +217,9 @@ class StageExecutor:
         self.tp_group = tp_group
         self.overlap = overlap
 
-        from .vidur_adapter import stage_queue
-        self._ready_queue = stage_queue()
+        self._ready: list[tuple[int, _Node]] = []
+        self._successors: dict[str, list[_Node]] = {}
+        self._next_node_order = 0
         self._plans: dict[int, ExecutionPlan] = {}
         self._plan_ids: set[str] = set()
         self._segments_left: dict[int, int] = {}
@@ -384,10 +388,15 @@ class StageExecutor:
                     ranks = (segment.attention_rank,)
                 else:
                     ranks = (batch.attention_rank,)
-            node = _Node(plan_index=index, segment=segment, compute_ranks=ranks)
+            node = _Node(index, segment, self._next_node_order, len(segment.deps),
+                         compute_ranks=ranks)
+            self._next_node_order += 1
             self._nodes[segment.id] = node
             self._order.append(node)
-            self._ready_queue.append(node)
+            for dep in segment.deps:
+                self._successors.setdefault(dep, []).append(node)
+            if not node.remaining_deps:
+                heappush(self._ready, (node.order, node))
         if self._dispatched:
             self.clock.schedule_at(self.clock.now_ns(), event_class=EventClass.DECIDE,
                                    callback=self._dispatch)
@@ -397,18 +406,24 @@ class StageExecutor:
     # Dispatch
     # ------------------------------------------------------------------ #
 
-    def _deps_done(self, node: _Node) -> bool:
-        return all(self._nodes[dep].state == "done" for dep in node.segment.deps)
+    def _release_successors(self, node: _Node) -> None:
+        for successor in self._successors.pop(node.segment.id, ()):
+            successor.remaining_deps -= 1
+            if not successor.remaining_deps:
+                heappush(self._ready, (successor.order, successor))
 
     def _dispatch(self) -> None:
-        def eligible(node):
-            return (node.state == "pending" and self._deps_done(node)
-                    and self._busy_ranks.isdisjoint(node.compute_ranks))
-        while True:
-            node = self._ready_queue.pop_ready(eligible)
-            if node is None:
-                return
-            self._start(node)
+        blocked = []
+        while self._ready:
+            entry = heappop(self._ready)
+            _, node = entry
+            if self._busy_ranks.isdisjoint(node.compute_ranks):
+                self._start(node)
+            else:
+                # Starting other nodes in this pass cannot release a busy rank.
+                blocked.append(entry)
+        for entry in blocked:
+            heappush(self._ready, entry)
 
     def _start(self, node: _Node) -> None:
         now = self.clock.now_ns()
@@ -522,6 +537,7 @@ class StageExecutor:
                     hook(member.id, node.segment.layer, now)
         self._emit_layer_ready(node)
         self._after_compute(node)
+        self._release_successors(node)
         self._discard_finished_plan(node)
         self._dispatch()
 
@@ -595,6 +611,7 @@ class StageExecutor:
             node.run.end_ns = now
         self._busy_ranks.difference_update(self._release_on.pop(segment_id, ()))
         self._emit_layer_ready(node)
+        self._release_successors(node)
         self._discard_finished_plan(node)
         self._dispatch()
 

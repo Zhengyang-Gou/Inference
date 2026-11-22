@@ -141,7 +141,11 @@ void Topology::activate(Chunk* chunk) {
     auto owner=std::move(owned_.at(chunk)); owned_.erase(chunk); ids_.erase(chunk); owner->invoke_callback(); return;
   }
   active_[ids_.at(chunk)]=chunk;
-  for(auto key:chunk->get_active_link_keys()) links_.at(key)->active_chunks.push_back(chunk);
+  for (auto key : chunk->get_active_link_keys()) {
+    auto& link = *links_.at(key);
+    if (link.active_chunks.empty()) active_links_.emplace(key, &link);
+    link.active_chunks.push_back(chunk);
+  }
   recalculate();
 }
 void Topology::recalculate() {
@@ -151,8 +155,8 @@ void Topology::recalculate() {
   // then redistribute residual capacity among the remaining unfixed flows.
   std::set<Chunk*> fixed;
   while(fixed.size()<active_.size()) {
-    double minimum=std::numeric_limits<double>::infinity(); std::shared_ptr<Link> bottleneck;
-    for(const auto& edge:links_) {
+    double minimum=std::numeric_limits<double>::infinity(); Link* bottleneck=nullptr;
+    for(const auto& edge:active_links_) {
       double available=edge.second->get_bandwidth(); size_t unfixed=0;
       for(auto* chunk:edge.second->active_chunks) { if(fixed.count(chunk)) available-=chunk->get_rate(); else ++unfixed; }
       if(unfixed) { double share=std::max(0.0,available)/unfixed; if(share<minimum) { minimum=share; bottleneck=edge.second; } }
@@ -160,7 +164,7 @@ void Topology::recalculate() {
     if(!bottleneck || !std::isfinite(minimum) || minimum<=0) throw std::runtime_error("Invalid max-min bandwidth allocation");
     for(auto* chunk:bottleneck->active_chunks) if(!fixed.count(chunk)) { chunk->set_rate(minimum); fixed.insert(chunk); }
   }
-  for(const auto& edge:links_) {
+  for(const auto& edge:active_links_) {
     double total=0; for(auto* chunk:edge.second->active_chunks) total+=chunk->get_rate();
     double excess=total-edge.second->get_bandwidth(); max_capacity_excess_=std::max(max_capacity_excess_,excess);
     if(excess>1e-9*std::max(1.0,edge.second->get_bandwidth())) throw std::runtime_error("flowSim link capacity exceeded");
@@ -176,7 +180,11 @@ void Topology::complete() {
   for(auto it=active_.begin();it!=active_.end();) {
     auto* chunk=it->second;
     if(chunk->get_remaining_size()<=1e-7) {
-      for(auto key:chunk->get_active_link_keys()) links_.at(key)->active_chunks.remove(chunk);
+      for (auto key : chunk->get_active_link_keys()) {
+        auto& link = *active_links_.at(key);
+        link.active_chunks.remove(chunk);
+        if (link.active_chunks.empty()) active_links_.erase(key);
+      }
       done.push_back(std::move(owned_.at(chunk))); owned_.erase(chunk); ids_.erase(chunk); it=active_.erase(it);
     } else ++it;
   }

@@ -93,6 +93,7 @@ class SloKvOrderer:
         clock: UnifiedClock,
         pipeline: FixedBindingPipeline,
         gate: KvStartGate,
+        collect_details: bool = True,
     ) -> None:
         self.policy = policy
         self._clock = clock
@@ -101,6 +102,9 @@ class SloKvOrderer:
         self._decode_costs: dict[tuple[str, int], int] = {}
         self.rankings: list[RankingRecord] = []
         self.polls = 0
+        self._collect_details = collect_details
+        self._ranked_polls = 0
+        self._ordering_wall_ns = 0
         self._next_wake_ns: int | None = None
         gate.set_budget_orderer(self.order)
 
@@ -116,26 +120,29 @@ class SloKvOrderer:
         for block in blocks:
             requests.setdefault(block.request, set()).add(block.hops)
         views = {}
-        scores = []
         if len(requests) > 1:
             views = {
                 request: self._request_score(request, paths, now_ns, budgets)
                 for request, paths in requests.items()
             }
             ordered = sorted(blocks, key=lambda block: (views[block.request]["margin_ns"], block.seq))
+        else:
+            ordered = list(blocks)
+        if self._collect_details:
             scores = [
                 {"block": block.id, "request": block.request, "margin_ns": views[block.request]["margin_ns"]}
                 for block in blocks
-            ]
+            ] if views else []
+            self.rankings.append(RankingRecord(
+                at_ns=now_ns,
+                scores=scores,
+                order=[block.id for block in ordered],
+                request_scores=views,
+                ordering_wall_ns=perf_counter_ns() - start,
+            ))
         else:
-            ordered = list(blocks)
-        self.rankings.append(RankingRecord(
-            at_ns=now_ns,
-            scores=scores,
-            order=[block.id for block in ordered],
-            request_scores=views,
-            ordering_wall_ns=perf_counter_ns() - start,
-        ))
+            self._ranked_polls += bool(views)
+            self._ordering_wall_ns += perf_counter_ns() - start
         self._schedule_wake(now_ns)
         return ordered
 
@@ -185,9 +192,13 @@ class SloKvOrderer:
         self._gate.poll(self._clock.now_ns())
 
     def to_document(self) -> dict:
-        return {
+        document = {
             "mode": "bandwidth_slack",
             "policy": self.policy.to_document(),
             "polls": self.polls,
             "rankings": [record.to_document() for record in self.rankings],
         }
+        if not self._collect_details:
+            document["ranked_polls"] = self._ranked_polls
+            document["ordering_wall_ns"] = self._ordering_wall_ns
+        return document

@@ -6,6 +6,7 @@ to the network engine.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from time import perf_counter_ns
 from typing import Callable, Mapping, Sequence
@@ -110,10 +111,16 @@ class KvStartGate:
         *,
         on_start: Callable[[KvBlock], None],
         orderer: Callable[[Sequence[KvBlock], int], Sequence[KvBlock]] | None = None,
+        collect_details: bool = True,
     ) -> None:
         self.observer = observer
         self.policy = policy
         self._on_start = on_start
+        self._collect_details = collect_details
+        self._decision_counts: Counter[str] = Counter()
+        self._admission_passes = 0
+        self._admission_total_ns = 0
+        self._admission_max_ns = 0
         self._orderer = orderer
         self._budget_orderer: Callable[
             [Sequence[KvBlock], int, Mapping[tuple[str, str], Budget]], Sequence[KvBlock]
@@ -251,7 +258,13 @@ class KvStartGate:
             self._record(now_ns, block, budget, active + 1, True, "granted", path)
             started.append(block)
         self._queue = waiting
-        self._admission_ns.append(perf_counter_ns() - started_at)
+        elapsed = perf_counter_ns() - started_at
+        if self._collect_details:
+            self._admission_ns.append(elapsed)
+        else:
+            self._admission_passes += 1
+            self._admission_total_ns += elapsed
+            self._admission_max_ns = max(self._admission_max_ns, elapsed)
         for block in started:
             self._on_start(block)
         return started
@@ -276,6 +289,9 @@ class KvStartGate:
         path_budgets: tuple[Budget, ...] = (),
     ) -> None:
         self._decision_seq += 1
+        if not self._collect_details:
+            self._decision_counts[reason] += 1
+            return
         self._decisions.append(
             GateDecision(
                 seq=self._decision_seq,
@@ -372,7 +388,7 @@ class KvStartGate:
             "granted": sum(1 for block in self._blocks.values() if block.state in (ACTIVE, DONE)),
             "waiting": len(self._queue),
             "active": sum(1 for block in self._blocks.values() if block.state == ACTIVE),
-            "decisions": len(self._decisions),
+            "decisions": self._decision_seq,
             "granted_bytes": self.granted_bytes(),
             "ordered": self._orderer is not None or self._budget_orderer is not None,
         }
@@ -387,6 +403,14 @@ class KvStartGate:
             "blocks": [block.to_document() for block in self.blocks],
             "decisions": [decision.to_document() for decision in self._decisions],
         }
-        if self._budget_orderer is not None:
+        if not self._collect_details:
+            document["decision_counts"] = dict(self._decision_counts)
+            if self._budget_orderer is not None:
+                document["admission_passes"] = {
+                    "count": self._admission_passes,
+                    "total_wall_ns": self._admission_total_ns,
+                    "max_wall_ns": self._admission_max_ns,
+                }
+        elif self._budget_orderer is not None:
             document["admission_pass_wall_ns"] = list(self._admission_ns)
         return document
