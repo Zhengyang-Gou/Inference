@@ -1,0 +1,13 @@
+kind: policy
+schema_version: 1
+id: rank-round-robin
+source:
+  type: assumed
+  reference: deterministic node and rank order
+binding:
+  mode: rank_round_robin
+kv_gate:
+  mode: ready
+  block_bytes: 1048576
+prediction:
+  enabled: false

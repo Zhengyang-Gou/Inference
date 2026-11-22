@@ -1,0 +1,14 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "moe64-rank-smoke",
+  "source": {"type": "synthetic", "reference": "Stage M rank binding fixture"},
+  "seed": 29,
+  "time_unit": "ms",
+  "arrival_model": "explicit",
+  "slo": "interactive",
+  "requests": [
+    {"id": "first", "arrival": 0, "prompt_tokens": 64, "max_output_tokens": 3},
+    {"id": "second", "arrival": 0.5, "prompt_tokens": 128, "max_output_tokens": 3}
+  ]
+}

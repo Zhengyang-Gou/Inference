@@ -28,7 +28,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from ..bridge.clock import UnifiedClock
 from ..cluster import ClusterLayout
@@ -41,6 +41,9 @@ from ..network import GatePolicy, KvStartGate, NetworkObserver
 from ..requests import FixedBindingPipeline, RequestSpec, build_instance_runtimes
 from ..resources import MemoryLedger
 from .shadow_engine import ShadowFlowEngine
+
+if TYPE_CHECKING:
+    from ..scheduling.kv.slo import SloOrderPolicy
 
 __all__ = [
     "RequestPlan",
@@ -64,6 +67,8 @@ class RequestPlan:
     max_output_tokens: int
     prefill_instance: str
     decode_instance: str
+    prefill_rank: int | None = None
+    decode_rank: int | None = None
 
     def spec(self) -> RequestSpec:
         return RequestSpec(
@@ -73,6 +78,8 @@ class RequestPlan:
             max_output_tokens=self.max_output_tokens,
             prefill_instance=self.prefill_instance,
             decode_instance=self.decode_instance,
+            prefill_rank=self.prefill_rank,
+            decode_rank=self.decode_rank,
         )
 
 
@@ -200,6 +207,7 @@ class _ShadowWorld:
         kv_after_prefill: bool = False,
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
+        slo_policy: SloOrderPolicy | None = None,
     ) -> None:
         fabric = layout.fabric
         self.engine = ShadowFlowEngine(device_count=len(fabric.devices), npu_count=fabric.npu_count)
@@ -248,6 +256,10 @@ class _ShadowWorld:
             kv_block_bytes=kv_block_bytes,
             ep_batching=ep_batching,
         )
+        if slo_policy is not None and self.gate is not None and priority_request is None:
+            from ..scheduling.kv.slo import SloKvOrderer
+
+            SloKvOrderer(policy=slo_policy, clock=self.clock, pipeline=self.pipeline, gate=self.gate)
 
     def submit(self, plan: RequestPlan) -> None:
         self.pipeline.submit(plan.spec())
@@ -285,6 +297,7 @@ class LatencyPredictor:
         kv_after_prefill: bool = False,
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
+        slo_policy: SloOrderPolicy | None = None,
     ) -> None:
         if prefill.model != decode.model or prefill.model != model.id:
             raise SimulationError(
@@ -323,6 +336,7 @@ class LatencyPredictor:
         self._kv_after_prefill = kv_after_prefill
         self._kv_block_bytes = kv_block_bytes
         self._ep_batching = ep_batching
+        self._slo_policy = slo_policy
         self._overlap = overlap
         self.shadow_runs = 0
         self.wall_clock_events = 0
@@ -394,6 +408,7 @@ class LatencyPredictor:
             kv_after_prefill=self._kv_after_prefill,
             kv_block_bytes=self._kv_block_bytes,
             ep_batching=self._ep_batching,
+            slo_policy=self._slo_policy,
         )
         self.shadow_runs += 1
         try:

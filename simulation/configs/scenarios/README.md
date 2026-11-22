@@ -17,3 +17,9 @@ PYTHONPATH=src python -m inference_sim.config check configs/scenarios/stage-c-sm
 阶段 M 的 [Qwen3-235B-A22B 场景](qwen3-235b-64gpu-ready.json) 使用 64 GPU、固定 P/D 各 Attention DP32 / EP32、KV 就绪即发。各侧的两个并行维度共享 32 张卡。默认加载 Vidur AICB 的 H20 经验计算模型。运行时加 `--kv-after-prefill` 可对照 Prefill 结束后整块发送。模型来源和适用范围见 [计算性能数据](../../profiles/compute/README.md)。
 
 `run.ep_batching` 配置 P、D 独立的 EP 队列。空闲组有就绪请求时发起下一轮。用 `prefill_requests_per_rank` 和 `decode_requests_per_rank` 分别限制每个 Attention rank 的请求数。Qwen3 场景的 `prefill_tokens_per_rank` 以 4096 作为可调起点，长 prompt 的剩余 token 回队等待后续轮次。去掉 token 上限可对照整条 Prefill。Decode 的请求在 KV 到齐后入队，每轮处理 1 个 token。Prefill 写完当前分块在某层的 KV 后，策略按 KV 字节块大小调度发送该范围。
+
+## Stage M 的 rank 绑定
+
+[Qwen3 rank 窗口场景](qwen3-235b-64gpu-rank-window.json) 使用 8 NIC/节点、同一对 DP32/EP32 实例和两条短请求验证入口。Stage M 固定模式的每条 `bindings` 必须同时填写 `prefill_rank` 和 `decode_rank`，两边 rank 可独立指定。使用 `window` 或 `rank_round_robin` 时，场景的 `bindings` 留空。
+
+实际绑定可通过 `BINDING_COMMIT` 事件中的 rank、node、GPU 核查。窗口调度还写出 `binding_decisions.json`，其中包含候选与已采用的 KV 路径。场景可选用 [每节点 1、2、4 或 8 张 400G NIC](../topologies/README.md#stage-m-的-nic-接入)。SLO 门控可通过 `--gate-mode slo --gate-window-ns 1350000` 单独开启。

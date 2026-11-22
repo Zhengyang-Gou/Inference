@@ -1,0 +1,15 @@
+kind: policy
+schema_version: 1
+id: rank-window
+source:
+  type: assumed
+  reference: windowed joint binding on Attention ranks
+binding:
+  mode: window
+  window_ms: 1
+  max_wait_ms: 10
+kv_gate:
+  mode: ready
+  block_bytes: 1048576
+prediction:
+  enabled: true

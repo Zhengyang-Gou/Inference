@@ -5,7 +5,7 @@
   "stage": "M",
   "seed": 29,
   "includes": [
-    "../topologies/leaf-spine-64gpu.json",
+    "../topologies/leaf-spine-64gpu-8nic.json",
     "../models/qwen3-235b-a22b.json",
     "../deployments/pd-ep32-64gpu-qwen3-235b.json",
     "../workloads/moe64-contention-ready.json",
@@ -17,17 +17,23 @@
     {
       "request": "short",
       "prefill_instance": "p0",
-      "decode_instance": "d0"
+      "decode_instance": "d0",
+      "prefill_rank": 18,
+      "decode_rank": 18
     },
     {
       "request": "long-29",
       "prefill_instance": "p0",
-      "decode_instance": "d0"
+      "decode_instance": "d0",
+      "prefill_rank": 18,
+      "decode_rank": 18
     },
     {
       "request": "long-37",
       "prefill_instance": "p0",
-      "decode_instance": "d0"
+      "decode_instance": "d0",
+      "prefill_rank": 18,
+      "decode_rank": 18
     }
   ],
   "run": {

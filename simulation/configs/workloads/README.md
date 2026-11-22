@@ -27,3 +27,5 @@ PYTHONPATH=src python -m inference_sim run \
   --scenario /path/to/new-replay/scenario.json \
   --stage M --build-dir /path/to/flowsim-build --run-dir /path/to/run
 ```
+
+转换脚本默认使用 [Qwen3 rank 窗口场景](../scenarios/qwen3-235b-64gpu-rank-window.json)。`--template` 可以指定其他 Stage M 窗口或 rank 轮询场景。生成的场景继承模板的拓扑、SLO 和绑定策略，P/D rank 在仿真时由调度器选择。

@@ -12,7 +12,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from inference_sim.config import (
-    BindingConfig,
     RequestConfig,
     SourceRef,
     WorkloadConfig,
@@ -23,7 +22,7 @@ from inference_sim.contracts import SimulationError, time_to_ns
 from inference_sim.metrics.runinfo import write_json
 
 
-DEFAULT_TEMPLATE = Path(__file__).resolve().parents[1] / "configs/scenarios/qwen3-235b-64gpu-ready.json"
+DEFAULT_TEMPLATE = Path(__file__).resolve().parents[1] / "configs/scenarios/qwen3-235b-64gpu-rank-window.json"
 
 
 @dataclass(frozen=True, order=True)
@@ -76,10 +75,10 @@ def adapt(args: argparse.Namespace) -> Path:
     template_path = args.template.resolve()
     bundle = load_scenario(template_path, stage="M")
     template = bundle.scenario
-    pairs = {(binding.prefill_instance, binding.decode_instance) for binding in template.bindings}
-    if bundle.active_policy.binding_mode != "fixed" or len(pairs) != 1:
-        raise ValueError("the template must specify a single fixed P/D pair")
-    prefill, decode = pairs.pop()
+    if bundle.active_policy.binding_mode == "fixed":
+        raise ValueError("trace conversion requires a window or rank_round_robin template")
+    prefill = next(instance.id for deployment in bundle.deployments.values()
+                   for instance in deployment.instances if instance.role == "prefill")
     max_context = bundle.model(bundle.instance(prefill).model).max_context_tokens
 
     rows, sha = read_window(args.trace, start_ms=args.start_ms, end_ms=args.end_ms,
@@ -114,7 +113,6 @@ def adapt(args: argparse.Namespace) -> Path:
         profile = relpath((template_path.parent / profile).resolve(), output)
     scenario = replace(
         template, id=f"{template.id}-mooncake", includes=tuple(includes), workload=workload.id,
-        bindings=tuple(BindingConfig(request.id, prefill, decode) for request in requests),
         compute_profile=profile,
     )
     manifest = {

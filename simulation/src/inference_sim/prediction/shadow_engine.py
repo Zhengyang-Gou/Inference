@@ -98,10 +98,11 @@ class _ShadowEventQueue:
 class _Chunk:
     """Port of ``Chunk.cc`` (single route, one completion callback)."""
 
-    __slots__ = ("size", "remaining", "route", "rate", "active_link_keys", "callback")
+    __slots__ = ("size", "remaining", "route", "rate", "active_link_keys", "callback", "kv")
 
-    def __init__(self, size: int, route: tuple[int, ...], callback: Callable[[], None]) -> None:
+    def __init__(self, size: int, route: tuple[int, ...], callback: Callable[[], None], kv: bool) -> None:
         self.size = size
+        self.kv = kv
         self.remaining = float(size)
         self.route = route
         self.rate = 0.0
@@ -116,12 +117,13 @@ class _Chunk:
 
 
 class _Link:
-    __slots__ = ("bandwidth", "latency", "active_chunks")
+    __slots__ = ("bandwidth", "latency", "active_chunks", "kv_submitted_bytes")
 
     def __init__(self, bandwidth: float, latency: float) -> None:
         self.bandwidth = bandwidth
         self.latency = latency
         self.active_chunks: list[_Chunk] = []
+        self.kv_submitted_bytes = 0
 
 
 class _Topology:
@@ -221,16 +223,18 @@ class _Topology:
     # Send / activate / complete
     # ------------------------------------------------------------------ #
 
-    def send(self, size: int, src: int, dst: int, callback: Callable[[], None]) -> None:
+    def send(self, size: int, src: int, dst: int, callback: Callable[[], None], *, kv: bool = False) -> None:
         if self.event_queue is None:
             raise ValueError("shadow topology has no event queue")
         route = tuple(self.route_nodes(src, dst))
-        chunk = _Chunk(size, route, callback)
+        chunk = _Chunk(size, route, callback, kv)
         latency = 0.0
         previous = route[0]
         for node in route[1:]:
             link = self.links[(previous, node)]
             chunk.active_link_keys.append((previous, node))
+            if kv:
+                link.kv_submitted_bytes += size
             latency += link.latency
             previous = node
         self._next_id += 1
@@ -295,11 +299,19 @@ class _Topology:
         share = 0.0
         remaining = 0.0
         active = 0
+        non_kv_share = 0.0
+        remaining_kv = 0.0
+        pending_non_kv = 0.0
         active_ptrs = set()
         for chunk in link.active_chunks:
             active_ptrs.add(id(chunk))
             share += chunk.rate
-            remaining += max(0.0, chunk.remaining - elapsed * chunk.rate)
+            left = max(0.0, chunk.remaining - elapsed * chunk.rate)
+            remaining += left
+            if chunk.kv:
+                remaining_kv += left
+            else:
+                non_kv_share += chunk.rate
             active += 1
         pending = 0.0
         pending_flows = 0
@@ -318,6 +330,10 @@ class _Topology:
             if not uses_link:
                 continue
             pending += chunk.remaining
+            if chunk.kv:
+                remaining_kv += chunk.remaining
+            else:
+                pending_non_kv += chunk.remaining
             pending_flows += 1
         return {
             "bandwidth": link.bandwidth,
@@ -327,6 +343,10 @@ class _Topology:
             "pending": pending,
             "pending_flows": pending_flows,
             "latency_ns": link.latency,
+            "non_kv_share": non_kv_share,
+            "remaining_kv": remaining_kv,
+            "pending_non_kv": pending_non_kv,
+            "kv_submitted_bytes": link.kv_submitted_bytes,
         }
 
 
@@ -475,7 +495,7 @@ class ShadowFlowEngine:
                 "fs_flow_submit", 6, "flow_id was already accepted in this run"
             )
         self._topology.send(
-            bytes_, int(src), int(dst), lambda fn=int(flow_number): self._on_completion(fn)
+            bytes_, int(src), int(dst), lambda fn=int(flow_number): self._on_completion(fn), kv=kv,
         )
         self._accepted.add(flow_number)
         self._submitted += 1
@@ -519,36 +539,45 @@ class ShadowFlowEngine:
             "advances": 0,
         }
 
-    def observe_link(self, src: int, dst: int) -> dict:
-        """Read-only snapshot of one directed link; never advances the engine."""
-
+    def _observe(self, src: int, dst: int) -> dict:
         self._require_alive("fs_engine_observe_link")
         if not 0 <= src < self.device_count or not 0 <= dst < self.device_count:
             raise BridgeError("fs_engine_observe_link", 1, "endpoint outside the device range")
         raw = self._topology.observe_link(src, dst)
         if not raw:
             raise BridgeError("fs_engine_observe_link", 1, "no such directed link")
+        return raw
 
-        def scale_rate(value: float) -> int:
-            if not math.isfinite(value) or value < 0.0:
-                return 0
-            return min(_round_half_away(value * 1000.0), _UINT64_MAX)
+    @staticmethod
+    def _scale(value: float) -> int:
+        if not math.isfinite(value) or value <= 0.0:
+            return 0
+        return min(_round_half_away(value), _UINT64_MAX)
 
-        def scale_bytes(value: float) -> int:
-            if not math.isfinite(value) or value <= 0.0:
-                return 0
-            return min(_round_half_away(value), _UINT64_MAX)
+    def observe_kv_link(self, src: int, dst: int) -> dict:
+        raw = self._observe(src, dst)
+        return {
+            "bandwidth_milli_bytes_per_ns": self._scale(raw["bandwidth"] * 1000.0),
+            "non_kv_milli_bytes_per_ns": self._scale(raw["non_kv_share"] * 1000.0),
+            "pending_non_kv_bytes": self._scale(raw["pending_non_kv"]),
+            "remaining_kv_bytes": self._scale(raw["remaining_kv"]),
+            "kv_submitted_bytes": raw["kv_submitted_bytes"],
+            "latency_ns": _round_half_away(raw["latency_ns"]),
+        }
 
+    def observe_link(self, src: int, dst: int) -> dict:
+        """Read-only snapshot of one directed link; never advances the engine."""
+        raw = self._observe(src, dst)
         return {
             "src": int(src),
             "dst": int(dst),
             "active_flows": raw["active"] + raw["pending_flows"],
             "reserved": 0,
-            "bandwidth_milli_bytes_per_ns": scale_rate(raw["bandwidth"]),
-            "share_milli_bytes_per_ns": scale_rate(raw["share"]),
-            "in_flight_bytes": scale_bytes(raw["remaining"] + raw["pending"]),
+            "bandwidth_milli_bytes_per_ns": self._scale(raw["bandwidth"] * 1000.0),
+            "share_milli_bytes_per_ns": self._scale(raw["share"] * 1000.0),
+            "in_flight_bytes": self._scale(raw["remaining"] + raw["pending"]),
             "latency_ns": _round_half_away(raw["latency_ns"]),
-            "pending_bytes": scale_bytes(raw["pending"]),
+            "pending_bytes": self._scale(raw["pending"]),
             "pending_flows": raw["pending_flows"],
             "reserved2": 0,
         }
