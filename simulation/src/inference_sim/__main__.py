@@ -90,7 +90,8 @@ def run(args: argparse.Namespace) -> int:
 
     fabric = layout.fabric
     engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count,
-                        bandwidth_policy=bandwidth_policy)
+                        bandwidth_policy=bandwidth_policy,
+                        kv_isolated_plane=bool(getattr(args, "kv_isolated_plane", False)))
     if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
         engine.destroy()
         raise SystemExit(f"Stage M requires a flowSim bridge with batch support. Rebuild the library at {bridge_lib}.")
@@ -449,6 +450,8 @@ def build_parser() -> argparse.ArgumentParser:
                             help="extra EP startup time when its path already carries active KV")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
+    run_parser.add_argument("--kv-isolated-plane", action="store_true",
+                            help="route KV flows on a physically isolated duplicate fabric plane (zero EP/KV link sharing)")
     run_parser.add_argument("--gate-window-ns", type=int, default=None,
                             help="enable KV start gating with this byte window (nanoseconds)")
     run_parser.add_argument("--gate-safety-milli", type=int, default=200)

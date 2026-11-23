@@ -295,6 +295,7 @@ class FlowEngine:
         npu_count: int,
         completion_sink: Callable[[int, int], None] | None = None,
         bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
+        kv_isolated_plane: bool = False,
     ) -> None:
         path = Path(library_path)
         if not path.is_file():
@@ -366,7 +367,22 @@ class FlowEngine:
         self._native_callback = self._callback_type(self._on_legacy_completion)
         _integer(device_count, 1, INT32_MAX, "fs_engine_create", "device_count")
         _integer(npu_count, 1, device_count, "fs_engine_create", "npu_count")
-        config = _EngineConfig(device_count, npu_count, 0)
+        self.kv_isolated_plane = bool(kv_isolated_plane)
+        if self.kv_isolated_plane:
+            native_device_count = device_count * 2
+            native_npu_count = npu_count * 2
+            self._ep_map: tuple[int, ...] | None = tuple(
+                d if d < npu_count else d + npu_count for d in range(device_count)
+            )
+            self._kv_map: tuple[int, ...] | None = tuple(
+                d + npu_count if d < npu_count else d + device_count for d in range(device_count)
+            )
+        else:
+            native_device_count = device_count
+            native_npu_count = npu_count
+            self._ep_map = None
+            self._kv_map = None
+        config = _EngineConfig(native_device_count, native_npu_count, 0)
         handle = ctypes.c_void_p()
         self._check(
             "fs_engine_create",
@@ -544,15 +560,21 @@ class FlowEngine:
             raise BridgeError("fs_engine_add_link", 2, "links must be added before start")
         _integer(src, 0, self.device_count - 1, "fs_engine_add_link", "src")
         _integer(dst, 0, self.device_count - 1, "fs_engine_add_link", "dst")
-        spec = _LinkSpec(
-            src=src,
-            dst=dst,
-            bandwidth_gbps=float(bandwidth_gbps),
-            latency_us=float(latency_us),
-            bidirectional=1 if bidirectional else 0,
-            reserved=(ctypes.c_uint8 * 7)(),
-        )
-        self._check("fs_engine_add_link", self._lib.fs_engine_add_link(self._handle, ctypes.byref(spec)))
+        if self.kv_isolated_plane:
+            assert self._ep_map is not None and self._kv_map is not None
+            endpoints = ((self._ep_map[src], self._ep_map[dst]), (self._kv_map[src], self._kv_map[dst]))
+        else:
+            endpoints = ((src, dst),)
+        for mapped_src, mapped_dst in endpoints:
+            spec = _LinkSpec(
+                src=mapped_src,
+                dst=mapped_dst,
+                bandwidth_gbps=float(bandwidth_gbps),
+                latency_us=float(latency_us),
+                bidirectional=1 if bidirectional else 0,
+                reserved=(ctypes.c_uint8 * 7)(),
+            )
+            self._check("fs_engine_add_link", self._lib.fs_engine_add_link(self._handle, ctypes.byref(spec)))
 
     def start(self) -> None:
         self._require_alive("fs_engine_start")
@@ -686,6 +708,11 @@ class FlowEngine:
         ep_operation: int | None = None,
     ) -> None:
         self._require_alive("fs_flow_submit")
+        if self.kv_isolated_plane:
+            dev_map = self._kv_map if kv else self._ep_map
+            assert dev_map is not None
+            src = dev_map[src]
+            dst = dev_map[dst]
         spec = _FlowSpec(*self._flow_fields(flow_id, src, dst, bytes_, tag))
         self._invalidate_network()
         if ep_operation is not None:
@@ -750,6 +777,7 @@ class FlowEngine:
             self._flow_buf = (_FlowSpec * cap)()
             self._flow_buf_cap = cap
         buf = self._flow_buf
+        dev_map = (self._kv_map if kv else self._ep_map) if self.kv_isolated_plane else None
         for idx, (fid, src, dst, nbytes, tag) in enumerate(flows):
             if (
                 type(fid) is not int or fid <= 0 or fid > UINT64_MAX
@@ -759,6 +787,9 @@ class FlowEngine:
                 or type(tag) is not int or tag < INT32_MIN or tag > INT32_MAX
             ):
                 self._flow_fields(fid, src, dst, nbytes, tag)
+            if dev_map is not None:
+                src = dev_map[src]
+                dst = dev_map[dst]
             slot = buf[idx]
             slot.flow_id = fid
             slot.src = src
@@ -792,6 +823,9 @@ class FlowEngine:
     def observe_link(self, src: int, dst: int) -> dict:
         """Read-only snapshot of one directed link; never advances the engine."""
         self._require_alive("fs_engine_observe_link")
+        if self._ep_map is not None:
+            src = self._ep_map[int(src)]
+            dst = self._ep_map[int(dst)]
         raw = self._obs_raw
         self._check(
             "fs_engine_observe_link",
@@ -808,6 +842,9 @@ class FlowEngine:
         self._require_alive("fs_engine_observe_kv_link")
         if not self.supports_kv_observation:
             raise BridgeError("fs_engine_observe_kv_link", 2, "rebuild the flowSim bridge for KV counters")
+        if self._kv_map is not None:
+            src = self._kv_map[int(src)]
+            dst = self._kv_map[int(dst)]
         raw = self._kv_obs_raw
         self._check("fs_engine_observe_kv_link", self._observe_kv(self._handle, src, dst, ctypes.byref(raw)))
         return _kv_obs_to_dict(raw)
@@ -830,9 +867,15 @@ class FlowEngine:
             raise BridgeError("fs_engine_observe_links_batch", 2, "rebuild the flowSim bridge for batch observe")
         self._ensure_obs_buffers(count)
         pair_buf = self._obs_pairs_buf
-        for idx, (src, dst) in enumerate(pairs):
-            pair_buf[2 * idx] = src
-            pair_buf[2 * idx + 1] = dst
+        ep_map = self._ep_map
+        if ep_map is not None:
+            for idx, (src, dst) in enumerate(pairs):
+                pair_buf[2 * idx] = ep_map[src]
+                pair_buf[2 * idx + 1] = ep_map[dst]
+        else:
+            for idx, (src, dst) in enumerate(pairs):
+                pair_buf[2 * idx] = src
+                pair_buf[2 * idx + 1] = dst
         out_buf = self._obs_links_buf
         self._check(
             "fs_engine_observe_links_batch",
@@ -861,9 +904,15 @@ class FlowEngine:
             raise BridgeError("fs_engine_observe_kv_links_batch", 2, "rebuild the flowSim bridge for batch KV observe")
         self._ensure_obs_buffers(count)
         pair_buf = self._obs_pairs_buf
-        for idx, (src, dst) in enumerate(pairs):
-            pair_buf[2 * idx] = src
-            pair_buf[2 * idx + 1] = dst
+        kv_map = self._kv_map
+        if kv_map is not None:
+            for idx, (src, dst) in enumerate(pairs):
+                pair_buf[2 * idx] = kv_map[src]
+                pair_buf[2 * idx + 1] = kv_map[dst]
+        else:
+            for idx, (src, dst) in enumerate(pairs):
+                pair_buf[2 * idx] = src
+                pair_buf[2 * idx + 1] = dst
         out_buf = self._obs_kv_buf
         self._check(
             "fs_engine_observe_kv_links_batch",
