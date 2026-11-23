@@ -14,6 +14,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from random import Random
 
 from .bridge import FlowEngine, UnifiedClock, load_default_library
 from .cluster import build_layout
@@ -84,6 +85,9 @@ def run(args: argparse.Namespace) -> int:
     policy = bundle.active_policy
     joint = policy.binding_mode == "window"
     round_robin = policy.binding_mode == "rank_round_robin"
+    decode_shuffle_seed = getattr(args, "decode_shuffle_seed", None)
+    if decode_shuffle_seed is not None and not round_robin:
+        raise SystemExit("--decode-shuffle-seed requires rank_round_robin binding")
     current_stage = args.stage in ("K", "L", "M")
     deploy = tuple(bundle.instance(item.value) for item in layout.instances)
     if joint or round_robin:
@@ -229,9 +233,15 @@ def run(args: argparse.Namespace) -> int:
                                key=lambda worker: (worker.node, worker.local_rank))
         decode_ranks = sorted((layout.rank(decode_id, rank) for rank in range(decode_instance.parallel.attention_ranks)),
                               key=lambda worker: (worker.node, worker.local_rank))
+        decode_order = decode_ranks
+        shuffle = Random(decode_shuffle_seed) if decode_shuffle_seed is not None else None
         for i, request in enumerate(sorted(workload.requests, key=workload.arrival_ns)):
             p = prefill_ranks[i % len(prefill_ranks)]
-            d = decode_ranks[i % len(decode_ranks)]
+            d_index = i % len(decode_ranks)
+            if shuffle is not None and d_index == 0:
+                decode_order = decode_ranks.copy()
+                shuffle.shuffle(decode_order)
+            d = decode_order[d_index]
             bindings[request.id] = BindingConfig(request.id, prefill_id, decode_id, p.local_rank, d.local_rank)
 
     for request in workload.requests:
@@ -292,6 +302,7 @@ def run(args: argparse.Namespace) -> int:
             "scenario": bundle.snapshot(),
             "max_clock_steps": max_clock_steps,
             "summary_only": summary_only,
+            **({"decode_shuffle_seed": decode_shuffle_seed} if decode_shuffle_seed is not None else {}),
             "layout": layout.snapshot(),
             "profile": profile.to_document(),
             "geometry": geometry.to_document(),
@@ -537,6 +548,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="per-request deadline after arrival; a missed deadline makes the run non-successful",
     )
+    run_parser.add_argument("--decode-shuffle-seed", type=int,
+                            help="shuffle Decode ranks per round under rank_round_robin")
     run_parser.add_argument("--binding-early-ns", type=int, default=0)
     run_parser.add_argument("--binding-dispatch-ns", type=int, default=0)
     run_parser.add_argument(
