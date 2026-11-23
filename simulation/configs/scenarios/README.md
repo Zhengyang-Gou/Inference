@@ -2,7 +2,7 @@
 
 用途：把模型、拓扑、部署、工作负载、SLO 与策略组合成一个可校验场景。现有 `stage-a-smoke.yaml`（A 阶段）与 `stage-c-smoke.yaml`（C 阶段，同一部署，用于映射）。
 
-- `stage` 必须与加载时使用的实现阶段一致；不一致直接拒绝，避免用后期语义解释早期配置。
+- 仿真入口默认使用场景声明的 `stage`。显式指定 `--stage` 时，两者必须一致。
 - `includes` 为相对本文件的路径，按顺序加载；`(kind, id)` 重复即报错。
 - `workload`、`policy` 选择生效文档；`bindings` 给出固定 P/D 对（A 阶段只校验，不派发）。
 - `run.drain_timeout_ms` 是后续排空超时参数，A 阶段仅校验与记录。
@@ -22,4 +22,4 @@ PYTHONPATH=src python -m inference_sim.config check configs/scenarios/stage-c-sm
 
 [Qwen3 rank 窗口场景](qwen3-235b-64gpu-rank-window.json) 使用 8 NIC/节点、同一对 DP32/EP32 实例和两条短请求验证入口。Stage M 固定模式的每条 `bindings` 必须同时填写 `prefill_rank` 和 `decode_rank`，两边 rank 可独立指定。使用 `window` 或 `rank_round_robin` 时，场景的 `bindings` 留空。
 
-实际绑定可通过 `BINDING_COMMIT` 事件中的 rank、node、GPU 核查。窗口调度还写出 `binding_decisions.json`，其中包含候选与已采用的 KV 路径。场景可选用 [每节点 1、2、4 或 8 张 400G NIC](../topologies/README.md#stage-m-的-nic-接入)。SLO 门控可通过 `--gate-mode slo --gate-window-ns 1350000` 单独开启。
+使用 `--full-telemetry` 可在 `BINDING_COMMIT` 事件中核查 rank、node、GPU。轮询绑定可用 `--decode-shuffle-seed` 指定种子，按轮重排 Decode rank。窗口调度还写出 `binding_decisions.json`，其中包含候选与已采用的 KV 路径。场景可选用 [每节点 1、2、4 或 8 张 400G NIC](../topologies/README.md#stage-m-的-nic-接入)。SLO 门控可通过 `--gate-mode slo --gate-window-ns 1350000` 单独开启。

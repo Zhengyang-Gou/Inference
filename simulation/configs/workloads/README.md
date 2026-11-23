@@ -29,5 +29,5 @@ PYTHONPATH=src python scripts/generate_workload.py \
 ```bash
 PYTHONPATH=src python -m inference_sim run \
   --scenario /path/to/new-workload/scenario.json \
-  --stage M --build-dir /path/to/flowsim-build --run-dir /path/to/run
+  --build-dir /path/to/flowsim-build --run-dir /path/to/run
 ```

@@ -2585,7 +2585,7 @@ def _validate_moe_run(bundle: ScenarioBundle, ctx: _Ctx) -> None:
 def load_scenario(
     path: str | Path,
     *,
-    stage: str = "A",
+    stage: str | None = "A",
     validate_supported: bool = True,
 ) -> ScenarioBundle:
     """Load a scenario, its includes, run cross-checks and the capability gate."""
@@ -2597,6 +2597,8 @@ def load_scenario(
     if scenario is None or ctx.diagnostics:
         raise SimulationError(ctx.diagnostics, context=str(scenario_path))
 
+    if stage is None:
+        stage = scenario.stage
     if scenario.stage != stage:
         raise SimulationError(
             [

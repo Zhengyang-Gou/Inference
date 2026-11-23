@@ -46,7 +46,24 @@ def run(args: argparse.Namespace) -> int:
     (run_dir / "logs").mkdir(parents=True, exist_ok=True)
     (run_dir / "results").mkdir(parents=True, exist_ok=True)
 
-    bundle = load_scenario(scenario_path, stage=args.stage)
+    bundle = load_scenario(scenario_path, stage=getattr(args, "stage", None))
+    stage_m = bundle.stage == "M"
+    predict = getattr(args, "predict", False)
+    summary_only = getattr(args, "summary_only", None)
+    if summary_only is None:
+        summary_only = stage_m and not predict
+    if summary_only and (not stage_m or predict):
+        raise SystemExit("--summary-only requires Stage M without --predict")
+    compact_kv_telemetry = getattr(args, "compact_kv_telemetry", None)
+    if compact_kv_telemetry is None:
+        compact_kv_telemetry = summary_only
+    collect_kv_details = not compact_kv_telemetry
+    max_clock_steps = getattr(args, "max_clock_steps", None)
+    if max_clock_steps is None:
+        max_clock_steps = 100_000_000 if stage_m else 1_000_000
+    if max_clock_steps < 1:
+        raise SystemExit("--max-clock-steps requires a positive integer")
+
     kv_after_prefill = getattr(args, "kv_after_prefill", False)
     if kv_after_prefill and (bundle.active_policy.kv_gate_mode != "ready"
                              or getattr(args, "gate_window_ns", None)):
@@ -62,15 +79,10 @@ def run(args: argparse.Namespace) -> int:
 
     fabric = layout.fabric
     engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count)
+    if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
+        engine.destroy()
+        raise SystemExit(f"Stage M requires a flowSim bridge with batch support. Rebuild the library at {bridge_lib}.")
     fabric.start(engine)
-    summary_only = getattr(args, "summary_only", False)
-    compact_kv_telemetry = getattr(args, "compact_kv_telemetry", None)
-    collect_kv_details = not (summary_only if compact_kv_telemetry is None else compact_kv_telemetry)
-    max_clock_steps = getattr(args, "max_clock_steps", 1_000_000)
-    if max_clock_steps < 1:
-        raise SystemExit("--max-clock-steps requires a positive integer")
-    if summary_only and (args.stage != "M" or getattr(args, "predict", False)):
-        raise SystemExit("--summary-only requires Stage M without --predict")
     log = None if summary_only else EventLog(run_id=f"run-{run_dir.name}", config_digest=bundle.digest)
     if log is not None:
         log.begin_run(payload={"scenario": scenario_path.name, "stage": bundle.stage})
@@ -88,7 +100,7 @@ def run(args: argparse.Namespace) -> int:
     decode_shuffle_seed = getattr(args, "decode_shuffle_seed", None)
     if decode_shuffle_seed is not None and not round_robin:
         raise SystemExit("--decode-shuffle-seed requires rank_round_robin binding")
-    current_stage = args.stage in ("K", "L", "M")
+    current_stage = bundle.stage in ("K", "L", "M")
     deploy = tuple(bundle.instance(item.value) for item in layout.instances)
     if joint or round_robin:
         if bindings:
@@ -205,7 +217,7 @@ def run(args: argparse.Namespace) -> int:
         from .contracts import time_to_ns
         from .scheduling.binding import WindowBinder, WindowPolicy
 
-        if getattr(args, "predict", False):
+        if predict:
             raise SystemExit("window mode writes per-decision predictions to binding_decisions.json")
         if args.binding_prefixes:
             prefixes = _read_json(Path(args.binding_prefixes))
@@ -265,7 +277,7 @@ def run(args: argparse.Namespace) -> int:
             pipeline.submit(spec)
 
     prediction = None
-    if getattr(args, "predict", False):
+    if predict:
         predictor = make_predictor()
         candidates = [
             RequestPlan(
@@ -302,6 +314,7 @@ def run(args: argparse.Namespace) -> int:
             "scenario": bundle.snapshot(),
             "max_clock_steps": max_clock_steps,
             "summary_only": summary_only,
+            "compact_kv_telemetry": compact_kv_telemetry,
             **({"decode_shuffle_seed": decode_shuffle_seed} if decode_shuffle_seed is not None else {}),
             "layout": layout.snapshot(),
             "profile": profile.to_document(),
@@ -387,7 +400,7 @@ def run(args: argparse.Namespace) -> int:
         write_json(run_dir / "results" / "ledger_audit.json", audit)
     if summary_only:
         write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(clock.now_ns()))
-    elif args.stage == "M":
+    elif stage_m:
         from .metrics.moe_traffic import write_moe_traffic
 
         write_json(run_dir / "results" / "expert_exchanges.json", [operation.to_document()
@@ -511,12 +524,16 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--scenario", required=True, help="scenario YAML/JSON path")
     run_parser.add_argument("--run-dir", required=True, help="directory for outputs")
     run_parser.add_argument("--build-dir", required=True, help="directory holding the flowSim libraries")
-    run_parser.add_argument("--stage", default="G", help="capability stage to load the scenario under")
+    run_parser.add_argument("--stage", help="capability stage (default: stage declared by the scenario)")
     run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
-    run_parser.add_argument("--max-clock-steps", type=int, default=1_000_000,
-                            help="maximum number of unified clock advances for this run")
-    run_parser.add_argument("--summary-only", action="store_true",
-                            help="retain Stage M request metrics and aggregate network traffic")
+    run_parser.add_argument("--max-clock-steps", type=int,
+                            help="clock step limit (default: 100,000,000 for Stage M, 1,000,000 otherwise)")
+    telemetry = run_parser.add_mutually_exclusive_group()
+    telemetry.add_argument("--summary-only", action="store_true",
+                           help="retain request metrics and aggregate network traffic (Stage M default without --predict)")
+    telemetry.add_argument("--full-telemetry", dest="summary_only", action="store_false",
+                           help="retain per-event and per-flow records")
+    run_parser.set_defaults(summary_only=None)
     kv_telemetry = run_parser.add_mutually_exclusive_group()
     kv_telemetry.add_argument("--compact-kv-telemetry", action="store_true",
                               help="aggregate KV gate decisions and rankings (default with --summary-only)")

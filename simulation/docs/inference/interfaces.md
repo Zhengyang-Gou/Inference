@@ -485,7 +485,9 @@ available    = max(0, usable_bytes - max(observed_in_flight, granted))
 `KvStartGate` 只决定 `KvBlock` 是否可以从 pending 进入 active；`set_start_handler()` 安装真正提交 flowSim 流的回调，完成调用 `complete()`，取消/超时调用 `cancel()`。`GateDecision` 记录时间、瓶颈、额度前后值、并发、请求字节、许可与原因。FIFO 严格按顺序处理：队首不满足预算或并发时停止本轮，不允许后来的块越过。集合通信保护只是软启动余量，flowSim 仍执行 max-min 公平共享，不宣称硬带宽保留或原生优先级。
 
 
-Stage M 的 `--summary-only` 默认聚合 KV 门控和排序记录。`--detailed-kv-telemetry` 显式保留逐次判定与排序，`--compact-kv-telemetry` 可显式选择聚合。两种方式均输出最终逐块状态。
+`inference_sim run` 默认读取场景声明的 `stage`。显式 `--stage` 须与场景一致。Stage M 的时钟步上限默认为 100,000,000，其他阶段默认为 1,000,000，均可用 `--max-clock-steps` 覆盖。Stage M 的 `--build-dir` 需要提供支持批量提交和批量完成的 flowSim 构建。
+
+Stage M 常规运行默认输出请求、token 和聚合网络指标，并聚合 KV 门控和排序记录。`--full-telemetry` 输出逐事件与逐流明细，`--detailed-kv-telemetry` 可单独开启逐次 KV 判定与排序记录。`--summary-only` 与 `--compact-kv-telemetry` 也可显式选择紧凑输出。门控组均输出最终逐块状态。`--predict` 使用完整事件输出。
 
 SLO 门控在同刻且原生网络版本相同时复用链路预算，KV 放行后失效对应路径的缓存。在聚合模式下，等待队列和排序输入同样保持一致时，跳过上次未放行任何块的检查。`skipped_unchanged_polls` 记录跳过次数，`decision_counts` 统计实际执行的逐块判定。显式明细模式记录每次检查。
 

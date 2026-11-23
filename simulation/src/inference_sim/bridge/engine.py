@@ -492,6 +492,10 @@ class FlowEngine:
             # A legacy callback may have queried the queue during the advance.
             self._next_event_cache = None
 
+    @property
+    def supports_completion_batches(self) -> bool:
+        return self._advance_batch is not None
+
     def advance_to_ns_batch(self, time_ns: int) -> None:
         """Deliver native completions in order after the network phase finishes."""
         if self._advance_batch is None:
