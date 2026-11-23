@@ -125,6 +125,13 @@ class KvStartGate:
         self._budget_orderer: Callable[
             [Sequence[KvBlock], int, Mapping[tuple[str, str], Budget]], Sequence[KvBlock]
         ] | None = None
+        self._ranking_state: Callable[[Mapping[str, int]], object] | None = None
+        self._waiting_hops: Counter[tuple[str, str]] = Counter()
+        self._waiting_requests: Counter[str] = Counter()
+        self._budget_stamp: tuple[int, int] | None = None
+        self._budget_cache: dict[tuple[str, str], Budget] = {}
+        self._blocked_poll: tuple[tuple[int, int], object] | None = None
+        self._skipped_unchanged_polls = 0
         self._granted_total: dict[str, int] = {}
         self._admission_ns: list[int] = []
         self._queue: list[KvBlock] = []
@@ -146,8 +153,14 @@ class KvStartGate:
         orderer: Callable[
             [Sequence[KvBlock], int, Mapping[tuple[str, str], Budget]], Sequence[KvBlock]
         ],
+        *,
+        ranking_state: Callable[[Mapping[str, int]], object] | None = None,
     ) -> None:
         self._budget_orderer = orderer
+        self._ranking_state = ranking_state
+        self._waiting_hops = Counter(hop for block in self._queue for hop in block.hops)
+        self._waiting_requests = Counter(block.request for block in self._queue)
+        self._blocked_poll = None
 
     def set_start_handler(self, handler: Callable[[KvBlock], None]) -> None:
         """Install the callback that actually submits a granted block."""
@@ -182,6 +195,10 @@ class KvStartGate:
         block.seq = self._seq
         self._blocks[block.id] = block
         self._queue.append(block)
+        if self._budget_orderer is not None:
+            self._waiting_hops.update(block.hops)
+            self._waiting_requests[block.request] += 1
+            self._blocked_poll = None
         self.poll(block.arrival_ns)
 
     # ------------------------------------------------------------------ #
@@ -229,28 +246,50 @@ class KvStartGate:
         if not self._queue:
             return []
         started_at = perf_counter_ns()
+        revision = getattr(self.observer, "network_revision", None)
+        stamp = (now_ns, revision) if revision is not None else None
+        if stamp is None or stamp != self._budget_stamp:
+            self._budget_cache.clear()
+            self._budget_stamp = stamp
+        ranking_state = self._ranking_state if stamp is not None and not self._collect_details else None
+        if ranking_state is not None and self._blocked_poll is not None:
+            blocked_stamp, blocked_state = self._blocked_poll
+            if stamp == blocked_stamp and ranking_state(self._waiting_requests) == blocked_state:
+                self._skipped_unchanged_polls += 1
+                return []
+        self._blocked_poll = None
+
         budgets = {}
-        for block in self._queue:
-            for hop in block.hops:
-                if hop not in budgets:
-                    key = f"{hop[0]}->{hop[1]}"
-                    budgets[hop] = compute_kv_budget(
-                        key, self.observer.observe_kv(*hop), self.policy, self._granted_total.get(key, 0),
-                    )
+        for hop in self._waiting_hops:
+            budget = self._budget_cache.get(hop)
+            if budget is None:
+                key = f"{hop[0]}->{hop[1]}"
+                budget = compute_kv_budget(
+                    key, self.observer.observe_kv(*hop), self.policy, self._granted_total.get(key, 0),
+                )
+                self._budget_cache[hop] = budget
+            budgets[hop] = budget
 
         waiting, started = [], []
+        blocked = 0
         for block in self._budget_orderer(self._queue, now_ns, budgets):
             path = tuple(budgets[hop] for hop in block.hops)
             budget = min(path, key=lambda item: (item.available_bytes, item.bottleneck))
-            active = max(self._active.get(item.bottleneck, 0) for item in path)
             if block.nbytes > budget.available_bytes:
-                self._record(now_ns, block, budget, active, False, "budget exhausted", path)
+                if self._collect_details:
+                    active = max(self._active.get(item.bottleneck, 0) for item in path)
+                    self._record(now_ns, block, budget, active, False, "budget exhausted", path)
+                else:
+                    blocked += 1
                 waiting.append(block)
                 continue
+            active = max(self._active.get(item.bottleneck, 0) for item in path)
             self._grant(block, budget, path, now_ns)
+            self._forget_waiting(block)
             for hop, item in zip(block.hops, path):
                 key = item.bottleneck
                 self._granted_total[key] = self._granted_total.get(key, 0) + block.nbytes
+                self._budget_cache.pop(hop, None)
                 budgets[hop] = replace(
                     item, granted_bytes=item.granted_bytes + block.nbytes,
                     available_bytes=item.available_bytes - block.nbytes,
@@ -258,6 +297,11 @@ class KvStartGate:
             self._record(now_ns, block, budget, active + 1, True, "granted", path)
             started.append(block)
         self._queue = waiting
+        if blocked:
+            self._decision_seq += blocked
+            self._decision_counts["budget exhausted"] += blocked
+        if not started and ranking_state is not None and stamp is not None:
+            self._blocked_poll = stamp, ranking_state(self._waiting_requests)
         elapsed = perf_counter_ns() - started_at
         if self._collect_details:
             self._admission_ns.append(elapsed)
@@ -268,6 +312,15 @@ class KvStartGate:
         for block in started:
             self._on_start(block)
         return started
+
+    def _forget_waiting(self, block: KvBlock) -> None:
+        for hop in block.hops:
+            self._waiting_hops[hop] -= 1
+            if not self._waiting_hops[hop]:
+                del self._waiting_hops[hop]
+        self._waiting_requests[block.request] -= 1
+        if not self._waiting_requests[block.request]:
+            del self._waiting_requests[block.request]
 
     def _grant(self, block: KvBlock, budget: Budget, path: Sequence[Budget], now_ns: int) -> None:
         block.state = ACTIVE
@@ -360,6 +413,9 @@ class KvStartGate:
                 ]
             )
         self._queue = [item for item in self._queue if item.id != block_id]
+        if self._budget_orderer is not None:
+            self._forget_waiting(block)
+            self._blocked_poll = None
         block.state = CANCELLED
         return block
 
@@ -406,6 +462,7 @@ class KvStartGate:
         if not self._collect_details:
             document["decision_counts"] = dict(self._decision_counts)
             if self._budget_orderer is not None:
+                document["skipped_unchanged_polls"] = self._skipped_unchanged_polls
                 document["admission_passes"] = {
                     "count": self._admission_passes,
                     "total_wall_ns": self._admission_total_ns,

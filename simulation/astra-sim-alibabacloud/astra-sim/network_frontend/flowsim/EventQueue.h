@@ -11,6 +11,8 @@ class EventQueue {
   bool finished() const noexcept { return events_.empty(); }
   EventTime next_event_time() const noexcept { return events_.empty() ? std::numeric_limits<EventTime>::max() : events_.begin()->first.first; }
   void proceed();
+  // Extract the next event only if it matches the current time and callback.
+  bool take_current(Callback callback, CallbackArg& arg) noexcept;
   void advance_clock(EventTime time);
   void clear_all_events() noexcept { events_.clear(); ids_.clear(); }
   EventId schedule_event(EventTime time, Callback callback, CallbackArg arg);

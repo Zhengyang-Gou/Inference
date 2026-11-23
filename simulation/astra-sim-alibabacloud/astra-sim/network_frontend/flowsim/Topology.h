@@ -63,14 +63,20 @@ class Topology {
   std::map<Chunk*,uint64_t> ids_;
   uint64_t next_id_=1;
   EventId completion_event_=0;
+  EventTime completion_at_=0;
   EventTime accounted_at_=0;
+  double max_bandwidth_=0;
   double max_capacity_excess_=0;
   static std::shared_ptr<EventQueue> event_queue;
-  void account_progress();
+  double account_progress();
+  void remove_pending(Chunk* chunk);
+  void register_active(Chunk* chunk);
   void activate(Chunk* chunk);
+  void complete_immediate(Chunk* chunk);
   void recalculate();
   void complete();
   static void activate_callback(void* arg);
+  static void immediate_callback(void* arg);
   static void completion_callback(void* arg);
 };
 #endif

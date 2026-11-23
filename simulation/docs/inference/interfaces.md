@@ -138,7 +138,7 @@ PYTHONPATH=simulation/src python -m inference_sim.config check \
 
 ## 7. 在线桥接（B 已实现）
 
-实现位置：`simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/{api.h,api.cc}`，构建目标 `FlowSimBridge`（共享库 `libflowsim_bridge.so`，只导出下表符号）。Python 适配：`inference_sim/bridge/{engine.py,clock.py}`。
+实现位置：`simulation/astra-sim-alibabacloud/astra-sim/network_frontend/flowsim/bridge/{api.h,api.cc}`，构建目标 `FlowSimBridge`（共享库 `libflowsim_bridge.so`）。Python 适配：`inference_sim/bridge/{engine.py,clock.py}`。
 
 ### 7.1 C ABI v1
 
@@ -155,6 +155,10 @@ PYTHONPATH=simulation/src python -m inference_sim.config check \
 | `fs_engine_stats_get(&stats)` | 提交/完成/字节/在途/回调/中止/失败提交/重复提交/当前时钟/推进次数 |
 | `fs_engine_destroy(engine, &stats)` | 释放上下文；未完成流计为 `aborted`，`stats.outstanding = 0`；可传 `NULL` |
 
+批量接口通过可选 ABI v1 符号提供。`fs_flow_submit_batch` 按数组顺序提交，首个错误发生时返回已受理前缀长度。前缀继续参与仿真，失败位置的流 ID 可以修正后重试。连续已受理 ID 使用闭区间记录，防重范围覆盖单个引擎的整个生命周期。
+
+`fs_engine_advance_to_ns_batch` 返回按原生完成顺序排列的 `fs_flow_completion`（16 字节）、下一网络事件时刻和存在标志。完成记录由引擎持有，有效期到下一次批量推进或引擎销毁。发生推进错误时，已完成的前缀仍会返回。统一时钟在进入 Python 事件阶段前按序投递这些记录。适配器也可加载仅提供单流提交和回调的旧库。
+
 状态码：`FS_OK, FS_ERR_ARGUMENT, FS_ERR_STATE, FS_ERR_ROUTE, FS_ERR_DUPLICATE_FLOW, FS_ERR_OVERFLOW, FS_ERR_NETWORK, FS_ERR_INTERNAL`。C++ 异常不会穿过 ABI：全部入口捕获后写回消息并返回状态码。Python 适配把非零状态转换为 `BridgeError`，其中含 `operation/code/message`。
 
 结构体布局在 C++（`static_assert`）和 ctypes（导入时校验 `sizeof`）两侧同时固定：`fs_engine_config=12`、`fs_link_spec=32`、`fs_flow_spec=32`、`fs_engine_stats=88` 字节。
@@ -167,10 +171,13 @@ PYTHONPATH=simulation/src python -m inference_sim.config check \
 2. 网络侧推进到该时刻，处理该时刻**全部**网络事件（完成、激活的定点）；
 3. 每处理一个 Python 事件前重新检查同刻网络队列，先结算新产生的同刻网络事件，再按 `SETTLE → READY → DECIDE` 选取下一个 Python 事件，直到两侧均无同刻事件；
 4. Python 队列为空不会结束仍有网络事件的运行；
-5. 完成回调在 C++ 内只写入账本并投递 `FLOW_COMPLETE` 事件，不回调引擎、不推进时间；
+5. 完成记录按原生顺序写入账本并投递 `FLOW_COMPLETE` 事件。完成通知只负责记录与入队；
 6. Python 事件数按同一时刻持续累计，由 `TickGuard` 限制（默认 100000），不能通过反复调用 step 重置上限；超出报 `CONTRACT_CAUSAL_LOOP`。网络完成均投递成 Python 事件；原生激活事件不额外占用 Python 事件配额。
 
 因此：同一时刻的网络完成先于 Python 到达/决策；Python 决策在 `t` 提交的流，其事件最早出现在 `t`（同刻）或更晚，不会回填到过去。推进轨迹（`StepRecord`）记录每次的 `time/source/clock_before/clock_after/python_events/completion_count`。
+
+
+原生队列连续的同刻普通流激活可以一次登记并求解带宽。遇到即时完成事件时停止收集，已有完成定在该时刻或存在零纳秒舍入风险时逐条处理。每条流保留自己的身份、路径及完成事件。
 
 Python 在构造 ctypes 参数前检查整数类型和范围（布尔值不作整数使用）：低层引擎时间为 `uint64`，统一时钟事件为非负 `int64`；流号为正 `uint64`，端点为 `uint32` 后再由原生层检查物理范围，tag 为有符号 `int32`，设备数量受原生 Topology 的正 `int32` 限制。不可通过整数截断改变输入。
 
@@ -476,6 +483,11 @@ available    = max(0, usable_bytes - max(observed_in_flight, granted))
 ```
 
 `KvStartGate` 只决定 `KvBlock` 是否可以从 pending 进入 active；`set_start_handler()` 安装真正提交 flowSim 流的回调，完成调用 `complete()`，取消/超时调用 `cancel()`。`GateDecision` 记录时间、瓶颈、额度前后值、并发、请求字节、许可与原因。FIFO 严格按顺序处理：队首不满足预算或并发时停止本轮，不允许后来的块越过。集合通信保护只是软启动余量，flowSim 仍执行 max-min 公平共享，不宣称硬带宽保留或原生优先级。
+
+
+Stage M 的 `--summary-only` 默认聚合 KV 门控和排序记录。`--detailed-kv-telemetry` 显式保留逐次判定与排序，`--compact-kv-telemetry` 可显式选择聚合。两种方式均输出最终逐块状态。
+
+SLO 门控在同刻且原生网络版本相同时复用链路预算，KV 放行后失效对应路径的缓存。在聚合模式下，等待队列和排序输入同样保持一致时，跳过上次未放行任何块的检查。`skipped_unchanged_polls` 记录跳过次数，`decision_counts` 统计实际执行的逐块判定。显式明细模式记录每次检查。
 
 配置能力表新增阶段 `H`：固定绑定下允许 `ready` 与 `fifo` KV gate，`slo` gate 仍属 J。证据：`simulation/tests/2026-11-17_22-07-22/`（18 用例、96 断言、独立复算 96 项）。
 

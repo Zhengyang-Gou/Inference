@@ -106,7 +106,22 @@ class SloKvOrderer:
         self._ranked_polls = 0
         self._ordering_wall_ns = 0
         self._next_wake_ns: int | None = None
-        gate.set_budget_orderer(self.order)
+        gate.set_budget_orderer(self.order, ranking_state=self._ranking_state)
+
+    def _ranking_state(self, requests: Mapping[str, int]) -> tuple:
+        # A pending wake clears this field before polling. That pass still has
+        # to schedule the next wake if the queue remains blocked.
+        if len(requests) <= 1:
+            return (self._next_wake_ns,)
+        states = []
+        for request_id in requests:
+            record = self._pipeline.records[request_id]
+            states.append((
+                request_id, record.arrival_ns, record.first_token_ns,
+                record.decode_instance, record.prompt_tokens,
+                self._pipeline.kv_remaining_bytes(record), self.policy.limits_of(request_id),
+            ))
+        return self._next_wake_ns, tuple(states)
 
     def order(
         self,

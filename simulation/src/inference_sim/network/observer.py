@@ -172,6 +172,10 @@ class NetworkObserver:
             pending_flows=raw["pending_flows"],
         )
 
+    @property
+    def network_revision(self) -> int | None:
+        return getattr(self.engine, "network_revision", None)
+
     def observe_kv(self, src: str, dst: str) -> KvLinkStat:
         raw = self.engine.observe_kv_link(self.device_of(src), self.device_of(dst))
         return KvLinkStat(

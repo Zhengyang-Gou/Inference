@@ -17,7 +17,7 @@ from __future__ import annotations
 import ctypes
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any, Callable, Mapping, Sequence
 
 from ..contracts import Diagnostic, ErrorCode, SimulationError
 
@@ -76,6 +76,13 @@ class BridgeError(RuntimeError):
         }
 
 
+class FlowBatchError(BridgeError):
+    """A native submit rejected a flow after accepting this ordered prefix."""
+    def __init__(self, status: int, message: str, accepted: int) -> None:
+        super().__init__("fs_flow_submit_batch", status, message)
+        self.accepted = accepted
+
+
 class _EngineConfig(ctypes.Structure):
     _fields_ = [
         ("device_count", ctypes.c_uint32),
@@ -104,6 +111,10 @@ class _FlowSpec(ctypes.Structure):
         ("tag", ctypes.c_int32),
         ("reserved", ctypes.c_uint32),
     ]
+
+
+class _FlowCompletion(ctypes.Structure):
+    _fields_ = [("flow_id", ctypes.c_uint64), ("finish_ns", ctypes.c_uint64)]
 
 
 class _EngineStats(ctypes.Structure):
@@ -154,6 +165,7 @@ _EXPECTED_SIZES = {
     "_EngineConfig": (ctypes.sizeof(_EngineConfig), 12),
     "_LinkSpec": (ctypes.sizeof(_LinkSpec), 32),
     "_FlowSpec": (ctypes.sizeof(_FlowSpec), 32),
+    "_FlowCompletion": (ctypes.sizeof(_FlowCompletion), 16),
     "_EngineStats": (ctypes.sizeof(_EngineStats), 88),
     "_LinkObservation": (ctypes.sizeof(_LinkObservation), 64),
     "_KvLinkObservation": (ctypes.sizeof(_KvLinkObservation), 48),
@@ -250,6 +262,12 @@ class FlowEngine:
         self._destroyed = False
         self._started = False
         self._handle: Any = None
+        self._next_event_cache: tuple[int | None] | None = None
+        self._network_revision = 0
+        self._completion_span = ctypes.POINTER(_FlowCompletion)()
+        self._completion_count = ctypes.c_size_t()
+        self._event_time = ctypes.c_uint64()
+        self._has_event = ctypes.c_uint8()
 
         self._callback_type = ctypes.CFUNCTYPE(
             None, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64
@@ -270,7 +288,7 @@ class FlowEngine:
                 ]
             )
 
-        self._native_callback = self._callback_type(self._on_completion)
+        self._native_callback = self._callback_type(self._on_legacy_completion)
         _integer(device_count, 1, INT32_MAX, "fs_engine_create", "device_count")
         _integer(npu_count, 1, device_count, "fs_engine_create", "npu_count")
         config = _EngineConfig(device_count, npu_count, 0)
@@ -317,6 +335,21 @@ class FlowEngine:
         lib.fs_engine_advance_to_ns.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
         lib.fs_flow_submit.restype = ctypes.c_int
         lib.fs_flow_submit.argtypes = [ctypes.c_void_p, ctypes.POINTER(_FlowSpec)]
+        self._submit_batch = getattr(lib, "fs_flow_submit_batch", None)
+        if self._submit_batch is not None:
+            self._submit_batch.restype = ctypes.c_int
+            self._submit_batch.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(_FlowSpec), ctypes.c_size_t,
+                ctypes.c_uint8, ctypes.POINTER(ctypes.c_size_t),
+            ]
+        self._advance_batch = getattr(lib, "fs_engine_advance_to_ns_batch", None)
+        if self._advance_batch is not None:
+            self._advance_batch.restype = ctypes.c_int
+            self._advance_batch.argtypes = [
+                ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.POINTER(_FlowCompletion)),
+                ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_uint64),
+                ctypes.POINTER(ctypes.c_uint8),
+            ]
         lib.fs_engine_observe_link.restype = ctypes.c_int
         lib.fs_engine_observe_link.argtypes = [
             ctypes.c_void_p,
@@ -358,9 +391,13 @@ class FlowEngine:
         if self._destroyed:
             raise BridgeError(operation, 2, "engine was destroyed")
 
+    def _on_legacy_completion(self, user, flow_id: int, finish_ns: int) -> None:
+        self._next_event_cache = None
+        self._on_completion(user, flow_id, finish_ns)
+
     def _on_completion(self, _user, flow_id: int, finish_ns: int) -> None:
-        # Runs inside the C++ engine. It must never raise, block or call back
-        # into the engine: it only records the completion and notifies the clock.
+        # Both native callbacks and the batch path use this ordering and ledger.
+        # The sink only queues the completion and must not drive the engine.
         try:
             self.ledger.record(int(flow_id), int(finish_ns))
         except Exception as error:  # pragma: no cover - defensive
@@ -418,25 +455,63 @@ class FlowEngine:
 
     def next_event_ns(self) -> int | None:
         self._require_alive("fs_engine_next_event_ns")
-        value = ctypes.c_uint64(0)
-        has_event = ctypes.c_uint8(0)
-        self._check(
-            "fs_engine_next_event_ns",
-            self._lib.fs_engine_next_event_ns(
-                self._handle, ctypes.byref(value), ctypes.byref(has_event)
-            ),
-        )
-        return int(value.value) if has_event.value else None
+        if self._next_event_cache is None:
+            self._check(
+                "fs_engine_next_event_ns",
+                self._lib.fs_engine_next_event_ns(
+                    self._handle, ctypes.byref(self._event_time), ctypes.byref(self._has_event)
+                ),
+            )
+            self._next_event_cache = (self._event_time.value if self._has_event.value else None,)
+        return self._next_event_cache[0]
 
-    def advance_to_ns(self, time_ns: int) -> None:
+    @property
+    def network_revision(self) -> int:
+        """Read-only token for invalidating link observations after native mutations."""
+        return self._network_revision
+
+    def _invalidate_network(self) -> None:
+        self._next_event_cache = None
+        self._network_revision += 1
+
+    def _validate_advance(self, time_ns: int) -> None:
         self._require_alive("fs_engine_advance_to_ns")
         if not isinstance(time_ns, int) or isinstance(time_ns, bool) or time_ns < 0:
             raise BridgeError("fs_engine_advance_to_ns", 1, "time must be a non-negative integer")
         _integer(time_ns, 0, UINT64_MAX, "fs_engine_advance_to_ns", "time_ns")
-        self._check(
-            "fs_engine_advance_to_ns",
-            self._lib.fs_engine_advance_to_ns(self._handle, ctypes.c_uint64(time_ns)),
+
+    def advance_to_ns(self, time_ns: int) -> None:
+        self._validate_advance(time_ns)
+        self._invalidate_network()
+        try:
+            self._check(
+                "fs_engine_advance_to_ns",
+                self._lib.fs_engine_advance_to_ns(self._handle, time_ns),
+            )
+        finally:
+            # A legacy callback may have queried the queue during the advance.
+            self._next_event_cache = None
+
+    def advance_to_ns_batch(self, time_ns: int) -> None:
+        """Deliver native completions in order after the network phase finishes."""
+        if self._advance_batch is None:
+            self.advance_to_ns(time_ns)
+            return
+        self._validate_advance(time_ns)
+        self._invalidate_network()
+        status = self._advance_batch(
+            self._handle, time_ns, ctypes.byref(self._completion_span),
+            ctypes.byref(self._completion_count), ctypes.byref(self._event_time),
+            ctypes.byref(self._has_event),
         )
+        error = self._last_error() if status != FS_OK else None
+        if status == FS_OK:
+            self._next_event_cache = (self._event_time.value if self._has_event.value else None,)
+        for index in range(self._completion_count.value):
+            record = self._completion_span[index]
+            self._on_completion(None, record.flow_id, record.finish_ns)
+        if error is not None:
+            raise BridgeError("fs_engine_advance_to_ns", status, error)
 
     # ------------------------------------------------------------------ #
     # Flows
@@ -453,6 +528,14 @@ class FlowEngine:
         kv: bool = False,
     ) -> None:
         self._require_alive("fs_flow_submit")
+        spec = _FlowSpec(*self._flow_fields(flow_id, src, dst, bytes_, tag))
+        submit = self._submit_kv if kv and self.supports_kv_observation else self._lib.fs_flow_submit
+        self._invalidate_network()
+        self._check("fs_flow_submit", submit(self._handle, ctypes.byref(spec)))
+        type(self)._TOTALS["submitted"] += 1
+
+    @staticmethod
+    def _flow_fields(flow_id: int, src: int, dst: int, bytes_: int, tag: int) -> tuple[int, ...]:
         if not isinstance(flow_id, int) or isinstance(flow_id, bool) or flow_id <= 0:
             raise BridgeError("fs_flow_submit", 1, "flow_id must be a positive integer")
         if not isinstance(bytes_, int) or isinstance(bytes_, bool) or bytes_ < 0:
@@ -467,17 +550,29 @@ class FlowEngine:
         _integer(src, 0, (1 << 32) - 1, "fs_flow_submit", "src")
         _integer(dst, 0, (1 << 32) - 1, "fs_flow_submit", "dst")
         _integer(tag, -(1 << 31), INT32_MAX, "fs_flow_submit", "tag")
-        spec = _FlowSpec(
-            flow_id=flow_id,
-            src=int(src),
-            dst=int(dst),
-            bytes=bytes_,
-            tag=int(tag),
-            reserved=0,
-        )
-        submit = self._submit_kv if kv and self.supports_kv_observation else self._lib.fs_flow_submit
-        self._check("fs_flow_submit", submit(self._handle, ctypes.byref(spec)))
-        type(self)._TOTALS["submitted"] += 1
+        return flow_id, src, dst, bytes_, tag, 0
+
+    @property
+    def supports_flow_batches(self) -> bool:
+        return self._submit_batch is not None
+
+    def submit_flow_batch(
+        self,
+        flows: Sequence[tuple[int, int, int, int, int]],
+        *,
+        kv: bool = False,
+    ) -> None:
+        """Submit ordered (id, source, destination, bytes, tag) records."""
+        self._require_alive("fs_flow_submit_batch")
+        if self._submit_batch is None:
+            raise BridgeError("fs_flow_submit_batch", 2, "batch submit is unavailable")
+        specs = (_FlowSpec * len(flows))(*(self._flow_fields(*flow) for flow in flows))
+        accepted = ctypes.c_size_t()
+        self._invalidate_network()
+        status = self._submit_batch(self._handle, specs, len(flows), bool(kv), ctypes.byref(accepted))
+        type(self)._TOTALS["submitted"] += accepted.value
+        if status != FS_OK:
+            raise FlowBatchError(status, self._last_error(), accepted.value)
 
     # ------------------------------------------------------------------ #
     # Accounting / lifetime

@@ -29,6 +29,7 @@ from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 from ..bridge.clock import UnifiedClock
+from ..bridge.engine import FlowBatchError
 from ..cluster import ClusterLayout
 from ..contracts import (
     Diagnostic,
@@ -438,15 +439,18 @@ class CommunicationManager:
                 )
         if operation.state == "ready":
             operation.state = "running"
-        for flow in operation.flows:
-            if flow.submit_ns is not None:
-                continue
-            if not all(
-                self._flow_by_local(operation, parent).finish_ns is not None
-                for parent in flow.parents
-            ):
-                continue
-            self._submit_flow(operation, flow, now)
+        ready = [
+            flow for flow in operation.flows
+            if flow.submit_ns is None and all(
+                self._flow_by_local(operation, parent).finish_ns is not None for parent in flow.parents
+            )
+        ]
+        if (self.clock.supports_flow_batches and len(ready) > 1
+                and self._flow_seq + len(ready) <= self.max_tag):
+            self._submit_flow_batch(operation, ready, now)
+        else:
+            for flow in ready:
+                self._submit_flow(operation, flow, now)
 
     def _flow_by_local(self, operation: Operation, local_id: int) -> OperationFlow:
         for flow in operation.flows:
@@ -465,12 +469,32 @@ class CommunicationManager:
 
     def _submit_flow(self, operation: Operation, flow: OperationFlow, now: int) -> None:
         global_flow, tag = self._allocate()
-        flow.global_flow = global_flow
-        flow.tag = tag
-        flow.submit_ns = now
-        self.flows[global_flow] = flow
         self.clock.submit_flow(global_flow, flow.src_device, flow.dst_device, flow.bytes,
                                tag=tag, kv=operation.kv)
+        self._record_submitted(flow, global_flow, tag, now)
+
+    def _submit_flow_batch(self, operation: Operation, flows: list[OperationFlow], now: int) -> None:
+        first = self._flow_seq + 1
+        specs = [(flow_id, flow.src_device, flow.dst_device, flow.bytes, flow_id)
+                 for flow_id, flow in enumerate(flows, first)]
+        accepted = 0
+        try:
+            self.clock.submit_flow_batch(specs, kv=operation.kv)
+            accepted = len(flows)
+        except FlowBatchError as error:
+            accepted = error.accepted
+            raise
+        finally:
+            self._flow_seq += accepted
+            for index in range(accepted):
+                flow_id = first + index
+                self._record_submitted(flows[index], flow_id, flow_id, now)
+
+    def _record_submitted(self, flow: OperationFlow, flow_id: int, tag: int, now: int) -> None:
+        flow.global_flow = flow_id
+        flow.tag = tag
+        flow.submit_ns = now
+        self.flows[flow_id] = flow
 
     def add_completion_listener(self, listener: Any) -> None:
         """Register ``listener(operation)`` called when an operation completes.

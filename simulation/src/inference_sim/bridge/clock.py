@@ -20,9 +20,9 @@ Consequences:
 * Python decisions at ``t`` that submit flows create network events at
   ``t + latency >= t``; those are processed on the next pass of the same tick or
   at a later instant, never in the past;
-* completion callbacks run inside the C++ engine; they only append to the
-  ledger and push a ``FLOW_COMPLETE`` Python event. They never call back into
-  the engine, so re-entrancy cannot corrupt the network state.
+* native completions are queued as Python flow-complete events in original
+  order. The clock reads the completion batch before starting the Python phase,
+  and also supports the original per-flow callback interface.
 
 The clock is the only place that advances simulated time.
 """
@@ -44,7 +44,7 @@ from ..contracts import (
     flow_id as make_flow_id,
 )
 from ..metrics.eventlog import EventLog, TickGuard
-from .engine import BridgeError, FlowEngine
+from .engine import BridgeError, FlowBatchError, FlowEngine
 
 __all__ = ["PyEvent", "StepRecord", "UnifiedClock", "INF"]
 
@@ -121,6 +121,9 @@ class UnifiedClock:
         self._seq = 0
         self._step_index = 0
         self._last_time = engine.now_ns()
+        self._tick_time: int | None = None
+        self._advance_network = getattr(engine, "advance_to_ns_batch", engine.advance_to_ns)
+        self.supports_flow_batches = getattr(engine, "supports_flow_batches", False)
         self._flow_submit_records: dict[int, Any] = {}
         self._flow_identities: dict[int, Identity] = {}
         self.engine.set_completion_sink(self._on_flow_completed)
@@ -169,7 +172,7 @@ class UnifiedClock:
             )
         # Inside the native completion callback the caller must not re-enter the
         # engine; it passes the clock value it already knows instead.
-        current = self._last_time if now_hint is not None else self.engine.now_ns()
+        current = self._last_time if now_hint is not None else self.now_ns()
         if time_ns < current:
             raise SimulationError(
                 [
@@ -231,7 +234,7 @@ class UnifiedClock:
                     )
                 ]
             )
-        return self.schedule_at(self.engine.now_ns() + delay_ns, kind, **kwargs)
+        return self.schedule_at(self.now_ns() + delay_ns, kind, **kwargs)
 
     def submit_flow(
         self,
@@ -245,22 +248,42 @@ class UnifiedClock:
     ) -> int:
         """Submit a flow at the current clock and log it as a FLOW_SUBMIT event."""
 
-        now = self.engine.now_ns()
+        now = self.now_ns()
         if kv:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=True)
         else:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag)
         if self.log is not None:
-            identity = make_flow_id(f"{self.flow_prefix}-{flow_number}")
-            self._flow_identities[flow_number] = identity
-            record = self.log.append(
-                now,
-                EventKind.FLOW_SUBMIT,
-                flow=identity,
-                payload={"src": src, "dst": dst, "bytes": bytes_, "tag": tag},
-            )
-            self._flow_submit_records[flow_number] = record
+            self._log_flow_submit(now, flow_number, src, dst, bytes_, tag)
         return now
+
+    def submit_flow_batch(
+        self, flows: Sequence[tuple[int, int, int, int, int]], *, kv: bool = False,
+    ) -> None:
+        """Submit same-tick flows and log the accepted prefix in order."""
+        now = self.now_ns()
+        accepted = 0
+        try:
+            self.engine.submit_flow_batch(flows, kv=kv)
+            accepted = len(flows)
+        except FlowBatchError as error:
+            accepted = error.accepted
+            raise
+        finally:
+            if self.log is not None:
+                for index in range(accepted):
+                    self._log_flow_submit(now, *flows[index])
+
+    def _log_flow_submit(self, now: int, flow_number: int, src: int, dst: int, bytes_: int, tag: int) -> None:
+        identity = make_flow_id(f"{self.flow_prefix}-{flow_number}")
+        self._flow_identities[flow_number] = identity
+        record = self.log.append(
+            now,
+            EventKind.FLOW_SUBMIT,
+            flow=identity,
+            payload={"src": src, "dst": dst, "bytes": bytes_, "tag": tag},
+        )
+        self._flow_submit_records[flow_number] = record
 
     # ------------------------------------------------------------------ #
     # Engine callbacks
@@ -332,7 +355,7 @@ class UnifiedClock:
         while True:
             next_network = self.engine.next_event_ns()
             if next_network == time_ns:
-                self.engine.advance_to_ns(time_ns)
+                self._advance_network(time_ns)
                 next_network = self.engine.next_event_ns()
             event = self._pop_due(time_ns)
             if event is None:
@@ -366,7 +389,7 @@ class UnifiedClock:
                 ]
             )
         completions_before = self.engine.ledger.callbacks
-        self.engine.advance_to_ns(target)
+        self._advance_network(target)
         self._last_time = target
         after = self.engine.now_ns()
         if after != target:
@@ -380,7 +403,11 @@ class UnifiedClock:
                     )
                 ]
             )
-        python_events, following_network = self._drain_tick(target)
+        self._tick_time = target
+        try:
+            python_events, following_network = self._drain_tick(target)
+        finally:
+            self._tick_time = None
         completions = self.engine.ledger.callbacks - completions_before
 
         if next_python == target and next_network == target:
@@ -471,7 +498,7 @@ class UnifiedClock:
             candidates = [value for value in (next_python, next_network) if value is not None]
             if not candidates or min(candidates) > deadline_ns:
                 if deadline_ns > self.engine.now_ns():
-                    self.engine.advance_to_ns(deadline_ns)
+                    self._advance_network(deadline_ns)
                     self._last_time = deadline_ns
                 return records
             record = self.step()
@@ -494,7 +521,7 @@ class UnifiedClock:
         return len(self._heap)
 
     def now_ns(self) -> int:
-        return self.engine.now_ns()
+        return self.engine.now_ns() if self._tick_time is None else self._tick_time
 
     def step_documents(self) -> list[dict]:
         return [record.to_document() for record in self.steps]

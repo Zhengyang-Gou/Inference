@@ -4,6 +4,10 @@
 #include <limits>
 #include <queue>
 #include <stdexcept>
+
+namespace {
+constexpr double kCompletionRoundoffNs = 1e-10;
+}
 std::shared_ptr<EventQueue> Topology::event_queue;
 void Topology::set_event_queue(std::shared_ptr<EventQueue> queue) { if(!queue) throw std::invalid_argument("Missing event queue"); event_queue=std::move(queue); }
 Topology::Topology(int devices,int npus):devices_count_(devices),npus_count_(npus) {
@@ -15,6 +19,7 @@ void Topology::connect(int src,int dst,double bandwidth,double latency,bool both
   if(links_.count({src,dst})) throw std::invalid_argument("Duplicate flowSim link");
   routes_.clear();
   links_[{src,dst}]=std::make_shared<Link>(bandwidth,latency);
+  max_bandwidth_ = std::max(max_bandwidth_, bandwidth);
   if(both) { if(links_.count({dst,src})) throw std::invalid_argument("Duplicate reverse link"); links_[{dst,src}]=std::make_shared<Link>(bandwidth,latency); }
 }
 std::vector<int> Topology::route_nodes(int src, int dst) const {
@@ -61,11 +66,16 @@ std::vector<int> Topology::route_nodes(int src, int dst) const {
   routes_.emplace(key, route);
   return route;
 }
-void Topology::account_progress() {
-  const auto now=event_queue->get_current_time();
-  const double elapsed=static_cast<double>(now-accounted_at_);
-  for(const auto& item:active_) item.second->update_remaining_size(elapsed*item.second->get_rate());
-  accounted_at_=now;
+double Topology::account_progress() {
+  const auto now = event_queue->get_current_time();
+  const double elapsed = static_cast<double>(now - accounted_at_);
+  double smallest_remaining = std::numeric_limits<double>::infinity();
+  for (const auto& [id, chunk] : active_) {
+    chunk->update_remaining_size(elapsed * chunk->get_rate());
+    smallest_remaining = std::min(smallest_remaining, chunk->get_remaining_size());
+  }
+  accounted_at_ = now;
+  return smallest_remaining;
 }
 bool Topology::observe_link(int src, int dst, LinkObservation* out) const {
   if (out == nullptr) return false;
@@ -124,27 +134,83 @@ void Topology::send(std::unique_ptr<Chunk> chunk) {
   double latency=0; const auto& route=chunk->get_route();
   auto it=route.begin(); int last=(*it)->get_id();
   for(++it;it!=route.end();++it) { int next=(*it)->get_id(); auto link=links_.find({last,next}); if(link==links_.end()) throw std::invalid_argument("Transfer route uses absent link"); chunk->add_active_link_key({last,next}); latency+=link->second->get_latency(); last=next; }
-  auto* ptr=chunk.get(); ptr->set_topology(this); ids_[ptr]=next_id_++; owned_[ptr]=std::move(chunk);
-  for (auto key : ptr->get_active_link_keys()) {
-    auto& link = *links_.at(key);
-    link.pending_chunks.push_back(ptr);
-    if (ptr->is_kv()) link.kv_submitted_bytes += ptr->get_size();
+  // Propagation is a one-time startup delay. Check the conversion and the
+  // addition before attaching the chunk to the topology.
+  const auto now = event_queue->get_current_time();
+  const double rounded_latency = std::ceil(latency);
+  if (rounded_latency >= std::ldexp(1.0, std::numeric_limits<EventTime>::digits) ||
+      static_cast<EventTime>(rounded_latency) > std::numeric_limits<EventTime>::max() - now) {
+    throw std::invalid_argument("flowSim activation time is out of range");
   }
-  // Propagation is a one-time startup delay, never repeated during rate changes.
-  event_queue->schedule_event(event_queue->get_current_time()+static_cast<EventTime>(std::ceil(latency)),activate_callback,ptr);
+  const auto activation = now + static_cast<EventTime>(rounded_latency);
+  auto* ptr = chunk.get();
+  ptr->set_topology(this);
+  owned_.emplace(ptr, std::move(chunk));
+  try {
+    ids_.emplace(ptr, next_id_);
+    for (auto key : ptr->get_active_link_keys()) links_.at(key)->pending_chunks.push_back(ptr);
+    const auto callback = ptr->get_active_link_keys().empty() || ptr->get_size() == 0
+                              ? immediate_callback : activate_callback;
+    event_queue->schedule_event(activation, callback, ptr);
+  } catch (...) {
+    for (auto key : ptr->get_active_link_keys()) links_.at(key)->pending_chunks.remove(ptr);
+    ids_.erase(ptr);
+    owned_.erase(ptr);
+    throw;
+  }
+  ++next_id_;
+  if (ptr->is_kv()) {
+    for (auto key : ptr->get_active_link_keys()) links_.at(key)->kv_submitted_bytes += ptr->get_size();
+  }
 }
-void Topology::activate_callback(void* arg) { auto* chunk=static_cast<Chunk*>(arg); chunk->get_topology()->activate(chunk); }
-void Topology::activate(Chunk* chunk) {
-  account_progress();
-  for (auto key : chunk->get_active_link_keys()) links_.at(key)->pending_chunks.remove(chunk);
-  if(chunk->get_active_link_keys().empty() || chunk->get_size()==0) {
-    auto owner=std::move(owned_.at(chunk)); owned_.erase(chunk); ids_.erase(chunk); owner->invoke_callback(); return;
+void Topology::activate_callback(void* arg) {
+  auto* chunk = static_cast<Chunk*>(arg);
+  chunk->get_topology()->activate(chunk);
+}
+void Topology::immediate_callback(void* arg) {
+  auto* chunk = static_cast<Chunk*>(arg);
+  chunk->get_topology()->complete_immediate(chunk);
+}
+void Topology::remove_pending(Chunk* chunk) {
+  for (auto key : chunk->get_active_link_keys()) {
+    auto& pending = links_.at(key)->pending_chunks;
+    const auto entry = std::find(pending.begin(), pending.end(), chunk);
+    if (entry == pending.end()) throw std::logic_error("flowSim activation is missing from a link");
+    pending.erase(entry);
   }
-  active_[ids_.at(chunk)]=chunk;
+}
+void Topology::register_active(Chunk* chunk) {
+  remove_pending(chunk);
+  active_[ids_.at(chunk)] = chunk;
   for (auto key : chunk->get_active_link_keys()) {
     auto& link = *links_.at(key);
     if (link.active_chunks.empty()) active_links_.emplace(key, &link);
     link.active_chunks.push_back(chunk);
+  }
+}
+void Topology::complete_immediate(Chunk* chunk) {
+  account_progress();
+  remove_pending(chunk);
+  auto owner = std::move(owned_.at(chunk));
+  owned_.erase(chunk);
+  ids_.erase(chunk);
+  owner->invoke_callback();
+}
+void Topology::activate(Chunk* chunk) {
+  const double smallest_remaining = account_progress();
+  register_active(chunk);
+
+  // With no elapsed time, ordinary activations can share a rate solve. A due
+  // completion may be rescheduled by the first activation. Guard against that
+  // and any new zero-tick completion before consuming subsequent events.
+  const auto now = event_queue->get_current_time();
+  const double bytes_in_roundoff = max_bandwidth_ * (2 * kCompletionRoundoffNs);
+  if ((!completion_event_ || completion_at_ > now) &&
+      bytes_in_roundoff < 1.0 && smallest_remaining > bytes_in_roundoff) {
+    CallbackArg next;
+    while (event_queue->take_current(activate_callback, next)) {
+      register_active(static_cast<Chunk*>(next));
+    }
   }
   recalculate();
 }
@@ -171,8 +237,9 @@ void Topology::recalculate() {
   }
   double delay=std::numeric_limits<double>::infinity();
   for(const auto& item:active_) delay=std::min(delay,item.second->get_remaining_size()/item.second->get_rate());
-  const auto ticks=static_cast<EventTime>(std::ceil(std::max(0.0,delay-1e-10)));
-  completion_event_=event_queue->schedule_event(event_queue->get_current_time()+ticks,completion_callback,this);
+  const auto ticks = static_cast<EventTime>(std::ceil(std::max(0.0, delay - kCompletionRoundoffNs)));
+  completion_at_ = event_queue->get_current_time() + ticks;
+  completion_event_ = event_queue->schedule_event(completion_at_, completion_callback, this);
 }
 void Topology::completion_callback(void* arg) { static_cast<Topology*>(arg)->complete(); }
 void Topology::complete() {

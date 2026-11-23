@@ -63,7 +63,8 @@ def run(args: argparse.Namespace) -> int:
     engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count)
     fabric.start(engine)
     summary_only = getattr(args, "summary_only", False)
-    collect_kv_details = not getattr(args, "compact_kv_telemetry", False)
+    compact_kv_telemetry = getattr(args, "compact_kv_telemetry", None)
+    collect_kv_details = not (summary_only if compact_kv_telemetry is None else compact_kv_telemetry)
     max_clock_steps = getattr(args, "max_clock_steps", 1_000_000)
     if max_clock_steps < 1:
         raise SystemExit("--max-clock-steps requires a positive integer")
@@ -505,8 +506,12 @@ def build_parser() -> argparse.ArgumentParser:
                             help="maximum number of unified clock advances for this run")
     run_parser.add_argument("--summary-only", action="store_true",
                             help="retain Stage M request metrics and aggregate network traffic")
-    run_parser.add_argument("--compact-kv-telemetry", action="store_true",
-                            help="aggregate KV gate decisions and ranking telemetry")
+    kv_telemetry = run_parser.add_mutually_exclusive_group()
+    kv_telemetry.add_argument("--compact-kv-telemetry", action="store_true",
+                              help="aggregate KV gate decisions and rankings (default with --summary-only)")
+    kv_telemetry.add_argument("--detailed-kv-telemetry", dest="compact_kv_telemetry", action="store_false",
+                              help="retain every KV gate decision and ranking")
+    run_parser.set_defaults(compact_kv_telemetry=None)
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
     run_parser.add_argument("--gate-window-ns", type=int, default=None,

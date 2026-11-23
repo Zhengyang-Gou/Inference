@@ -19,12 +19,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
+#include <vector>
 
 #include "EventQueue.h"
 #include "FlowSim.h"
@@ -36,6 +38,7 @@
 static_assert(sizeof(fs_engine_config) == 12, "fs_engine_config ABI changed");
 static_assert(sizeof(fs_link_spec) == 32, "fs_link_spec ABI changed");
 static_assert(sizeof(fs_flow_spec) == 32, "fs_flow_spec ABI changed");
+static_assert(sizeof(fs_flow_completion) == 16, "fs_flow_completion ABI changed");
 static_assert(sizeof(fs_engine_stats) == 88, "fs_engine_stats ABI changed");
 static_assert(sizeof(fs_link_observation) == 64, "fs_link_observation ABI changed");
 static_assert(sizeof(fs_kv_link_observation) == 48, "fs_kv_link_observation ABI changed");
@@ -100,7 +103,10 @@ struct fs_engine {
   uint64_t failed_submits = 0;
   uint64_t duplicate_flow_attempts = 0;
   std::unordered_map<uint64_t, FlowToken *> tokens;
-  std::unordered_set<uint64_t> accepted_ids;
+  // Inclusive, disjoint ranges of IDs accepted during this engine's lifetime.
+  std::map<uint64_t, uint64_t> accepted_id_ranges;
+  std::vector<fs_flow_completion> completion_batch;
+  bool collecting_completions = false;
 };
 
 extern "C" FS_API uint32_t fs_bridge_abi_version(void) { return FS_BRIDGE_ABI_VERSION; }
@@ -280,6 +286,42 @@ extern "C" FS_API fs_status fs_engine_advance_to_ns(fs_engine *engine,
   return FS_OK;
 }
 
+extern "C" FS_API fs_status fs_engine_advance_to_ns_batch(
+    fs_engine* engine, uint64_t time_ns, const fs_flow_completion** completions,
+    size_t* completed, uint64_t* next_event_ns, uint8_t* has_next_event) {
+  if (!completions || !completed || !next_event_ns || !has_next_event) {
+    return fail(FS_ERR_ARGUMENT, "fs_engine_advance_to_ns_batch: outputs are required");
+  }
+  *completions = nullptr;
+  *completed = 0;
+  *next_event_ns = 0;
+  *has_next_event = 0;
+  if (!is_live(engine)) {
+    return fail(FS_ERR_STATE, "fs_engine_advance_to_ns_batch: engine is not alive");
+  }
+  if (engine->collecting_completions) {
+    return fail(FS_ERR_STATE, "fs_engine_advance_to_ns_batch: advance already in progress");
+  }
+  engine->completion_batch.clear();
+  try {
+    // No outward callbacks run during this advance, so its completions fit
+    // within the outstanding submissions at the entry point.
+    engine->completion_batch.reserve(engine->tokens.size());
+  } catch (const std::exception& error) {
+    return fail(FS_ERR_INTERNAL, std::string("fs_engine_advance_to_ns_batch: ") + error.what());
+  }
+  engine->collecting_completions = true;
+  const auto status = fs_engine_advance_to_ns(engine, time_ns);
+  engine->collecting_completions = false;
+  *completions = engine->completion_batch.data();
+  *completed = engine->completion_batch.size();
+  if (status == FS_OK && !engine->queue->finished()) {
+    *next_event_ns = engine->queue->next_event_time();
+    *has_next_event = 1;
+  }
+  return status;
+}
+
 static fs_status submit_flow(fs_engine *engine, const fs_flow_spec *flow, bool kv) {
   set_error("");
   if (!is_live(engine)) {
@@ -308,22 +350,42 @@ static fs_status submit_flow(fs_engine *engine, const fs_flow_spec *flow, bool k
     return fail(FS_ERR_OVERFLOW,
                 "fs_flow_submit: bytes exceed the exact 2^53 range used by flowSim");
   }
-  if (engine->accepted_ids.count(flow->flow_id) != 0) {
+  const auto id = flow->flow_id;
+  auto& ranges = engine->accepted_id_ranges;
+  const auto next = ranges.upper_bound(id);
+  const auto previous = next == ranges.begin() ? ranges.end() : std::prev(next);
+  if (previous != ranges.end() && previous->second >= id) {
     ++engine->failed_submits;
     ++engine->duplicate_flow_attempts;
     return fail(FS_ERR_DUPLICATE_FLOW,
                 "fs_flow_submit: flow_id was already accepted in this run");
   }
-  auto *token = new FlowToken{engine, flow->flow_id};
+
+  const bool extend_left = previous != ranges.end() && previous->second == id - 1;
   try {
-    FlowSim::Send(static_cast<int>(flow->src), static_cast<int>(flow->dst),
-                  flow->bytes, flow->tag, on_flow_complete, token, kv);
+    auto token = std::make_unique<FlowToken>(FlowToken{engine, id});
+    // Reserve tracking entries before enqueueing. A failed submit leaves
+    // this ID available for retry and does not commit any later entries.
+    const auto range = extend_left ? previous : ranges.emplace_hint(next, id, id);
+    try {
+      engine->tokens.emplace(id, token.get());
+      FlowSim::Send(static_cast<int>(flow->src), static_cast<int>(flow->dst),
+                    flow->bytes, flow->tag, on_flow_complete, token.get(), kv);
+    } catch (...) {
+      engine->tokens.erase(id);
+      if (!extend_left) ranges.erase(range);
+      throw;
+    }
+    range->second = id;
+    if (next != ranges.end() && next->first - 1 == id) {
+      range->second = next->second;
+      ranges.erase(next);
+    }
+    token.release();
   } catch (const std::invalid_argument &error) {
-    delete token;
     ++engine->failed_submits;
     return fail(FS_ERR_ARGUMENT, std::string("fs_flow_submit: ") + error.what());
   } catch (const std::runtime_error &error) {
-    delete token;
     ++engine->failed_submits;
     const std::string message = error.what();
     if (message.find("No route") != std::string::npos) {
@@ -331,12 +393,9 @@ static fs_status submit_flow(fs_engine *engine, const fs_flow_spec *flow, bool k
     }
     return fail(FS_ERR_NETWORK, std::string("fs_flow_submit: ") + message);
   } catch (const std::exception &error) {
-    delete token;
     ++engine->failed_submits;
     return fail(FS_ERR_INTERNAL, std::string("fs_flow_submit: ") + error.what());
   }
-  engine->tokens.emplace(flow->flow_id, token);
-  engine->accepted_ids.insert(flow->flow_id);
   ++engine->submitted;
   ++engine->outstanding;
   engine->bytes_submitted += flow->bytes;
@@ -349,6 +408,24 @@ extern "C" FS_API fs_status fs_flow_submit(fs_engine* engine, const fs_flow_spec
 
 extern "C" FS_API fs_status fs_kv_flow_submit(fs_engine* engine, const fs_flow_spec* flow) {
   return submit_flow(engine, flow, true);
+}
+
+extern "C" FS_API fs_status fs_flow_submit_batch(fs_engine* engine, const fs_flow_spec* flows,
+                                                size_t count, uint8_t kv, size_t* accepted) {
+  set_error("");
+  if (!accepted) return fail(FS_ERR_ARGUMENT, "fs_flow_submit_batch: accepted output is required");
+  *accepted = 0;
+  if (!is_live(engine) || !engine->started) {
+    return fail(FS_ERR_STATE, "fs_flow_submit_batch: engine is not started");
+  }
+  if ((count && !flows) || kv > 1) {
+    return fail(FS_ERR_ARGUMENT, "fs_flow_submit_batch: invalid flows or KV flag");
+  }
+  for (; *accepted < count; ++*accepted) {
+    const auto status = submit_flow(engine, &flows[*accepted], kv != 0);
+    if (status != FS_OK) return status;
+  }
+  return FS_OK;
 }
 
 namespace {
@@ -508,7 +585,9 @@ void on_flow_complete(void *arg) {
   if (engine->outstanding > 0) --engine->outstanding;
   ++engine->completed;
   ++engine->callbacks;
-  if (engine->on_complete != nullptr) {
+  if (engine->collecting_completions) {
+    engine->completion_batch.push_back({flow_id, finish_ns});
+  } else if (engine->on_complete != nullptr) {
     engine->on_complete(engine->user, flow_id, finish_ns);
   }
 }

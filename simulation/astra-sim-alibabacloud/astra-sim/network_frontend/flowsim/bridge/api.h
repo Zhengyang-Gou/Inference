@@ -14,6 +14,7 @@
 #ifndef SIMAI_FLOWSIM_BRIDGE_API_H
 #define SIMAI_FLOWSIM_BRIDGE_API_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -71,6 +72,11 @@ typedef struct fs_flow_spec {
   int32_t tag;           // opaque tracing tag
   uint32_t reserved;     // must be 0
 } fs_flow_spec;
+
+typedef struct fs_flow_completion {
+  uint64_t flow_id;
+  uint64_t finish_ns;
+} fs_flow_completion;
 
 // Read-only link observation.  Values are integers so the ABI carries no
 // floating point: rates are milli-bytes per nanosecond (56.25 B/ns -> 56250),
@@ -143,6 +149,19 @@ FS_API fs_status fs_engine_advance_to_ns(fs_engine* engine, uint64_t time_ns);
 
 FS_API fs_status fs_flow_submit(fs_engine* engine, const fs_flow_spec* flow);
 FS_API fs_status fs_kv_flow_submit(fs_engine* engine, const fs_flow_spec* flow);
+
+// Same advance semantics, collecting completions in callback order. These
+// completions are returned via the borrowed span instead of the callback.
+// The span is valid until the next batch advance or engine destruction. A
+// failed advance can still return the completed prefix. Copy before re-entering.
+FS_API fs_status fs_engine_advance_to_ns_batch(
+    fs_engine* engine, uint64_t time_ns, const fs_flow_completion** completions,
+    size_t* completed, uint64_t* next_event_ns, uint8_t* has_next_event);
+
+// Submit in array order, stopping at the first error. The accepted prefix is
+// left queued and identified by *accepted. Every flow has the same KV flag.
+FS_API fs_status fs_flow_submit_batch(fs_engine* engine, const fs_flow_spec* flows,
+                                     size_t count, uint8_t kv, size_t* accepted);
 
 // Pure observation: never advances, settles or rescales the engine.
 FS_API fs_status fs_engine_observe_link(fs_engine* engine, int32_t src, int32_t dst,
