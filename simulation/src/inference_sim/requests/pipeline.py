@@ -394,20 +394,27 @@ class FixedBindingPipeline:
             phase="prefill", attention_rank=record.prefill_rank or 0,
             prefill_routing_key=key if self.ep_batching.prefill_tokens_per_rank is not None else None,
         )
-        self._enqueue_batch(runtime, record, batch)
+        self._enqueue_batch(runtime, record, batch, continuation=offset > 0)
 
-    def _enqueue_batch(self, runtime: InstanceRuntime, record: RequestRecord, batch: BatchSpec) -> None:
+    def _enqueue_batch(
+        self,
+        runtime: InstanceRuntime,
+        record: RequestRecord,
+        batch: BatchSpec,
+        *,
+        continuation: bool = False,
+    ) -> None:
         queue = self._ep_queues.get(runtime.instance.id)
         if queue is None:
             self._register_batch_member(runtime, record, batch)
             runtime.executor.submit_batch(batch)
             runtime.executor.begin()
             return
-        queue.pending.append((record, batch))
+        queue.enqueue(record, batch, continuation=continuation)
         self._schedule_ep_batch(runtime, queue)
 
     def _schedule_ep_batch(self, runtime: InstanceRuntime, queue: EpBatchQueue) -> None:
-        if queue.running or queue.scheduled or not queue.pending:
+        if queue.running or queue.scheduled or not queue.has_pending:
             return
         queue.scheduled = True
         self.clock.schedule_at(self.clock.now_ns(), event_class=EventClass.DECIDE,
