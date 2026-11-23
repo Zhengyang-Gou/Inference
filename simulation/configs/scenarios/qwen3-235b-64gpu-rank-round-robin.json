@@ -1,0 +1,25 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "qwen3-235b-64gpu-rank-round-robin",
+  "stage": "M",
+  "seed": 29,
+  "includes": [
+    "../topologies/leaf-spine-64gpu-8nic.json",
+    "../models/qwen3-235b-a22b.json",
+    "../deployments/pd-ep32-64gpu-qwen3-235b.json",
+    "../workloads/moe64-contention-ready.json",
+    "../policies/rank-round-robin.yaml"
+  ],
+  "workload": "moe64-contention-ready",
+  "policy": "rank-round-robin",
+  "run": {
+    "drain_timeout_ms": 1000,
+    "ep_batching": {
+      "prefill_tokens_per_rank": 4096,
+      "prefill_requests_per_rank": 16,
+      "decode_requests_per_rank": 16
+    },
+    "compute_profile": "../../profiles/compute/vidur-h20-analytical.json"
+  }
+}
