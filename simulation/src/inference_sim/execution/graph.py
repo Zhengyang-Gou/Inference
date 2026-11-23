@@ -31,8 +31,8 @@ from ..contracts import (
     SimulationError,
     dtype_nbytes,
 )
-from .profile import INT64_MAX, ComputeProfile, MeasuredComputeProfile, VidurH20ComputeProfile
-from .experts import expert_token_counts
+from .profile import INT64_MAX, ComputeProfile, MeasuredComputeProfile
+from .experts import expert_token_route
 from ..communication.planner import MAX_COLLECTIVE_BYTES
 
 __all__ = [
@@ -313,11 +313,20 @@ def build_layer_plan(
                         or not 0 <= batch.attention_rank < ep_size):
         raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PLAN, "plan.moe",
                                      "expert routing requires compatible model and attention rank")])
-    if isinstance(profile, MeasuredComputeProfile) and (
-        profile.model != model.id or ep_size != 32 or tp_size != 1 or model.dtype != "bf16"
-    ):
-        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.model",
-                                     "this measured profile covers its BF16 model at EP32 and TP1")])
+    calibration = profile.calibration if isinstance(profile, MeasuredComputeProfile) else None
+    if isinstance(profile, MeasuredComputeProfile):
+        if profile.model != model.id or ep_size != 32 or tp_size != 1 or model.dtype != "bf16":
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.model",
+                                         "this profile covers its BF16 model at EP32 and TP1")])
+        if calibration is not None and (
+            model.moe is None or len(model.moe.layers) != model.num_layers or model.kv_dtype != "bf16"
+            or calibration.hidden_size != model.hidden_size
+            or calibration.query_projection_size != model.num_attention_heads * model.head_dim
+            or calibration.kv_projection_size != model.num_kv_heads * model.head_dim
+            or calibration.experts_per_rank != model.moe.experts // ep_size
+        ):
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.calibration",
+                                         "roofline geometry must match the BF16 KV and routed MoE model")])
     ordered = tuple(sorted(layers))
     if len(set(ordered)) != len(ordered):
         raise SimulationError(
@@ -349,11 +358,10 @@ def build_layer_plan(
         for member in members:
             by_rank.setdefault(member.attention_rank, []).append(member)
 
-    # Attention ranks run in parallel. Vidur prices each rank's batch together,
-    # while the existing profiles supply additive per-request timings.
+    # Attention ranks run in parallel, with one profile query per populated rank.
     attention_cost = {}
     for rank, items in (by_rank if members else {None: [batch]}).items():
-        if isinstance(profile, VidurH20ComputeProfile):
+        if isinstance(profile, MeasuredComputeProfile):
             attention_cost[rank] = profile.attention_batch_ns(
                 batch.phase, [(item.tokens, item.context_tokens) for item in items],
             )
@@ -371,16 +379,19 @@ def build_layer_plan(
     for layer in ordered:
         is_moe = ep_size > 1 and layer in model.moe.layers
         routes = []
+        active_experts = 0
         if is_moe:
             sources = by_rank if members else {batch.attention_rank: [batch]}
             for rank, items in sorted(sources.items()):
-                rows = [
-                    expert_token_counts(
+                rows = []
+                for item in items:
+                    counts_by_rank, expert_mask = expert_token_route(
                         model.moe, item.prefill_routing_key or item.id, layer, item.tokens, ep_size,
                         token_offset=item.prefill_token_offset if item.prefill_routing_key else 0,
+                        track_active_experts=calibration is not None,
                     )
-                    for item in items
-                ]
+                    rows.append(counts_by_rank)
+                    active_experts |= expert_mask
                 routes.append((rank, tuple(map(sum, zip(*rows)))))
         counts = tuple(map(sum, zip(*(row for _, row in routes)))) if routes else ()
         expert_routes = tuple(routes) if members else ()
@@ -435,7 +446,10 @@ def build_layer_plan(
             previous = (dispatch_id,)
 
         mlp_id = f"{prefix}/l{layer}/mlp"
-        mlp_ns = profile.segment_ns("mlp", max(counts) if counts else batch.tokens)
+        if counts and isinstance(profile, MeasuredComputeProfile):
+            mlp_ns = profile.expert_batch_ns(counts, active_experts)
+        else:
+            mlp_ns = profile.segment_ns("mlp", max(counts) if counts else batch.tokens)
         segments.append(Segment(mlp_id, SegmentKind.MLP, stage, layer, previous,
                                 ns=mlp_ns, expert_counts=counts))
         previous = (mlp_id,)

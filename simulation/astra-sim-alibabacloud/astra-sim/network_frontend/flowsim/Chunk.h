@@ -1,74 +1,49 @@
-#ifndef _CHUNK_
-#define _CHUNK_
+#ifndef SIMAI_FLOWSIM_CHUNK_H
+#define SIMAI_FLOWSIM_CHUNK_H
 
-#include <memory>
+#include <utility>
 #include <vector>
-#include <list>
+
 #include "Type.h"
-#include "EventQueue.h"
 
-// Forward declarations
-using DeviceId = int;
+class Topology;
 
-/**
- * Chunk class represents a chunk.
- * Chunk is a basic unit of transmission.
- */
+enum class TrafficClass { Default = 0, Kv = 1, Ep = 2 };
+
+// One transfer competing for capacity on its directed path.
 class Chunk {
  public:
-  /**
-   * Constructor.
-   *
-   * @param chunk_size: size of the chunk
-   * @param route: route of the chunk from its source to destination
-   * @param callback: callback to be invoked when the chunk arrives destination
-   * @param callback_arg: argument of the callback
-   */
-  Chunk(
-      ChunkSize chunk_size,
-      Route route,
-      Callback callback,
-      CallbackArg callback_arg, bool kv = false) noexcept;
+  Chunk(ChunkSize size, Callback callback, CallbackArg arg,
+        TrafficClass traffic_class = TrafficClass::Default, uint64_t traffic_group = 0) noexcept;
 
-  [[nodiscard]] std::shared_ptr<Device> current_device() const noexcept;
-  [[nodiscard]] std::shared_ptr<Device> next_device() const noexcept;
-  void mark_arrived_next_device() noexcept;
-  [[nodiscard]] bool arrived_dest() const noexcept;
   [[nodiscard]] ChunkSize get_size() const noexcept;
   [[nodiscard]] double get_remaining_size() const noexcept;
-  void set_remaining_size(double transmitted_size) noexcept;
   void update_remaining_size(double transmitted_size) noexcept;
   [[nodiscard]] double get_rate() const noexcept;
-  [[nodiscard]] bool is_kv() const noexcept { return kv_; }
   void set_rate(double rate) noexcept;
+  [[nodiscard]] bool is_kv() const noexcept { return traffic_class_ == TrafficClass::Kv; }
+  [[nodiscard]] bool is_ep() const noexcept { return traffic_class_ == TrafficClass::Ep; }
+  [[nodiscard]] uint64_t traffic_group() const noexcept { return traffic_group_; }
+  [[nodiscard]] double weight() const noexcept { return weight_; }
+  void set_weight(double weight) noexcept { weight_ = weight; }
   void invoke_callback();
-  void set_transmission_start_time(EventTime start_time) noexcept;
-  [[nodiscard]] EventTime get_transmission_start_time() const noexcept;
-  [[nodiscard]] EventId get_completion_event_id() const noexcept;
-  void set_completion_event_id(EventId event_id) noexcept;
-  void set_topology(Topology* topology) noexcept;
-  Topology* get_topology() const noexcept;
-  [[nodiscard]] const Route& get_route() const noexcept;
-  [[nodiscard]] std::shared_ptr<Device> get_dest_device() const noexcept; // New method
-  
-  // Methods for efficient link management
-  void add_active_link_key(const std::pair<DeviceId, DeviceId>& link_key) noexcept;
-  [[nodiscard]] const std::vector<std::pair<DeviceId, DeviceId>>& get_active_link_keys() const noexcept;
-  
 
+  void set_topology(Topology* topology) noexcept;
+  [[nodiscard]] Topology* get_topology() const noexcept;
+  void add_active_link_key(const std::pair<DeviceId, DeviceId>& link_key);
+  [[nodiscard]] const std::vector<std::pair<DeviceId, DeviceId>>& get_active_link_keys() const noexcept;
 
  private:
   ChunkSize chunk_size;
   double remaining_size;
-  Route route;
-  std::vector<std::pair<DeviceId, DeviceId>> active_link_keys; // Track which links this chunk is active on
+  double rate = 0;
   Callback callback;
   CallbackArg callback_arg;
-  EventTime transmission_start_time;
-  double rate;
-  EventId completion_event_id_;
-  Topology* topology;
-  bool kv_;
+  Topology* topology = nullptr;
+  TrafficClass traffic_class_;
+  uint64_t traffic_group_;
+  double weight_ = 1.0;
+  std::vector<std::pair<DeviceId, DeviceId>> active_link_keys;
 };
 
-#endif // _CHUNK_
+#endif

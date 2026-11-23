@@ -1,13 +1,19 @@
 """Per-flow and directed-link EP/KV measurements from one flowSim run."""
 
+from __future__ import annotations
+
 from collections import defaultdict
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import TYPE_CHECKING, Iterable, Mapping, Sequence
 
 from ..cluster.fabric import NetworkFabric
 from ..communication.collectives import Operation
+from .runinfo import write_json
+
+if TYPE_CHECKING:
+    from ..requests.runtime import InstanceRuntime
 
 
 @dataclass
@@ -91,6 +97,32 @@ def write_moe_traffic(
                   for (src, dst), traffic in sorted(links.items())],
         "overlap_scope": "Activation-to-completion intervals of completed flows on the same directed link",
     }
+
+
+def write_stage_m_details(
+    output: Path,
+    operations: Sequence[Operation],
+    runtimes: Mapping[str, InstanceRuntime],
+    fabric: NetworkFabric,
+) -> None:
+    """Record Stage M execution traces, individual flows and link totals."""
+    write_json(output / "expert_exchanges.json", [
+        operation.to_document()
+        for operation in operations
+        if operation.op in ("ep_dispatch", "ep_combine")
+    ])
+    execution = {name: runtime.executor.report() for name, runtime in runtimes.items()}
+    write_json(output / "execution.json", {
+        name: trace.to_document() for name, trace in execution.items()
+    })
+    ep_segments = {
+        segment.operation: {"instance": name, "batch": segment.batch,
+                            "layer": segment.layer, "segment": segment.segment_id}
+        for name, trace in execution.items() for segment in trace.segments
+        if segment.kind in ("ep_dispatch", "ep_combine")
+    }
+    traffic = write_moe_traffic(output / "network_flows.jsonl", operations, fabric, ep_segments)
+    write_json(output / "ep_kv_link_summary.json", traffic)
 
 
 class CompactTraffic:

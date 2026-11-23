@@ -8,6 +8,7 @@
 #include "astra-sim/system/AstraParamParse.hh"
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <chrono>
 #include <iomanip>

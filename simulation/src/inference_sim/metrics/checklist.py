@@ -17,7 +17,6 @@ contain that diagnostic code, otherwise the case is downgraded to ``failed``.
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Mapping, Sequence
@@ -316,14 +315,3 @@ class Checklist:
             json.dumps(self.case_documents(), indent=2, ensure_ascii=False, default=json_default) + "\n",
             encoding="utf-8",
         )
-
-
-class Timer:
-    """Small helper so per-case durations are measured consistently."""
-
-    def __init__(self) -> None:
-        self._start = time.perf_counter()
-
-    @property
-    def elapsed(self) -> float:
-        return time.perf_counter() - self._start

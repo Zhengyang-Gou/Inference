@@ -1,0 +1,18 @@
+{
+  "kind": "measured",
+  "id": "qwen3-235b-h20-bf16",
+  "model": "qwen3-235b-a22b",
+  "device": "NVIDIA H20 SXM 96GB",
+  "description": "Qwen3 BF16 TP1/EP32 per-layer roofline estimate at H20 peak rates.",
+  "source": "hardware_calibrated",
+  "includes_communication": false,
+  "calibration": {
+    "bf16_flops_per_second": 148000000000000,
+    "hbm_bytes_per_second": 4000000000000,
+    "hidden_size": 4096,
+    "query_projection_size": 8192,
+    "kv_projection_size": 512,
+    "expert_intermediate_size": 1536,
+    "experts_per_rank": 4
+  }
+}

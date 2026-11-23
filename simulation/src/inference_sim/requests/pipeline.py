@@ -416,7 +416,9 @@ class FixedBindingPipeline:
     def _dispatch_ep_batch(self, runtime: InstanceRuntime, queue: EpBatchQueue) -> None:
         queue.scheduled = False
         profile = runtime.executor.profile
-        expert_limit = profile.experts[-1][0] if isinstance(profile, MeasuredComputeProfile) else None
+        expert_limit = None
+        if isinstance(profile, MeasuredComputeProfile) and profile.experts:
+            expert_limit = profile.experts[-1][0]
         moe = self.model.moe
         assert moe is not None
         selected = queue.take_batch(runtime.instance, self.ep_batching, moe, expert_limit=expert_limit)

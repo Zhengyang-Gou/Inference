@@ -9,7 +9,8 @@ class FlowSim {
   static void RunUntil(uint64_t time_ns);
   static void Schedule(uint64_t delay_ns,Callback callback,CallbackArg arg);
   static double Now();
-  static void Send(int src,int dst,uint64_t bytes,int tag,Callback callback,CallbackArg arg,bool kv=false);
+  static void Send(int src, int dst, uint64_t bytes, int tag, Callback callback, CallbackArg arg,
+                   TrafficClass traffic_class = TrafficClass::Default, uint64_t operation_id = 0);
   static void Stop();
   static void Destroy();
   static uint64_t Submitted();

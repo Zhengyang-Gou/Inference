@@ -24,12 +24,12 @@ Isolation rules enforced here:
 
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
+from ..bridge.bandwidth import BandwidthPolicy
 from ..bridge.clock import UnifiedClock
 from ..cluster import ClusterLayout
 from ..communication import CommunicationManager, load_planner_library
@@ -208,9 +208,11 @@ class _ShadowWorld:
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
         slo_policy: SloOrderPolicy | None = None,
+        bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
     ) -> None:
         fabric = layout.fabric
-        self.engine = ShadowFlowEngine(device_count=len(fabric.devices), npu_count=fabric.npu_count)
+        self.engine = ShadowFlowEngine(device_count=len(fabric.devices), npu_count=fabric.npu_count,
+                                       bandwidth_policy=bandwidth_policy)
         fabric.start(self.engine)
         self.clock = UnifiedClock(self.engine, log=None, flow_prefix="g")
         self.manager = CommunicationManager(
@@ -298,6 +300,7 @@ class LatencyPredictor:
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
         slo_policy: SloOrderPolicy | None = None,
+        bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
     ) -> None:
         if prefill.model != decode.model or prefill.model != model.id:
             raise SimulationError(
@@ -337,6 +340,7 @@ class LatencyPredictor:
         self._kv_block_bytes = kv_block_bytes
         self._ep_batching = ep_batching
         self._slo_policy = slo_policy
+        self._bandwidth_policy = bandwidth_policy
         self._overlap = overlap
         self.shadow_runs = 0
         self.wall_clock_events = 0
@@ -409,6 +413,7 @@ class LatencyPredictor:
             kv_block_bytes=self._kv_block_bytes,
             ep_batching=self._ep_batching,
             slo_policy=self._slo_policy,
+            bandwidth_policy=self._bandwidth_policy,
         )
         self.shadow_runs += 1
         try:
@@ -533,8 +538,3 @@ class LatencyPredictor:
             agreement=agreement,
             requests=tuple(predictions),
         )
-
-
-def prediction_document_digest(document: Mapping[str, Any]) -> str:
-    payload = json.dumps(document, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()

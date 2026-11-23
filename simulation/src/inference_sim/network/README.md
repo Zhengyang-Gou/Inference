@@ -1,17 +1,9 @@
-# 网络观测、预算与保护
+# 网络观测与 KV 启动预算
 
-状态：H 阶段（2026-11-17）已实现并验收；证据 `simulation/tests/2026-11-17_22-07-22/`（18 用例、96 断言、独立复算 96 项）。
+| 文件 | 职责 |
+| --- | --- |
+| `observer.py` | 将 GPU、NIC 和交换机端口映射为原生设备号，读取有向链路及多跳路径的当前状态 |
+| `budget.py` | 把观测速率、在途字节和时间窗转换为启动额度，给集合通信预留软预算 |
+| `gate.py` | 维护 KV 块的等待、启动、完成及取消状态，记录预算与放行结果 |
 
-## 职责
-
-暴露路径、共享资源、活跃流、速率与在途字节，计算 KV 启动预算，并以 FIFO 门控未启动的 KV 块。
-
-- `observer.py`：`NetworkObserver`、`LinkStat`、`PortStat`、`PathStat`；GPU 身份到原生设备号的只读映射，路径瓶颈选取。
-- `budget.py`：`GatePolicy`、`Budget`、`compute_budget`；显式时间窗把 milli-byte/ns 的剩余速率换成整字节额度，并扣除观测到的在途字节与本门控已授予字节的较大者。
-- `gate.py`：`KvBlock`、`KvStartGate`、`GateDecision`；严格 FIFO 的 pending→active→done/cancelled 状态机，每次许可/拒绝记录瓶颈、额度前后值、并发和原因。
-
-## 边界
-
-复用 flowSim 的带宽共享计算，不另建第二个网络引擎。原生 `fs_engine_observe_link` 是纯读：不推进时钟、不结算完成、不重算速率。pending（已提交但未激活）流计入在途，否则刚提交就被误判为空闲。门控只决定未启动块是否提交给 flowSim；已启动流继续按 max-min 公平共享运行，集合通信保护额度是软启动余量，不宣称硬带宽保留或原生优先级。
-
-传输仍为有向单跳 GPU 链路；`PathStat` 可为预算核算观察显式多段 hop 列表，但不宣称交换机/NIC 多跳路由已实现。SLO 排序、运行时调度与窗口绑定分别属于 J/K。
+FIFO 按队首检查全路径预算与并发。SLO 模式接入 `scheduling/kv/slo.py` 的排序，并根据各跳额度批量放行。已启动的流由 flowSim 按最大最小公平规则共享链路。原生链路观测为只读操作，已提交但还在传播延迟中的流计入在途状态。

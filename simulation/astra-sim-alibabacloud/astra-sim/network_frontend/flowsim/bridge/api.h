@@ -55,6 +55,26 @@ typedef struct fs_engine_config {
   uint32_t reserved;     // must be 0
 } fs_engine_config;
 
+typedef enum fs_bandwidth_mode {
+  FS_BANDWIDTH_PER_FLOW = 0,
+  FS_BANDWIDTH_CLASS_FAIR = 1,
+  FS_BANDWIDTH_EP_PRIORITY = 2
+} fs_bandwidth_mode;
+
+typedef enum fs_traffic_class {
+  FS_TRAFFIC_DEFAULT = 0,
+  FS_TRAFFIC_KV = 1,
+  FS_TRAFFIC_EP = 2
+} fs_traffic_class;
+
+typedef struct fs_bandwidth_policy {
+  uint32_t mode;       // fs_bandwidth_mode
+  uint32_t reserved;   // must be 0
+  double ep_weight;    // total weight per EP operation on a shared link
+  double kv_weight;    // total weight per directed KV endpoint pair
+  uint64_t kv_queue_delay_ns;  // optional extra startup when EP meets active KV
+} fs_bandwidth_policy;
+
 typedef struct fs_link_spec {
   uint32_t src;
   uint32_t dst;
@@ -132,6 +152,10 @@ FS_API fs_status fs_engine_create(const fs_engine_config* config,
 // Add a directed link (or both directions). Only valid before fs_engine_start.
 FS_API fs_status fs_engine_add_link(fs_engine* engine, const fs_link_spec* link);
 
+// Select bandwidth arbitration and the optional startup delay before engine start.
+// The legacy API defaults to per-flow sharing and no proxy delay.
+FS_API fs_status fs_engine_set_bandwidth_policy(fs_engine* engine, const fs_bandwidth_policy* policy);
+
 // Build the topology and initialise flowSim. Exactly once per engine.
 FS_API fs_status fs_engine_start(fs_engine* engine);
 
@@ -162,6 +186,15 @@ FS_API fs_status fs_engine_advance_to_ns_batch(
 // left queued and identified by *accepted. Every flow has the same KV flag.
 FS_API fs_status fs_flow_submit_batch(fs_engine* engine, const fs_flow_spec* flows,
                                      size_t count, uint8_t kv, size_t* accepted);
+
+// Like fs_flow_submit_batch, including prefix acceptance on a failed flow.
+// All entries belong to the given traffic class. EP requires a nonzero
+// operation ID shared by all its flows, including flows sent in later batches.
+// The other classes require zero. KV is grouped by directed endpoint pair.
+FS_API fs_status fs_flow_submit_classified_batch(fs_engine* engine, const fs_flow_spec* flows,
+                                                size_t count, uint32_t traffic_class,
+                                                uint64_t operation_id, size_t* accepted);
+
 
 // Pure observation: never advances, settles or rescales the engine.
 FS_API fs_status fs_engine_observe_link(fs_engine* engine, int32_t src, int32_t dst,

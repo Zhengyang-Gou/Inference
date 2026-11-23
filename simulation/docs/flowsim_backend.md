@@ -7,7 +7,7 @@
 - `AstraNetworkAPI::BackendType::FlowSim`，支持发送、接收、完成回调、时间查询和事件调度。
 - 按实际路径共享有向链路容量，使用最大最小公平分配；流加入和完成时先结算已有进度，再重算速率。
 - 执行当前 SimCCL 生成的集合通信流，同时允许注入普通 KV / 背景流。
-- 提供 `FlowSim::RunUntil(time_ns)` 与 `Schedule`，供后续请求调度层统一推进时间；该次接入未实现在线桥接；B 阶段（2026-11-17）已另行实现 C++ ABI v1 与 Python 统一时钟，见 [接口约定](inference/interfaces.md) 第 7 节与 `tests/2026-11-17_17-04-44/`。P/D 联合绑定与 KV 门控仍未实现。
+- 提供 `FlowSim::RunUntil(time_ns)` 与 `Schedule`。请求级仿真由 C++ ABI v1 与 Python 统一时钟推进，详见 [在线桥接接口](inference/interfaces.md#7-在线桥接b-已实现)。
 - 完成计数、收发回调计数、64 位字节核算、链路容量检查与显式未完成检测；程序退出码之外，还须核查 `backend_summary.json` 和逐流 CSV。
 
 ## 构建
@@ -43,12 +43,30 @@ background-0,10000,1,5,2097152,background
 
 `class` 仅用于记录，不自动改变优先级或带宽权重。在线调用 C++ 接口时，普通流与 SimCCL 流共用同一个引擎；同一 `(src,dst,tag)` 的通用 API 消息按 FIFO 匹配，收发完成分别回调。对上游 AllToAll 的同一流接收注册做去重，以保留它的执行约定。
 
+## 在线推理的带宽分配
+
+`inference_sim run` 的 Stage M 默认使用 `class_fair`。其他阶段和 C ABI 的直接调用默认使用 `per_flow`。CLI 在 `config_snapshot.json` 记录生效的 `bandwidth_policy`，窗口和影子预测使用同一配置。
+
+| `--bandwidth-mode` | 分配规则 |
+|---|---|
+| `per_flow` | 每条流权重为 1，保留逐流最大最小公平作为回归对照。 |
+| `class_fair` | 对瓶颈链路执行加权最大最小公平。单个共享链路上，同一 `ep_dispatch` 或 `ep_combine` 操作的 M 条活跃微流各有 `ep_weight / M` 权重。同一有向源到目的 GPU 连接的 KV 分块共享 `kv_weight`，其他流各用权重 1。 |
+| `ep_priority` | 第一遍只分配 EP，第二遍将各链路余量按流分给 KV 和普通流。受阻的流保留已传进度，EP 完成后可以续传。 |
+
+`--ep-weight` 与 `--kv-weight` 的默认值均为 1。设为 2 和 1 时，一项 EP 操作与一条 KV 连接在单瓶颈持续竞争时分别获得约 2/3 和 1/3 的带宽。分配随活跃流加入和完成更新。多跳流在一次分配中使用固定的端到端权重。EP 流若经过多条同时有活跃 KV 的链路，M 取这些链路上的最大同操作并发数。没有混合链路时，M 取该流路径上的最大同操作并发数。
+
+`--kv-queue-delay-ns` 默认为 0。开启后，提交非空 EP 流时只要其路径上的任一有向链路已有活跃 KV，便在传播时延之外加一次启动延迟。该项是固定的 FIFO 排队代理。锁定版 ns-3 的 10 ms、400 Gbps 微窗口在 64 个 KV 数据包先行 100 ns 的条件下得到 1,180 ns，适用于这组仿真条件。
+
+新的 C ABI 可选入口为 `fs_engine_set_bandwidth_policy` 和 `fs_flow_submit_classified_batch`。EP 的分组 ID 在同一操作的所有批次中保持一致，分类批次返回实际接受的前缀长度。现有 ABI v1 数据布局及提交入口仍可用于逐流回归。
+
+新旧分配、固定 rank 共享 NIC 对照和 ns-3 的逐项证据见 [远端验证记录](../tests/2026-11-23_17-14-13/publication/report.md)。
+
 ## 模型与边界
 
 - 时间单位为纳秒，大小为字节；带宽采用十进制 SI 单位，如 `8Gbps = 1 byte/ns`。支持 bps/Kbps/Mbps/Gbps/Tbps 和 ns/us/ms/s。
 - 每条物理链路转换成两个独立方向，采用确定性的最短跳路由；不模拟 ECMP 哈希、动态路由或交换机排队。
 - 路径传播时延作为一次启动时延，随后进入带宽竞争；`AS_SEND_LAT` 另以微秒设置发送启动开销，默认 0。未使用参考实现的固定包头膨胀和 NVLS 小流尺寸修正。
-- 公平性按流计算。集合通信或 KV 的分块方式会影响共享结果，需要在比较策略时固定或明确说明。
+- 带宽分配的复现实验应记录仲裁模式、类别权重、块划分和队列代理。逐流模式的带宽份额会随分块数变化。
 - NIC、端口和其他瓶颈必须通过共享链路在拓扑中显式表达；没有额外的全网带宽池。相同端点的本地传输不在本后端计入显存拷贝成本。
 - 不模拟 PFC、ECN/DCQCN、重传、微突发或包丢失；非零链路错误率会明确报错。正式性能结论仍需 ns-3 或实测校准。
 - 当前上游 PAT FlowModel 缺少接收和依赖元信息，flowSim 会明确报错。需要 Ring 基线时显式设置 `SIMAI_PAT_ENABLE=0`，不会静默改变算法。Ring 与 NVLS 的实际执行范围以验证记录为准。

@@ -245,11 +245,14 @@ class UnifiedClock:
         *,
         tag: int = 0,
         kv: bool = False,
+        ep_operation: int | None = None,
     ) -> int:
         """Submit a flow at the current clock and log it as a FLOW_SUBMIT event."""
 
         now = self.now_ns()
-        if kv:
+        if ep_operation is not None:
+            self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=kv, ep_operation=ep_operation)
+        elif kv:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=True)
         else:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag)
@@ -258,13 +261,17 @@ class UnifiedClock:
         return now
 
     def submit_flow_batch(
-        self, flows: Sequence[tuple[int, int, int, int, int]], *, kv: bool = False,
+        self, flows: Sequence[tuple[int, int, int, int, int]], *,
+        kv: bool = False, ep_operation: int | None = None,
     ) -> None:
         """Submit same-tick flows and log the accepted prefix in order."""
         now = self.now_ns()
         accepted = 0
         try:
-            self.engine.submit_flow_batch(flows, kv=kv)
+            if ep_operation is None:
+                self.engine.submit_flow_batch(flows, kv=kv)
+            else:
+                self.engine.submit_flow_batch(flows, kv=kv, ep_operation=ep_operation)
             accepted = len(flows)
         except FlowBatchError as error:
             accepted = error.accepted

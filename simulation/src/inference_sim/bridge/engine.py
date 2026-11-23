@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from ..contracts import Diagnostic, ErrorCode, SimulationError
+from .bandwidth import BANDWIDTH_MODES, BandwidthPolicy
 
 __all__ = [
     "FS_BRIDGE_ABI_VERSION",
@@ -88,6 +89,16 @@ class _EngineConfig(ctypes.Structure):
         ("device_count", ctypes.c_uint32),
         ("npu_count", ctypes.c_uint32),
         ("reserved", ctypes.c_uint32),
+    ]
+
+
+class _BandwidthPolicy(ctypes.Structure):
+    _fields_ = [
+        ("mode", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
+        ("ep_weight", ctypes.c_double),
+        ("kv_weight", ctypes.c_double),
+        ("kv_queue_delay_ns", ctypes.c_uint64),
     ]
 
 
@@ -163,6 +174,7 @@ class _KvLinkObservation(ctypes.Structure):
 # Catch ABI drift (padding/order) at import time instead of corrupting memory.
 _EXPECTED_SIZES = {
     "_EngineConfig": (ctypes.sizeof(_EngineConfig), 12),
+    "_BandwidthPolicy": (ctypes.sizeof(_BandwidthPolicy), 32),
     "_LinkSpec": (ctypes.sizeof(_LinkSpec), 32),
     "_FlowSpec": (ctypes.sizeof(_FlowSpec), 32),
     "_FlowCompletion": (ctypes.sizeof(_FlowCompletion), 16),
@@ -244,6 +256,7 @@ class FlowEngine:
         device_count: int,
         npu_count: int,
         completion_sink: Callable[[int, int], None] | None = None,
+        bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
     ) -> None:
         path = Path(library_path)
         if not path.is_file():
@@ -274,6 +287,7 @@ class FlowEngine:
         )
         self._lib = ctypes.CDLL(str(path))
         self._bind()
+        self.bandwidth_policy = bandwidth_policy
 
         version = int(self._lib.fs_bridge_abi_version())
         if version != FS_BRIDGE_ABI_VERSION:
@@ -287,6 +301,12 @@ class FlowEngine:
                     )
                 ]
             )
+
+        if bandwidth_policy.classifies_ep and (
+            self._set_bandwidth_policy is None or self._submit_classified is None
+        ):
+            raise BridgeError("fs_engine_set_bandwidth_policy", 2,
+                              f"rebuild the flowSim library at {path} for classified bandwidth policies")
 
         self._native_callback = self._callback_type(self._on_legacy_completion)
         _integer(device_count, 1, INT32_MAX, "fs_engine_create", "device_count")
@@ -305,6 +325,17 @@ class FlowEngine:
         self._handle = handle
         self.device_count = int(device_count)
         self.npu_count = int(npu_count)
+        if bandwidth_policy.classifies_ep:
+            raw = _BandwidthPolicy(
+                BANDWIDTH_MODES.index(bandwidth_policy.mode), 0, bandwidth_policy.ep_weight,
+                bandwidth_policy.kv_weight, bandwidth_policy.kv_queue_delay_ns,
+            )
+            try:
+                self._check("fs_engine_set_bandwidth_policy",
+                            self._set_bandwidth_policy(self._handle, ctypes.byref(raw)))
+            except BridgeError:
+                self.destroy()
+                raise
 
     def _bind(self) -> None:
         lib = self._lib
@@ -335,6 +366,17 @@ class FlowEngine:
         lib.fs_engine_advance_to_ns.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
         lib.fs_flow_submit.restype = ctypes.c_int
         lib.fs_flow_submit.argtypes = [ctypes.c_void_p, ctypes.POINTER(_FlowSpec)]
+        self._set_bandwidth_policy = getattr(lib, "fs_engine_set_bandwidth_policy", None)
+        if self._set_bandwidth_policy is not None:
+            self._set_bandwidth_policy.restype = ctypes.c_int
+            self._set_bandwidth_policy.argtypes = [ctypes.c_void_p, ctypes.POINTER(_BandwidthPolicy)]
+        self._submit_classified = getattr(lib, "fs_flow_submit_classified_batch", None)
+        if self._submit_classified is not None:
+            self._submit_classified.restype = ctypes.c_int
+            self._submit_classified.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(_FlowSpec), ctypes.c_size_t,
+                ctypes.c_uint32, ctypes.c_uint64, ctypes.POINTER(ctypes.c_size_t),
+            ]
         self._submit_batch = getattr(lib, "fs_flow_submit_batch", None)
         if self._submit_batch is not None:
             self._submit_batch.restype = ctypes.c_int
@@ -530,13 +572,27 @@ class FlowEngine:
         *,
         tag: int = 0,
         kv: bool = False,
+        ep_operation: int | None = None,
     ) -> None:
         self._require_alive("fs_flow_submit")
         spec = _FlowSpec(*self._flow_fields(flow_id, src, dst, bytes_, tag))
-        submit = self._submit_kv if kv and self.supports_kv_observation else self._lib.fs_flow_submit
         self._invalidate_network()
-        self._check("fs_flow_submit", submit(self._handle, ctypes.byref(spec)))
+        if ep_operation is not None:
+            accepted = ctypes.c_size_t()
+            status = self._submit_ep(ctypes.byref(spec), 1, kv, ep_operation, accepted)
+        else:
+            submit = self._submit_kv if kv and self.supports_kv_observation else self._lib.fs_flow_submit
+            status = submit(self._handle, ctypes.byref(spec))
+        self._check("fs_flow_submit", status)
         type(self)._TOTALS["submitted"] += 1
+
+    def _submit_ep(self, specs: Any, count: int, kv: bool, operation: int, accepted: Any) -> int:
+        if kv:
+            raise BridgeError("fs_flow_submit_classified_batch", 1, "a flow cannot be both EP and KV")
+        _integer(operation, 1, UINT64_MAX, "fs_flow_submit_classified_batch", "EP operation ID")
+        if self._submit_classified is None:
+            raise BridgeError("fs_flow_submit_classified_batch", 2, "classified submit is unavailable")
+        return self._submit_classified(self._handle, specs, count, 2, operation, ctypes.byref(accepted))
 
     @staticmethod
     def _flow_fields(flow_id: int, src: int, dst: int, bytes_: int, tag: int) -> tuple[int, ...]:
@@ -565,6 +621,7 @@ class FlowEngine:
         flows: Sequence[tuple[int, int, int, int, int]],
         *,
         kv: bool = False,
+        ep_operation: int | None = None,
     ) -> None:
         """Submit ordered (id, source, destination, bytes, tag) records."""
         self._require_alive("fs_flow_submit_batch")
@@ -573,7 +630,10 @@ class FlowEngine:
         specs = (_FlowSpec * len(flows))(*(self._flow_fields(*flow) for flow in flows))
         accepted = ctypes.c_size_t()
         self._invalidate_network()
-        status = self._submit_batch(self._handle, specs, len(flows), bool(kv), ctypes.byref(accepted))
+        if ep_operation is not None:
+            status = self._submit_ep(specs, len(flows), kv, ep_operation, accepted)
+        else:
+            status = self._submit_batch(self._handle, specs, len(flows), bool(kv), ctypes.byref(accepted))
         type(self)._TOTALS["submitted"] += accepted.value
         if status != FS_OK:
             raise FlowBatchError(status, self._last_error(), accepted.value)

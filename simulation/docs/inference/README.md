@@ -1,8 +1,8 @@
 # 请求级推理仿真开发文档
 
-更新日期为 2026-11-18。SimAI/flowSim 网络基线及 A～E 已实现，验收发现的问题已修复，**A～E 按实际范围重新验收通过**。详见 [修复与复验报告](ae_repair.md)，总证据 `tests/2026-11-17_19-29-46/`。197 个用例及 218 项独立核验通过；E 仅支持 TP 层执行，原生 Vidur 批次输入和共用本地队列已接入。此后 **F（KV 目录、容量账本与事务）、G（固定绑定请求闭环与正式入口）与 H（网络观测、预算与 FIFO 门控）已实现并验收**：F 见 `tests/2026-11-17_20-24-28/`，G 见 `tests/2026-11-17_20-21-42/`，H 见 `tests/2026-11-17_22-07-22/`；H 改动共享文件后 A～G 已按阶段复验（`22-17-26-124014096`、`22-17-31-680813320`、`22-17-37-094673968`、`22-17-42-468991822`、`22-17-47-789499307`、`22-17-53-201895013`、`22-17-58-330144944`）。I（TTFT、交接和后续最大 ITL 预测）与 J（按 SLO 余量调度 KV）已在固定 P/D、TP 范围内复验通过，详细证据见 [验收记录](validation.md#7-ij-复验与直接前置回归)。K、L 已按实际范围验收通过，见 [开发与验收报告](kl_acceptance.md)。
+当前主线通过 `python -m inference_sim run` 运行请求级场景，支持固定、轮询和窗口式 P/D 绑定，Stage M 连接逐层 MoE 执行、KV 传输与 flowSim 多跳网络。源码入口和模块边界见 [架构](architecture.md)，构建与运行方式见 [flowSim 后端](../flowsim_backend.md)。
 
-64 GPU Spine–Leaf、P/D 各 EP32 的固定绑定场景已通过阶段 M 验收。FIFO 和 SLO 共用 flowSim、逐层 KV 账本和多跳端口观测。实验配置和边界见 [64 GPU MoE 接入与验收](moe64_acceptance.md)。
+阶段证据与范围见 [验收记录](acceptance_log.md)。TP 执行与 Vidur 批次接入的历史复验见 [A–E 修复报告](ae_repair.md)，64 GPU 的 Stage M 证据见 [MoE 验收](moe64_acceptance.md)。
 
 | 建议阅读顺序 | 文档 | 内容 |
 | --- | --- | --- |
@@ -14,4 +14,4 @@
 | 6 | [接口约定](interfaces.md) | 已实现的配置/身份/事件/记录契约与后续待实现接口 |
 | 7 | [已有 flowSim 后端](../flowsim_backend.md) | 当前网络能力、模型限制和真实历史验证记录 |
 
-研究目标依据本地 `Inference/design/01-研究提案/joint_scheduling_explanation.md`。源码位于 `simulation/src/inference_sim/`，原生桥接预留在现有 flowSim 的 `bridge/`。文档中标注“待实现”的部分不代表功能已实现，也不构成自动安装、构建或运行授权。
+研究目标依据本地 `Inference/design/01-研究提案/joint_scheduling_explanation.md`。源码位于 `simulation/src/inference_sim/`，原生接口位于 flowSim 的 `bridge/`。文档中标注“待实现”的部分不代表功能已实现，也不构成自动安装、构建或运行授权。

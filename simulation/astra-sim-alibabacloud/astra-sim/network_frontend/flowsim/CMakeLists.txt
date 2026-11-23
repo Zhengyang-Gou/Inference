@@ -1,6 +1,6 @@
 # flowSim engine, AstraNetworkAPI adapter, SimAI workload frontend and the
 # online bridge used by the Python request-level simulator.
-set(ENGINE_SOURCES Chunk.cc Device.cc EventQueue.cc FlowSim.cc Topology.cc TopologyBuilder.cc)
+set(ENGINE_SOURCES Chunk.cc EventQueue.cc FlowSim.cc Topology.cc TopologyBuilder.cc)
 add_library(FlowSimEngine STATIC ${ENGINE_SOURCES})
 target_include_directories(FlowSimEngine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(FlowSimEngine PUBLIC cxx_std_17)

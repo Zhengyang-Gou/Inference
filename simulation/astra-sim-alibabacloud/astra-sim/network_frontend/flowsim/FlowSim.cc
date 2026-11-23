@@ -15,12 +15,19 @@ void FlowSim::Schedule(uint64_t delay,Callback callback,CallbackArg arg) {
   queue_->schedule_event(queue_->get_current_time()+delay,callback,arg);
 }
 double FlowSim::Now() { return queue_?queue_->get_current_time():0; }
-void FlowSim::Send(int src,int dst,uint64_t bytes,int tag,Callback callback,CallbackArg arg,bool kv) {
+void FlowSim::Send(int src, int dst, uint64_t bytes, int tag, Callback callback, CallbackArg arg,
+                   TrafficClass traffic_class, uint64_t operation_id) {
   if(!callback || !topology_) throw std::invalid_argument("Invalid flowSim send");
-  Route route; for(int id:topology_->route_nodes(src,dst)) route.push_back(topology_->get_device(id));
-  auto completion=std::make_unique<Completion>(Completion{callback,arg});
-  auto chunk=std::make_unique<Chunk>(bytes,std::move(route),on_complete,completion.get(),kv);
-  topology_->send(std::move(chunk)); completion.release(); ++submitted_; bytes_+=bytes;
+  const auto route = topology_->route_nodes(src, dst);
+  auto completion = std::make_unique<Completion>(Completion{callback, arg});
+  // All KV pieces on the same directed endpoint pair share a connection.
+  const uint64_t group = traffic_class == TrafficClass::Kv
+                             ? (uint64_t(src) << 32) | uint32_t(dst) : operation_id;
+  auto chunk = std::make_unique<Chunk>(bytes, on_complete, completion.get(), traffic_class, group);
+  topology_->send(std::move(chunk), route);
+  completion.release();
+  ++submitted_;
+  bytes_ += bytes;
 }
 void FlowSim::on_complete(void* arg) { std::unique_ptr<Completion> completion(static_cast<Completion*>(arg)); ++completed_; completion->callback(completion->arg); }
 void FlowSim::Stop() { if(queue_) queue_->clear_all_events(); }

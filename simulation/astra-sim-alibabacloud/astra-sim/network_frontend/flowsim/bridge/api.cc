@@ -38,6 +38,7 @@
 static_assert(sizeof(fs_engine_config) == 12, "fs_engine_config ABI changed");
 static_assert(sizeof(fs_link_spec) == 32, "fs_link_spec ABI changed");
 static_assert(sizeof(fs_flow_spec) == 32, "fs_flow_spec ABI changed");
+static_assert(sizeof(fs_bandwidth_policy) == 32, "fs_bandwidth_policy ABI changed");
 static_assert(sizeof(fs_flow_completion) == 16, "fs_flow_completion ABI changed");
 static_assert(sizeof(fs_engine_stats) == 88, "fs_engine_stats ABI changed");
 static_assert(sizeof(fs_link_observation) == 64, "fs_link_observation ABI changed");
@@ -203,6 +204,28 @@ extern "C" FS_API fs_status fs_engine_add_link(fs_engine *engine,
   }
 }
 
+extern "C" FS_API fs_status fs_engine_set_bandwidth_policy(fs_engine* engine,
+                                                           const fs_bandwidth_policy* policy) {
+  set_error("");
+  if (!is_live(engine) || engine->started) {
+    return fail(FS_ERR_STATE, "fs_engine_set_bandwidth_policy: requires a live engine before start");
+  }
+  if (!policy || policy->reserved != 0 || policy->mode > FS_BANDWIDTH_EP_PRIORITY) {
+    return fail(FS_ERR_ARGUMENT, "fs_engine_set_bandwidth_policy: invalid policy or mode");
+  }
+  try {
+    engine->topology->set_bandwidth_policy({
+        static_cast<BandwidthMode>(policy->mode), policy->ep_weight, policy->kv_weight,
+        policy->kv_queue_delay_ns,
+    });
+    return FS_OK;
+  } catch (const std::invalid_argument& error) {
+    return fail(FS_ERR_ARGUMENT, std::string("fs_engine_set_bandwidth_policy: ") + error.what());
+  } catch (const std::exception& error) {
+    return fail(FS_ERR_INTERNAL, std::string("fs_engine_set_bandwidth_policy: ") + error.what());
+  }
+}
+
 extern "C" FS_API fs_status fs_engine_start(fs_engine *engine) {
   set_error("");
   if (!is_live(engine)) {
@@ -322,7 +345,8 @@ extern "C" FS_API fs_status fs_engine_advance_to_ns_batch(
   return status;
 }
 
-static fs_status submit_flow(fs_engine *engine, const fs_flow_spec *flow, bool kv) {
+static fs_status submit_flow(fs_engine* engine, const fs_flow_spec* flow,
+                             TrafficClass traffic_class, uint64_t operation_id = 0) {
   set_error("");
   if (!is_live(engine)) {
     return fail(FS_ERR_STATE, "fs_flow_submit: engine is not alive");
@@ -370,7 +394,7 @@ static fs_status submit_flow(fs_engine *engine, const fs_flow_spec *flow, bool k
     try {
       engine->tokens.emplace(id, token.get());
       FlowSim::Send(static_cast<int>(flow->src), static_cast<int>(flow->dst),
-                    flow->bytes, flow->tag, on_flow_complete, token.get(), kv);
+                    flow->bytes, flow->tag, on_flow_complete, token.get(), traffic_class, operation_id);
     } catch (...) {
       engine->tokens.erase(id);
       if (!extend_left) ranges.erase(range);
@@ -403,29 +427,37 @@ static fs_status submit_flow(fs_engine *engine, const fs_flow_spec *flow, bool k
 }
 
 extern "C" FS_API fs_status fs_flow_submit(fs_engine* engine, const fs_flow_spec* flow) {
-  return submit_flow(engine, flow, false);
+  return submit_flow(engine, flow, TrafficClass::Default);
 }
 
 extern "C" FS_API fs_status fs_kv_flow_submit(fs_engine* engine, const fs_flow_spec* flow) {
-  return submit_flow(engine, flow, true);
+  return submit_flow(engine, flow, TrafficClass::Kv);
 }
 
-extern "C" FS_API fs_status fs_flow_submit_batch(fs_engine* engine, const fs_flow_spec* flows,
-                                                size_t count, uint8_t kv, size_t* accepted) {
+extern "C" FS_API fs_status fs_flow_submit_classified_batch(fs_engine* engine, const fs_flow_spec* flows,
+                                                            size_t count, uint32_t traffic_class,
+                                                            uint64_t operation_id, size_t* accepted) {
   set_error("");
   if (!accepted) return fail(FS_ERR_ARGUMENT, "fs_flow_submit_batch: accepted output is required");
   *accepted = 0;
   if (!is_live(engine) || !engine->started) {
     return fail(FS_ERR_STATE, "fs_flow_submit_batch: engine is not started");
   }
-  if ((count && !flows) || kv > 1) {
-    return fail(FS_ERR_ARGUMENT, "fs_flow_submit_batch: invalid flows or KV flag");
+  if ((count && !flows) || traffic_class > FS_TRAFFIC_EP ||
+      ((traffic_class == FS_TRAFFIC_EP) != (operation_id != 0))) {
+    return fail(FS_ERR_ARGUMENT, "fs_flow_submit_batch: invalid flows, traffic class or operation ID");
   }
   for (; *accepted < count; ++*accepted) {
-    const auto status = submit_flow(engine, &flows[*accepted], kv != 0);
+    const auto status = submit_flow(engine, &flows[*accepted],
+                                    static_cast<TrafficClass>(traffic_class), operation_id);
     if (status != FS_OK) return status;
   }
   return FS_OK;
+}
+
+extern "C" FS_API fs_status fs_flow_submit_batch(fs_engine* engine, const fs_flow_spec* flows,
+                                                size_t count, uint8_t kv, size_t* accepted) {
+  return fs_flow_submit_classified_batch(engine, flows, count, kv, 0, accepted);
 }
 
 namespace {

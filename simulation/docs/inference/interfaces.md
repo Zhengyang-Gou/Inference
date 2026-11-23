@@ -134,7 +134,7 @@ PYTHONPATH=simulation/src python -m inference_sim.config check \
     --snapshot /tmp/scenario_snapshot.json
 ```
 
-成功输出 `ok: true` 与场景摘要、输入文档清单、默认值数量、规范摘要；失败输出逐条诊断并以退出码 2 结束。`python -m inference_sim`（仿真入口）仍为占位，G 阶段实现。
+成功输出 `ok: true` 与场景摘要、输入文档清单、默认值数量、规范摘要；失败输出逐条诊断并以退出码 2 结束。实际运行使用 `python -m inference_sim run`，参数见第 12 节。
 
 ## 7. 在线桥接（B 已实现）
 
@@ -359,7 +359,7 @@ attention -> [AllReduce] -> mlp -> [AllReduce] -> 层终点
 - E 的层执行只支持 `ep=dp=1`；配置能力门控和执行器均拒绝 EP/DP 层执行。C 的 EP 映射与 D 的独立 AllToAll 规划仍保留，不据此声称具备 EP 层执行。
 - 集合通信 payload 暂限制 `1..2^31-1 B`，因为上游 SimCCL 含有符号 int 分块分支；Python 和 C ABI 两侧均拒绝更大值。E 在接受批次时检查该范围，不等计算启动后才报错。此限制与 flowSim 单流 `<=2^53 B` 的能力不同。
 - `StageExecutor.submit_vidur_batch(batch, batch_id_text=None, stage_send=None)` 接收原生 Vidur `Batch`/`Request`，保留原生批次/请求身份和逐请求 token 数，校验数量、重复身份、已完成请求、剩余 token 和混合 phase。不调用其预测器，不修改请求/token 生命周期；生命周期仍由 G 实现。
-- 原生 Vidur 与在线执行器共用 `vidur.stage_queue.StageQueue`：按提交顺序选择首个满足依赖和资源条件的片段。阻塞片段保留原位置，不阻塞可独立运行的批次。Vidur entities 改为按需导入，读取 Batch/Request 不初始化无关的 AICB 缓存。
+- 在线执行器通过反向依赖和就绪堆调度片段。就绪且资源可用时按提交顺序选取，等待资源的片段保留原提交顺序。原生 Vidur Batch 和 Request 仍按需导入并适配为执行器输入。
 
 - 一个执行器驱动一个 stage；多 stage 流水线编排与请求调度属于 G。
 - 计算资源按 FIFO 顺序选择就绪片段，不做抢占或多流优先级。
@@ -470,7 +470,7 @@ python -m inference_sim run --scenario <path> --run-dir <dir> --build-dir <dir> 
 | `active_flows` | 活跃流与 pending 流之和 |
 | `latency_ns` | 链路单向时延，整纳秒 |
 
-Python 适配器校验结构体尺寸并用 `FlowEngine.observe_link()` 返回字典；`NetworkObserver` 负责 GPU 身份到设备号映射，提供 `observe()`、`path()`、`port()`、`snapshot()`。`PathStat.bottleneck` 取剩余速率最小的 hop；多段路径由显式 hop 列表表达，flowSim 传输仍为有向单跳 GPU 链路。
+Python 适配器校验结构体尺寸并用 `FlowEngine.observe_link()` 返回字典；`NetworkObserver` 负责 GPU 身份到设备号映射，提供 `observe()`、`path()`、`port()`、`snapshot()`。`PathStat.bottleneck` 取剩余速率最小的有向 hop。Stage M 在 GPU、NIC 与交换机组成的路径上核算多跳竞争。
 
 ### 13.2 预算与门控
 
@@ -493,15 +493,15 @@ SLO 门控在同刻且原生网络版本相同时复用链路预算，KV 放行�
 
 配置能力表新增阶段 `H`：固定绑定下允许 `ready` 与 `fifo` KV gate，`slo` gate 仍属 J。证据：`simulation/tests/2026-11-17_22-07-22/`（18 用例、96 断言、独立复算 96 项）。
 
-## 14. 尚未实现（不得据此声称可用）
+## 14. 预测与运行时策略
 
-- F/H/I 预测（I）、运行时 KV 调度（J）、窗口式联合绑定（K）、校准与评估（L）。
+固定绑定预测通过 `prediction/` 在隔离的影子仿真中重放请求。在线 SLO 门控从等待块和当前链路预算计算交接余量。窗口绑定从在线观测建立增量资源投影。覆盖范围和复验记录见 [阶段验收记录](acceptance_log.md)。
 
 预测（I）必须使用只读快照或隔离模型，不得推进、重置真实引擎，也不得读取决策时尚未发生的到达、输出长度或完成时刻。A 阶段的所有契约都是后续模块的输入；改变语义必须先更新本文并重新验证受影响用例。
 
 ## K 窗口联合绑定接口
 
-开发范围为单模型、同 TP、PP/EP/DP 均为 1 的多个物理 P/D 实例。窗口策略在同一真实事件时钟和 ledger 上提交整组预留。预测复用隔离流引擎，比较同一候选方案的所有请求与已承诺请求。候选和已承诺请求使用已知输出预算，分别记录请求到达、绑定和派发时刻。相同派发组在同一 P 实例上的完整相同提示可共用不可变 KV 对象，D 保留每请求独立预留。
+K 阶段以可达 P/D 实例对为候选，M 阶段以可达 Attention rank 对为候选。窗口开始时读取队列、链路和容量状态，接纳候选后立即更新投影。窗口结束时在统一时钟和账本中提交整组预留。候选和已承诺请求使用已知输出预算，分别记录请求到达、绑定和派发时刻。相同派发组在同一 P 实例上的完整相同提示可共用不可变 KV 对象，D 保留每请求独立预留。
 
 正式入口使用 python -m inference_sim run --stage K --scenario configs/scenarios/stage-k-smoke.yaml --run-dir "$RUN" --build-dir "$RUN/build/flowsim"。使用现有测试构建时，build-dir 可指向已登记的原生库目录。
 
@@ -511,7 +511,7 @@ SLO 门控在同刻且原生网络版本相同时复用链路预算，KV 放行�
 | binding.window_ms / binding.max_wait_ms | 相邻窗口及单请求等待上限 |
 | --binding-early-ns | TTFT 截止前提前触发的时间 |
 | --binding-dispatch-ns | 决策提交后、计算派发前注入的模拟耗时 |
-| --binding-budget | 单窗口试探方案上限 |
+| --binding-budget | 每条请求优先详细评估的候选数 |
 | --binding-prefixes | 请求 ID 到完全相同提示标识的 JSON 映射 |
 | --binding-no-protection | 关闭已有承诺保护，用于对照 |
 | binding_decisions.json | 记录方案、版本、选择、时间、预测与决策结果 |

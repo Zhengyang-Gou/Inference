@@ -5,10 +5,10 @@ This module never touches the native engine: it reimplements the semantics of
 path in Python so a *shadow* run can replay past decisions and extend them with
 candidate work.  Everything here is deliberately literal:
 
-* activation happens at ``submit + ceil(latency)`` and is a one-time delay,
+* activation charges propagation and the configured EP startup proxy once,
 * progress is accounted only at event times (``elapsed * rate``),
-* rates come from progressive filling over links in sorted ``(src, dst)`` key
-  order with a ``fixed`` set, exactly as ``Topology::recalculate`` does,
+* rates come from weighted progressive filling over active links in sorted
+  ``(src, dst)`` order, with the same class and priority passes as flowSim,
 * the whole topology shares **one** completion event rescheduled after every
   activation/completion, with ``ceil(min delay - 1e-10)`` ticks,
 * chunks finish when their remaining size drops to ``<= 1e-7``,
@@ -26,6 +26,7 @@ import heapq
 import math
 from typing import Callable, Mapping
 
+from ..bridge.bandwidth import BandwidthPolicy
 from ..bridge.engine import BridgeError, CompletionLedger
 from ..cluster.fabric import ShortestPaths
 
@@ -33,6 +34,8 @@ __all__ = ["ShadowFlowEngine"]
 
 _MAX_EXACT_BYTES = 1 << 53
 _UINT64_MAX = (1 << 64) - 1
+_COMPLETED_BYTES = 1e-7
+_RESIDUAL_ROUNDOFF = 1e-12
 
 
 def _round_half_away(value: float) -> int:
@@ -98,11 +101,14 @@ class _ShadowEventQueue:
 class _Chunk:
     """Port of ``Chunk.cc`` (single route, one completion callback)."""
 
-    __slots__ = ("size", "remaining", "route", "rate", "active_link_keys", "callback", "kv")
+    __slots__ = ("size", "remaining", "route", "rate", "active_link_keys", "callback", "kv", "ep_operation", "weight")
 
-    def __init__(self, size: int, route: tuple[int, ...], callback: Callable[[], None], kv: bool) -> None:
+    def __init__(self, size: int, route: tuple[int, ...], callback: Callable[[], None], kv: bool,
+                 ep_operation: int | None) -> None:
         self.size = size
         self.kv = kv
+        self.ep_operation = ep_operation
+        self.weight = 1.0
         self.remaining = float(size)
         self.route = route
         self.rate = 0.0
@@ -129,12 +135,14 @@ class _Link:
 class _Topology:
     """Port of ``Topology.cc`` (including switch routes)."""
 
-    def __init__(self, devices: int, npus: int) -> None:
+    def __init__(self, devices: int, npus: int, bandwidth_policy: BandwidthPolicy) -> None:
         if devices <= 0 or npus <= 0 or npus > devices:
             raise ValueError("invalid shadow topology dimensions")
         self.devices_count = devices
         self.npus_count = npus
         self.links: dict[tuple[int, int], _Link] = {}
+        self._active_links: dict[tuple[int, int], _Link] = {}
+        self.bandwidth_policy = bandwidth_policy
         self._paths: ShortestPaths | None = None
         self.event_queue: _ShadowEventQueue | None = None
         self._active: dict[int, _Chunk] = {}   # chunk id -> chunk (insertion order)
@@ -180,6 +188,34 @@ class _Topology:
             chunk.update_remaining_size(elapsed * chunk.rate)
         self._accounted_at = now
 
+    def _assign_class_weights(self, ordered_links: list[_Link]) -> None:
+        kv_connections: dict[tuple[int, int], int] = {}
+        for chunk in self._active.values():
+            if chunk.kv:
+                connection = (chunk.route[0], chunk.route[-1])
+                kv_connections[connection] = kv_connections.get(connection, 0) + 1
+
+        mixed_fanout: dict[_Chunk, int] = {}
+        other_fanout: dict[_Chunk, int] = {}
+        for link in ordered_links:
+            counts: dict[int, int] = {}
+            has_kv = False
+            for chunk in link.active_chunks:
+                if chunk.ep_operation is not None:
+                    counts[chunk.ep_operation] = counts.get(chunk.ep_operation, 0) + 1
+                has_kv |= chunk.kv
+            fanout = mixed_fanout if has_kv else other_fanout
+            for chunk in link.active_chunks:
+                if chunk.ep_operation is not None:
+                    fanout[chunk] = max(fanout.get(chunk, 0), counts[chunk.ep_operation])
+
+        for chunk in self._active.values():
+            if chunk.kv:
+                chunk.weight = self.bandwidth_policy.kv_weight / kv_connections[chunk.route[0], chunk.route[-1]]
+            elif chunk.ep_operation is not None:
+                denominator = mixed_fanout.get(chunk, other_fanout.get(chunk, 1))
+                chunk.weight = self.bandwidth_policy.ep_weight / denominator
+
     def recalculate(self) -> None:
         assert self.event_queue is not None
         if self._completion_event is not None:
@@ -187,65 +223,97 @@ class _Topology:
             self._completion_event = None
         if not self._active:
             return
-        fixed: set[int] = set()
-        ordered_links = [self.links[key] for key in sorted(self.links)]
-        while len(fixed) < len(self._active):
-            minimum = math.inf
-            bottleneck: _Link | None = None
-            for link in ordered_links:
-                available = link.bandwidth
-                unfixed = 0
-                for chunk in link.active_chunks:
-                    if id(chunk) in fixed:
-                        available -= chunk.rate
-                    else:
-                        unfixed += 1
-                if unfixed:
-                    share = max(0.0, available) / unfixed
+        ordered_links = [self._active_links[key] for key in sorted(self._active_links)]
+        ep_priority = self.bandwidth_policy.mode == "ep_priority"
+        class_fair = self.bandwidth_policy.mode == "class_fair"
+        if class_fair:
+            self._assign_class_weights(ordered_links)
+
+        fixed: set[_Chunk] = set()
+
+        def fill(target: int, *, ep_only: bool) -> None:
+            residual = ep_priority and not ep_only
+            while len(fixed) < target:
+                minimum = math.inf
+                bottleneck: _Link | None = None
+                for link in ordered_links:
+                    available = link.bandwidth
+                    unfixed_weight = 0.0
+                    correction = 0.0
+                    for chunk in link.active_chunks:
+                        if chunk in fixed:
+                            available -= chunk.rate
+                        elif not ep_only or chunk.ep_operation is not None:
+                            if class_fair:
+                                increment = chunk.weight - correction
+                                weight_sum = unfixed_weight + increment
+                                correction = (weight_sum - unfixed_weight) - increment
+                                unfixed_weight = weight_sum
+                            else:
+                                unfixed_weight += 1.0
+                    if unfixed_weight == 0.0:
+                        continue
+                    if residual and available <= _RESIDUAL_ROUNDOFF * link.bandwidth:
+                        available = 0.0
+                    share = max(0.0, available) / unfixed_weight
                     if share < minimum:
                         minimum = share
                         bottleneck = link
-            if bottleneck is None or not math.isfinite(minimum) or minimum <= 0:
-                raise RuntimeError("invalid max-min shadow bandwidth allocation")
-            for chunk in bottleneck.active_chunks:
-                if id(chunk) not in fixed:
-                    chunk.rate = minimum
-                    fixed.add(id(chunk))
+                if bottleneck is None or not math.isfinite(minimum) or (not residual and minimum <= 0.0):
+                    raise RuntimeError("invalid max-min shadow bandwidth allocation")
+                for chunk in bottleneck.active_chunks:
+                    if (not ep_only or chunk.ep_operation is not None) and chunk not in fixed:
+                        chunk.rate = minimum * chunk.weight
+                        fixed.add(chunk)
+
+        if ep_priority:
+            fill(sum(chunk.ep_operation is not None for chunk in self._active.values()), ep_only=True)
+        fill(len(self._active), ep_only=False)
+
         delay = math.inf
         for chunk in self._active.values():
-            delay = min(delay, chunk.remaining / chunk.rate)
-        ticks = int(math.ceil(max(0.0, delay - 1e-10)))
-        self._completion_event = self.event_queue.schedule_event(
-            self.event_queue.get_current_time() + ticks, self._complete
-        )
+            if chunk.rate > 0.0:
+                delay = min(delay, chunk.remaining / chunk.rate)
+            elif chunk.remaining <= _COMPLETED_BYTES:
+                delay = 0.0
+        now = self.event_queue.get_current_time()
+        if not math.isfinite(delay):
+            raise RuntimeError("shadow flow completion time is out of range")
+        ticks = math.ceil(max(0.0, delay - 1e-10))
+        if ticks > _UINT64_MAX - now:
+            raise RuntimeError("shadow flow completion time is out of range")
+        self._completion_event = self.event_queue.schedule_event(now + ticks, self._complete)
 
     # ------------------------------------------------------------------ #
     # Send / activate / complete
     # ------------------------------------------------------------------ #
 
-    def send(self, size: int, src: int, dst: int, callback: Callable[[], None], *, kv: bool = False) -> None:
+    def send(self, size: int, src: int, dst: int, callback: Callable[[], None], *,
+             kv: bool = False, ep_operation: int | None = None) -> None:
         if self.event_queue is None:
             raise ValueError("shadow topology has no event queue")
         route = tuple(self.route_nodes(src, dst))
-        chunk = _Chunk(size, route, callback, kv)
+        chunk = _Chunk(size, route, callback, kv, ep_operation)
         latency = 0.0
-        previous = route[0]
-        for node in route[1:]:
-            link = self.links[(previous, node)]
-            chunk.active_link_keys.append((previous, node))
-            if kv:
-                link.kv_submitted_bytes += size
+        queue_delay = 0
+        for key in zip(route, route[1:]):
+            link = self.links[key]
+            chunk.active_link_keys.append(key)
             latency += link.latency
-            previous = node
+            if (size and ep_operation is not None and self.bandwidth_policy.kv_queue_delay_ns
+                    and not queue_delay and any(other.kv for other in link.active_chunks)):
+                queue_delay = self.bandwidth_policy.kv_queue_delay_ns
+        now = self.event_queue.get_current_time()
+        if not math.isfinite(latency) or math.ceil(latency) + queue_delay > _UINT64_MAX - now:
+            raise BridgeError("fs_flow_submit", 1, "shadow activation time is out of range")
         self._next_id += 1
         numeric = self._next_id
         self._ids[id(chunk)] = numeric
         self._owned[numeric] = chunk
-        assert self.event_queue is not None
-        self.event_queue.schedule_event(
-            self.event_queue.get_current_time() + int(math.ceil(latency)),
-            lambda: self._activate(chunk),
-        )
+        self.event_queue.schedule_event(now + math.ceil(latency) + queue_delay, lambda: self._activate(chunk))
+        if kv:
+            for key in chunk.active_link_keys:
+                self.links[key].kv_submitted_bytes += size
 
     def _activate(self, chunk: _Chunk) -> None:
         self.account_progress()
@@ -254,18 +322,23 @@ class _Topology:
             return
         self._active[self._ids[id(chunk)]] = chunk
         for key in chunk.active_link_keys:
-            self.links[key].active_chunks.append(chunk)
+            link = self.links[key]
+            self._active_links[key] = link
+            link.active_chunks.append(chunk)
         self.recalculate()
 
     def _complete(self) -> None:
         self._completion_event = None
         self.account_progress()
         done: list[_Chunk] = []
-        for numeric in list(self._active):
+        for numeric in sorted(self._active):
             chunk = self._active[numeric]
-            if chunk.remaining <= 1e-7:
+            if chunk.remaining <= _COMPLETED_BYTES:
                 for key in chunk.active_link_keys:
-                    self.links[key].active_chunks.remove(chunk)
+                    link = self._active_links[key]
+                    link.active_chunks.remove(chunk)
+                    if not link.active_chunks:
+                        del self._active_links[key]
                 done.append(chunk)
                 del self._owned[numeric]
                 del self._ids[id(chunk)]
@@ -355,10 +428,12 @@ class ShadowFlowEngine:
 
     is_shadow = True
 
-    def __init__(self, *, device_count: int, npu_count: int | None = None) -> None:
+    def __init__(self, *, device_count: int, npu_count: int | None = None,
+                 bandwidth_policy: BandwidthPolicy = BandwidthPolicy()) -> None:
         npus = device_count if npu_count is None else npu_count
         self._queue = _ShadowEventQueue()
-        self._topology = _Topology(device_count, npus)
+        self.bandwidth_policy = bandwidth_policy
+        self._topology = _Topology(device_count, npus, bandwidth_policy)
         self._topology.event_queue = self._queue
         self._started = False
         self._destroyed = False
@@ -476,6 +551,7 @@ class ShadowFlowEngine:
         *,
         tag: int = 0,
         kv: bool = False,
+        ep_operation: int | None = None,
     ) -> None:
         self._require_alive("fs_flow_submit")
         if not self._started:
@@ -494,8 +570,12 @@ class ShadowFlowEngine:
             raise BridgeError(
                 "fs_flow_submit", 6, "flow_id was already accepted in this run"
             )
+        if ep_operation is not None and (kv or type(ep_operation) is not int
+                                         or not 1 <= ep_operation <= _UINT64_MAX):
+            raise BridgeError("fs_flow_submit_classified_batch", 1, "invalid EP flow or operation ID")
         self._topology.send(
-            bytes_, int(src), int(dst), lambda fn=int(flow_number): self._on_completion(fn), kv=kv,
+            bytes_, int(src), int(dst), lambda fn=int(flow_number): self._on_completion(fn),
+            kv=kv, ep_operation=ep_operation,
         )
         self._accepted.add(flow_number)
         self._submitted += 1

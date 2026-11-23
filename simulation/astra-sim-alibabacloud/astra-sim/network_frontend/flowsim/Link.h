@@ -1,7 +1,11 @@
-#include <memory>
+#ifndef SIMAI_FLOWSIM_LINK_H
+#define SIMAI_FLOWSIM_LINK_H
+
 #include <list>
+
 #include "Type.h"
-#include "Chunk.h"
+
+class Chunk;
 
 /**
  * Link models physical links between two devices.
@@ -42,12 +46,6 @@ class Link {
  private:
   Bandwidth bandwidth;
   Latency latency;
-
-  // Cached fair-share bandwidth (updated each time link states are refreshed)
-  double cached_share = 0.0;
-
- public:
-  void set_cached_share(double val) noexcept { cached_share = val; }
-  double get_cached_share() const noexcept { return cached_share; }
-
 };
+
+#endif

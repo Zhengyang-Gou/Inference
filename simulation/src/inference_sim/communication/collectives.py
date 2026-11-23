@@ -109,6 +109,7 @@ class Operation:
     completed: int = 0
     submit_record: Any = None
     kv: bool = False
+    ep_operation: int | None = None
 
     @property
     def expected(self) -> int:
@@ -152,6 +153,7 @@ class CommunicationManager:
         flow_start: int = 1,
     ) -> None:
         self.clock = clock
+        self._classifies_ep = getattr(getattr(clock.engine, "bandwidth_policy", None), "classifies_ep", False)
         self.layout = layout
         self.library_path = Path(library_path)
         self.gpu_type = int(gpu_type)
@@ -470,7 +472,7 @@ class CommunicationManager:
     def _submit_flow(self, operation: Operation, flow: OperationFlow, now: int) -> None:
         global_flow, tag = self._allocate()
         self.clock.submit_flow(global_flow, flow.src_device, flow.dst_device, flow.bytes,
-                               tag=tag, kv=operation.kv)
+                               tag=tag, kv=operation.kv, ep_operation=operation.ep_operation)
         self._record_submitted(flow, global_flow, tag, now)
 
     def _submit_flow_batch(self, operation: Operation, flows: list[OperationFlow], now: int) -> None:
@@ -479,7 +481,7 @@ class CommunicationManager:
                  for flow_id, flow in enumerate(flows, first)]
         accepted = 0
         try:
-            self.clock.submit_flow_batch(specs, kv=operation.kv)
+            self.clock.submit_flow_batch(specs, kv=operation.kv, ep_operation=operation.ep_operation)
             accepted = len(flows)
         except FlowBatchError as error:
             accepted = error.accepted
@@ -553,7 +555,8 @@ class CommunicationManager:
         plan = CollectivePlan(op=op, bytes=total, flows=tuple(planned), edges=(),
                               algorithm=100, protocol=0, group_type=0)
         operation = Operation(op_id, operation_id(op_id), group_id, op, total, plan,
-                              tuple(flows), state="ready")
+                              tuple(flows), state="ready",
+                              ep_operation=self._operation_seq if self._classifies_ep else None)
         if self.clock.collect_details:
             self.operations.append(operation)
         self.by_id[op_id] = operation

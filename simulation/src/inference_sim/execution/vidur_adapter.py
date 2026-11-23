@@ -1,4 +1,4 @@
-"""Native Vidur batch input and stage FIFO, without its time predictor.
+"""Convert native Vidur batches into the online executor input.
 
 The source bundled with this SimAI tree is reused in place. This adapter neither
 creates request state nor calls Vidur's request/token lifecycle callbacks.
@@ -12,12 +12,6 @@ def _enable_vidur():
     root = Path(__file__).resolve().parents[3] / "vidur-alibabacloud"
     if str(root) not in sys.path:
         sys.path.insert(0, str(root))
-
-
-def stage_queue():
-    _enable_vidur()
-    from vidur.stage_queue import StageQueue
-    return StageQueue()
 
 
 def batch_spec(batch, *, stage, id_text=None):

@@ -7,12 +7,10 @@ LICENSE file in the root directory of this source tree.
 #ifndef SIMAI_FLOWSIM_TOPOLOGY_H
 #define SIMAI_FLOWSIM_TOPOLOGY_H
 #include <map>
-#include <set>
 #include <vector>
 #include <memory>
 #include "EventQueue.h"
 #include "Chunk.h"
-#include "Device.h"
 #include "Link.h"
 // Read-only snapshot of one directed link.  Observation must never mutate the
 // engine: no progress accounting, no recalculation, no event scheduling.
@@ -35,17 +33,23 @@ struct LinkObservation {
   uint64_t kv_submitted_bytes;
 };
 
+enum class BandwidthMode { PerFlow = 0, ClassFair = 1, EpPriority = 2 };
+
+struct BandwidthPolicy {
+  BandwidthMode mode = BandwidthMode::PerFlow;
+  double ep_weight = 1.0;
+  double kv_weight = 1.0;
+  EventTime kv_queue_delay_ns = 0;
+};
+
 class Topology {
  public:
   static void set_event_queue(std::shared_ptr<EventQueue> queue);
   Topology(int devices,int npus);
-  void send(std::unique_ptr<Chunk> chunk);
-  void send_with_batching(std::unique_ptr<Chunk> chunk) { send(std::move(chunk)); }
-  int get_devices_count() const noexcept { return devices_count_; }
-  int get_npus_count() const noexcept { return npus_count_; }
+  void set_bandwidth_policy(const BandwidthPolicy& policy);
+  void send(std::unique_ptr<Chunk> chunk, const std::vector<DeviceId>& route);
   void connect(DeviceId src,DeviceId dst,Bandwidth bandwidth,Latency latency,bool bidirectional=true);
-  std::shared_ptr<Device> get_device(int id) { return devices_.at(id); }
-  std::vector<int> route_nodes(int src,int dst) const;
+  std::vector<DeviceId> route_nodes(DeviceId src, DeviceId dst) const;
   size_t outstanding() const noexcept { return owned_.size(); }
   double max_capacity_excess() const noexcept { return max_capacity_excess_; }
   // Returns false when the directed link does not exist.  Pure read.
@@ -53,7 +57,6 @@ class Topology {
  private:
   using LinkKey=std::pair<int,int>;
   int devices_count_,npus_count_;
-  std::vector<std::shared_ptr<Device>> devices_;
   std::map<LinkKey,std::shared_ptr<Link>> links_;
   // Keep the same directed-link order as links_ for max-min tie breaking.
   std::map<LinkKey,Link*> active_links_;
@@ -67,12 +70,14 @@ class Topology {
   EventTime accounted_at_=0;
   double max_bandwidth_=0;
   double max_capacity_excess_=0;
+  BandwidthPolicy bandwidth_policy_;
   static std::shared_ptr<EventQueue> event_queue;
   double account_progress();
   void remove_pending(Chunk* chunk);
   void register_active(Chunk* chunk);
   void activate(Chunk* chunk);
   void complete_immediate(Chunk* chunk);
+  void assign_class_weights();
   void recalculate();
   void complete();
   static void activate_callback(void* arg);

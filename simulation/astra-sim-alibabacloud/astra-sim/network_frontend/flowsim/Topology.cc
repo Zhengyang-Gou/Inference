@@ -3,16 +3,28 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <unordered_map>
+#include <unordered_set>
 #include <stdexcept>
 
 namespace {
 constexpr double kCompletionRoundoffNs = 1e-10;
+constexpr double kCompletedBytes = 1e-7;
+// Ignore floating-point residue on saturated links in the lower-priority pass.
+constexpr double kResidualRoundoff = 1e-12;
 }
 std::shared_ptr<EventQueue> Topology::event_queue;
 void Topology::set_event_queue(std::shared_ptr<EventQueue> queue) { if(!queue) throw std::invalid_argument("Missing event queue"); event_queue=std::move(queue); }
 Topology::Topology(int devices,int npus):devices_count_(devices),npus_count_(npus) {
   if(devices<=0 || npus<=0 || npus>devices) throw std::invalid_argument("Invalid topology dimensions");
-  for(int i=0;i<devices;++i) devices_.push_back(std::make_shared<Device>(i));
+}
+void Topology::set_bandwidth_policy(const BandwidthPolicy& policy) {
+  if (!owned_.empty()) throw std::invalid_argument("Cannot change bandwidth policy with outstanding flows");
+  if (!(policy.ep_weight > 0) || !std::isfinite(policy.ep_weight) ||
+      !(policy.kv_weight > 0) || !std::isfinite(policy.kv_weight)) {
+    throw std::invalid_argument("Bandwidth weights must be finite and positive");
+  }
+  bandwidth_policy_ = policy;
 }
 void Topology::connect(int src,int dst,double bandwidth,double latency,bool both) {
   if(src<0 || dst<0 || src>=devices_count_ || dst>=devices_count_ || src==dst || !std::isfinite(bandwidth) || bandwidth<=0 || !std::isfinite(latency) || latency<0) throw std::invalid_argument("Invalid flowSim link");
@@ -22,7 +34,7 @@ void Topology::connect(int src,int dst,double bandwidth,double latency,bool both
   max_bandwidth_ = std::max(max_bandwidth_, bandwidth);
   if(both) { if(links_.count({dst,src})) throw std::invalid_argument("Duplicate reverse link"); links_[{dst,src}]=std::make_shared<Link>(bandwidth,latency); }
 }
-std::vector<int> Topology::route_nodes(int src, int dst) const {
+std::vector<DeviceId> Topology::route_nodes(DeviceId src, DeviceId dst) const {
   if (src < 0 || dst < 0 || src >= devices_count_ || dst >= devices_count_) {
     throw std::invalid_argument("Flow endpoint outside topology");
   }
@@ -129,11 +141,25 @@ bool Topology::observe_link(int src, int dst, LinkObservation* out) const {
   return true;
 }
 
-void Topology::send(std::unique_ptr<Chunk> chunk) {
-  if(!event_queue || !chunk || chunk->get_route().empty()) throw std::invalid_argument("Invalid flowSim transfer");
-  double latency=0; const auto& route=chunk->get_route();
-  auto it=route.begin(); int last=(*it)->get_id();
-  for(++it;it!=route.end();++it) { int next=(*it)->get_id(); auto link=links_.find({last,next}); if(link==links_.end()) throw std::invalid_argument("Transfer route uses absent link"); chunk->add_active_link_key({last,next}); latency+=link->second->get_latency(); last=next; }
+void Topology::send(std::unique_ptr<Chunk> chunk, const std::vector<DeviceId>& route) {
+  if (!event_queue || !chunk || route.empty()) {
+    throw std::invalid_argument("Invalid flowSim transfer");
+  }
+  double latency = 0;
+  const bool sample_kv_queue = bandwidth_policy_.kv_queue_delay_ns && chunk->is_ep() && chunk->get_size();
+  bool shares_active_kv = false;
+  for (size_t i = 1; i < route.size(); ++i) {
+    const LinkKey hop{route[i - 1], route[i]};
+    const auto link = links_.find(hop);
+    if (link == links_.end()) throw std::invalid_argument("Transfer route uses absent link");
+    chunk->add_active_link_key(hop);
+    latency += link->second->get_latency();
+    if (sample_kv_queue && !shares_active_kv) {
+      const auto& active = link->second->active_chunks;
+      shares_active_kv = std::any_of(active.begin(), active.end(),
+                                     [](const Chunk* other) { return other->is_kv(); });
+    }
+  }
   // Propagation is a one-time startup delay. Check the conversion and the
   // addition before attaching the chunk to the topology.
   const auto now = event_queue->get_current_time();
@@ -142,7 +168,13 @@ void Topology::send(std::unique_ptr<Chunk> chunk) {
       static_cast<EventTime>(rounded_latency) > std::numeric_limits<EventTime>::max() - now) {
     throw std::invalid_argument("flowSim activation time is out of range");
   }
-  const auto activation = now + static_cast<EventTime>(rounded_latency);
+  auto activation = now + static_cast<EventTime>(rounded_latency);
+  if (shares_active_kv) {
+    if (bandwidth_policy_.kv_queue_delay_ns > std::numeric_limits<EventTime>::max() - activation) {
+      throw std::invalid_argument("flowSim activation time including KV queue delay is out of range");
+    }
+    activation += bandwidth_policy_.kv_queue_delay_ns;
+  }
   auto* ptr = chunk.get();
   ptr->set_topology(this);
   owned_.emplace(ptr, std::move(chunk));
@@ -214,31 +246,140 @@ void Topology::activate(Chunk* chunk) {
   }
   recalculate();
 }
-void Topology::recalculate() {
-  if(completion_event_) { event_queue->cancel_event(completion_event_); completion_event_=0; }
-  if(active_.empty()) return;
-  // Progressive filling retained from upstream flowSim: fix bottleneck flows,
-  // then redistribute residual capacity among the remaining unfixed flows.
-  std::set<Chunk*> fixed;
-  while(fixed.size()<active_.size()) {
-    double minimum=std::numeric_limits<double>::infinity(); Link* bottleneck=nullptr;
-    for(const auto& edge:active_links_) {
-      double available=edge.second->get_bandwidth(); size_t unfixed=0;
-      for(auto* chunk:edge.second->active_chunks) { if(fixed.count(chunk)) available-=chunk->get_rate(); else ++unfixed; }
-      if(unfixed) { double share=std::max(0.0,available)/unfixed; if(share<minimum) { minimum=share; bottleneck=edge.second; } }
+void Topology::assign_class_weights() {
+  std::unordered_map<uint64_t, size_t> kv_connections;
+  for (const auto& entry : active_) {
+    const auto* chunk = entry.second;
+    if (chunk->is_kv()) ++kv_connections[chunk->traffic_group()];
+  }
+
+  struct EpFanout {
+    size_t shared_with_kv = 0;
+    size_t other = 1;
+  };
+  std::unordered_map<Chunk*, EpFanout> fanout;
+  std::unordered_map<uint64_t, size_t> operations;
+  for (const auto& edge : active_links_) {
+    operations.clear();
+    bool has_kv = false;
+    for (auto* chunk : edge.second->active_chunks) {
+      if (chunk->is_ep()) ++operations[chunk->traffic_group()];
+      has_kv |= chunk->is_kv();
     }
-    if(!bottleneck || !std::isfinite(minimum) || minimum<=0) throw std::runtime_error("Invalid max-min bandwidth allocation");
-    for(auto* chunk:bottleneck->active_chunks) if(!fixed.count(chunk)) { chunk->set_rate(minimum); fixed.insert(chunk); }
+    if (operations.empty()) continue;
+    for (auto* chunk : edge.second->active_chunks) {
+      if (!chunk->is_ep()) continue;
+      auto& counts = fanout[chunk];
+      auto& count = has_kv ? counts.shared_with_kv : counts.other;
+      count = std::max(count, operations.at(chunk->traffic_group()));
+    }
   }
-  for(const auto& edge:active_links_) {
-    double total=0; for(auto* chunk:edge.second->active_chunks) total+=chunk->get_rate();
-    double excess=total-edge.second->get_bandwidth(); max_capacity_excess_=std::max(max_capacity_excess_,excess);
-    if(excess>1e-9*std::max(1.0,edge.second->get_bandwidth())) throw std::runtime_error("flowSim link capacity exceeded");
+
+  // Progressive filling uses one fixed end-to-end weight per flow in each solve.
+  // When multiple mixed links are on its path, use the largest local fanout.
+  // Sibling flows on a disjoint link never dilute this flow's weight.
+  for (const auto& entry : fanout) {
+    const auto& counts = entry.second;
+    const auto denominator = counts.shared_with_kv ? counts.shared_with_kv : counts.other;
+    entry.first->set_weight(bandwidth_policy_.ep_weight / denominator);
   }
-  double delay=std::numeric_limits<double>::infinity();
-  for(const auto& item:active_) delay=std::min(delay,item.second->get_remaining_size()/item.second->get_rate());
-  const auto ticks = static_cast<EventTime>(std::ceil(std::max(0.0, delay - kCompletionRoundoffNs)));
-  completion_at_ = event_queue->get_current_time() + ticks;
+  for (const auto& entry : active_) {
+    auto* chunk = entry.second;
+    if (chunk->is_kv()) {
+      chunk->set_weight(bandwidth_policy_.kv_weight / kv_connections.at(chunk->traffic_group()));
+    }
+  }
+}
+
+void Topology::recalculate() {
+  if (completion_event_) {
+    event_queue->cancel_event(completion_event_);
+    completion_event_ = 0;
+  }
+  if (active_.empty()) return;
+
+  const bool ep_priority = bandwidth_policy_.mode == BandwidthMode::EpPriority;
+  const bool class_fair = bandwidth_policy_.mode == BandwidthMode::ClassFair;
+  if (class_fair) assign_class_weights();
+
+  std::unordered_set<Chunk*> fixed;
+  const auto fill = [&](size_t target, bool ep_only) {
+    const bool residual = ep_priority && !ep_only;
+    while (fixed.size() < target) {
+      double minimum = std::numeric_limits<double>::infinity();
+      Link* bottleneck = nullptr;
+      for (const auto& edge : active_links_) {
+        auto* link = edge.second;
+        double available = link->get_bandwidth();
+        double unfixed_weight = 0.0;
+        double correction = 0.0;
+        for (auto* chunk : link->active_chunks) {
+          if (fixed.count(chunk)) {
+            available -= chunk->get_rate();
+          } else if (!ep_only || chunk->is_ep()) {
+            if (class_fair) {
+              // Many 1/M contributions should sum to one operation weight.
+              const double increment = chunk->weight() - correction;
+              const double sum = unfixed_weight + increment;
+              correction = (sum - unfixed_weight) - increment;
+              unfixed_weight = sum;
+            } else {
+              unfixed_weight += 1.0;
+            }
+          }
+        }
+        if (unfixed_weight == 0.0) continue;
+        if (residual && available <= kResidualRoundoff * link->get_bandwidth()) available = 0.0;
+        const double share = std::max(0.0, available) / unfixed_weight;
+        if (share < minimum) {
+          minimum = share;
+          bottleneck = link;
+        }
+      }
+      if (!bottleneck || !std::isfinite(minimum) || (!residual && minimum <= 0.0)) {
+        throw std::runtime_error("Invalid max-min bandwidth allocation");
+      }
+      for (auto* chunk : bottleneck->active_chunks) {
+        if ((!ep_only || chunk->is_ep()) && fixed.insert(chunk).second) {
+          chunk->set_rate(minimum * chunk->weight());
+        }
+      }
+    }
+  };
+  if (ep_priority) {
+    const auto ep_count = std::count_if(active_.begin(), active_.end(),
+                                        [](const auto& entry) { return entry.second->is_ep(); });
+    fill(ep_count, true);
+  }
+  fill(active_.size(), false);
+
+  for (const auto& edge : active_links_) {
+    double total = 0;
+    for (auto* chunk : edge.second->active_chunks) total += chunk->get_rate();
+    const double excess = total - edge.second->get_bandwidth();
+    max_capacity_excess_ = std::max(max_capacity_excess_, excess);
+    if (excess > 1e-9 * std::max(1.0, edge.second->get_bandwidth())) {
+      throw std::runtime_error("flowSim link capacity exceeded");
+    }
+  }
+
+  double delay = std::numeric_limits<double>::infinity();
+  for (const auto& entry : active_) {
+    const auto* chunk = entry.second;
+    if (chunk->get_rate() > 0.0) {
+      delay = std::min(delay, chunk->get_remaining_size() / chunk->get_rate());
+    } else if (chunk->get_remaining_size() <= kCompletedBytes) {
+      // An arrival may preempt a KV flow at the instant it already finished.
+      delay = 0.0;
+    }
+  }
+  const double ticks = std::ceil(std::max(0.0, delay - kCompletionRoundoffNs));
+  const auto now = event_queue->get_current_time();
+  if (!std::isfinite(ticks) || ticks >= std::ldexp(1.0, std::numeric_limits<EventTime>::digits) ||
+      static_cast<EventTime>(ticks) > std::numeric_limits<EventTime>::max() - now) {
+    throw std::runtime_error("flowSim transfer completion time is out of range");
+  }
+  completion_at_ = now + static_cast<EventTime>(ticks);
   completion_event_ = event_queue->schedule_event(completion_at_, completion_callback, this);
 }
 void Topology::completion_callback(void* arg) { static_cast<Topology*>(arg)->complete(); }
@@ -246,7 +387,7 @@ void Topology::complete() {
   completion_event_=0; account_progress(); std::vector<std::unique_ptr<Chunk>> done;
   for(auto it=active_.begin();it!=active_.end();) {
     auto* chunk=it->second;
-    if(chunk->get_remaining_size()<=1e-7) {
+    if(chunk->get_remaining_size() <= kCompletedBytes) {
       for (auto key : chunk->get_active_link_keys()) {
         auto& link = *active_links_.at(key);
         link.active_chunks.remove(chunk);

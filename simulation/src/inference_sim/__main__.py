@@ -1,7 +1,7 @@
 """Application entry point: run one scenario end to end.
 
     python -m inference_sim run --scenario configs/scenarios/<name>.yaml \\
-        --run-dir <dir> --build-dir <dir> [--stage G]
+        --run-dir <dir> --build-dir <dir> [--stage <stage>]
 
 The command writes a configuration snapshot, per-request and per-token records,
 and a summary.  It exits non-zero when a request did not finish: an incomplete
@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 from random import Random
 
-from .bridge import FlowEngine, UnifiedClock, load_default_library
+from .bridge import BANDWIDTH_MODES, BandwidthPolicy, FlowEngine, UnifiedClock, load_default_library
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
 from .config import BindingConfig, load_scenario
@@ -24,6 +24,8 @@ from .execution import ComputeProfile, load_compute_profile
 from .kv import KvGeometry
 from .network import GatePolicy, KvStartGate, NetworkObserver
 from .metrics import EventLog, write_json
+from .metrics.moe_traffic import CompactTraffic, write_stage_m_details
+from .metrics.run_artifacts import prediction_errors, write_request_artifacts
 from .prediction import LatencyPredictor, RequestPlan, build_snapshot
 from .requests import FixedBindingPipeline, RequestSpec, build_instance_runtimes
 from .resources import MemoryLedger
@@ -77,8 +79,18 @@ def run(args: argparse.Namespace) -> int:
     bridge_lib = load_default_library(build_dir)
     planner_lib = load_planner_library(build_dir)
 
+    try:
+        bandwidth_policy = BandwidthPolicy(
+            getattr(args, "bandwidth_mode", None) or ("class_fair" if stage_m else "per_flow"),
+            ep_weight=getattr(args, "ep_weight", 1.0), kv_weight=getattr(args, "kv_weight", 1.0),
+            kv_queue_delay_ns=getattr(args, "kv_queue_delay_ns", 0),
+        )
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+
     fabric = layout.fabric
-    engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count)
+    engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count,
+                        bandwidth_policy=bandwidth_policy)
     if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
         engine.destroy()
         raise SystemExit(f"Stage M requires a flowSim bridge with batch support. Rebuild the library at {bridge_lib}.")
@@ -144,8 +156,6 @@ def run(args: argparse.Namespace) -> int:
     gate_policy = None
     observer = NetworkObserver(engine, layout)
     if summary_only:
-        from .metrics.moe_traffic import CompactTraffic
-
         compact_traffic = CompactTraffic(manager, observer, run_dir / "progress.json")
     if gate_window:
         explicit_gate = bool(getattr(args, "gate_window_ns", None))
@@ -195,6 +205,7 @@ def run(args: argparse.Namespace) -> int:
             kv_after_prefill=kv_after_prefill,
             kv_block_bytes=policy.kv_block_bytes,
             ep_batching=bundle.scenario.ep_batching,
+            bandwidth_policy=bandwidth_policy,
         )
 
     if gate is not None and gate_mode == "slo":
@@ -318,6 +329,7 @@ def run(args: argparse.Namespace) -> int:
             **({"decode_shuffle_seed": decode_shuffle_seed} if decode_shuffle_seed is not None else {}),
             "layout": layout.snapshot(),
             "profile": profile.to_document(),
+            "bandwidth_policy": bandwidth_policy.to_document(),
             "geometry": geometry.to_document(),
             "kv_transfer_timing": "prefill_done" if kv_after_prefill else "layer_ready",
             "kv_transfer_block_bytes": None if kv_after_prefill else policy.kv_block_bytes,
@@ -327,37 +339,7 @@ def run(args: argparse.Namespace) -> int:
             "memory_domains": {name: domain.to_document() for name, domain in ledger.domains.items()},
         },
     )
-    write_json(run_dir / "requests.json", report.to_document())
-    with (run_dir / "tokens.jsonl").open("w", encoding="utf-8") as handle:
-        for record in report.requests:
-            for token_index, when in enumerate(record.token_ns):
-                handle.write(
-                    json.dumps(
-                        {"request": record.id, "token": token_index, "emit_ns": when},
-                        sort_keys=True,
-                    )
-                    + "\n"
-                )
-    if log is not None:
-        with (run_dir / "results" / "event_log.jsonl").open("w", encoding="utf-8") as handle:
-            for event in log.events:
-                handle.write(
-                    json.dumps(
-                        {
-                            "seq": event.seq,
-                            "sim_time_ns": event.sim_time_ns,
-                            "kind": event.kind.value,
-                            "request": event.request.token if event.request else None,
-                            "kv_block": event.kv_block.token if event.kv_block else None,
-                            "batch": event.batch.token if event.batch else None,
-                            "layer": event.layer.token if event.layer else None,
-                            "operation": event.operation.token if event.operation else None,
-                            "payload": event.as_dict()["payload"],
-                        },
-                        sort_keys=True,
-                    )
-                    + "\n"
-                )
+    write_request_artifacts(run_dir, report, log)
 
     violations = list(report.events.get("violations", []))
     if summary_only:
@@ -401,23 +383,7 @@ def run(args: argparse.Namespace) -> int:
     if summary_only:
         write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(clock.now_ns()))
     elif stage_m:
-        from .metrics.moe_traffic import write_moe_traffic
-
-        write_json(run_dir / "results" / "expert_exchanges.json", [operation.to_document()
-                    for operation in manager.operations if operation.op in ("ep_dispatch", "ep_combine")])
-        execution = {name: runtime.executor.report() for name, runtime in runtimes.items()}
-        write_json(run_dir / "results" / "execution.json", {
-            name: trace.to_document() for name, trace in execution.items()
-        })
-        ep_segments = {
-            segment.operation: {"instance": name, "batch": segment.batch,
-                                "layer": segment.layer, "segment": segment.segment_id}
-            for name, trace in execution.items() for segment in trace.segments
-            if segment.kind in ("ep_dispatch", "ep_combine")
-        }
-        traffic = write_moe_traffic(run_dir / "results" / "network_flows.jsonl",
-                                    manager.operations, fabric, ep_segments)
-        write_json(run_dir / "results" / "ep_kv_link_summary.json", traffic)
+        write_stage_m_details(run_dir / "results", manager.operations, runtimes, fabric)
     if joint_binder is not None:
         write_json(run_dir / "binding_decisions.json", joint_binder.to_document())
     if gate is not None:
@@ -425,7 +391,7 @@ def run(args: argparse.Namespace) -> int:
     if scheduler is not None:
         summary["kv_scheduler"] = scheduler.to_document()
     if prediction is not None:
-        summary["prediction"] = _prediction_errors(report, prediction)
+        summary["prediction"] = prediction_errors(report, prediction)
     write_json(run_dir / "run_summary.json", summary)
     if prediction is not None:
         write_json(
@@ -454,69 +420,6 @@ def run(args: argparse.Namespace) -> int:
         return 4
     return 0
 
-
-def _prediction_errors(report, prediction) -> dict:
-    """Compare predicted F/H/I against the finished run; N/A for the rest."""
-
-    by_request = {item.request: item for item in prediction.requests}
-    entries = []
-    for record in report.requests:
-        predicted = by_request.get(record.id)
-        if predicted is None:
-            continue
-        actual_inter = record.inter_token_ns()
-        actual = {
-            "ttft_ns": record.ttft_ns if record.token_ns else None,
-            "handoff_ns": actual_inter[0] if len(actual_inter) >= 1 else None,
-            "max_itl_ns": max(actual_inter[1:]) if len(actual_inter) >= 2 else None,
-        }
-        row = {
-            "request": record.id,
-            "state": record.state.value,
-            "predicted_state": predicted.final_state,
-            "metrics": {},
-        }
-        for metric, value in actual.items():
-            predicted_value = getattr(
-                predicted,
-                {
-                    "ttft_ns": "predicted_ttft_ns",
-                    "handoff_ns": "predicted_handoff_ns",
-                    "max_itl_ns": "predicted_max_itl_ns",
-                }[metric],
-            )
-            if value is None or predicted_value is None or record.state.value != "finished":
-                row["metrics"][metric] = {
-                    "actual_ns": value,
-                    "predicted_ns": predicted_value,
-                    "applicable": False,
-                }
-                continue
-            absolute = predicted_value - value
-            row["metrics"][metric] = {
-                "actual_ns": value,
-                "predicted_ns": predicted_value,
-                "applicable": True,
-                "error_ns": absolute,
-                "relative": (absolute / value) if value else None,
-                "within_margin": abs(absolute) <= predicted.margin_ns,
-            }
-        entries.append(row)
-    applicable = [
-        metric
-        for row in entries
-        for metric in row["metrics"].values()
-        if metric.get("applicable")
-    ]
-    return {
-        "requests": entries,
-        "samples": len(applicable),
-        "max_abs_error_ns": max((abs(m["error_ns"]) for m in applicable), default=0),
-        "all_within_margin": all(m.get("within_margin", False) for m in applicable),
-        "agreement": dict(prediction.agreement),
-    }
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="inference_sim", description="P/D inference simulator")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -540,6 +443,14 @@ def build_parser() -> argparse.ArgumentParser:
     kv_telemetry.add_argument("--detailed-kv-telemetry", dest="compact_kv_telemetry", action="store_false",
                               help="retain every KV gate decision and ranking")
     run_parser.set_defaults(compact_kv_telemetry=None)
+    run_parser.add_argument("--bandwidth-mode", choices=BANDWIDTH_MODES,
+                            help="link arbitration (default: class_fair for Stage M, per_flow otherwise)")
+    run_parser.add_argument("--ep-weight", type=float, default=1.0,
+                            help="class_fair weight of one EP operation at a shared link")
+    run_parser.add_argument("--kv-weight", type=float, default=1.0,
+                            help="class_fair weight of one directed KV connection")
+    run_parser.add_argument("--kv-queue-delay-ns", type=int, default=0,
+                            help="extra EP startup time when its path already carries active KV")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
     run_parser.add_argument("--gate-window-ns", type=int, default=None,

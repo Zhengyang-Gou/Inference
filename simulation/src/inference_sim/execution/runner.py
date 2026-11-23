@@ -225,7 +225,6 @@ class StageExecutor:
         self._segments_left: dict[int, int] = {}
         self._plan_count = 0
         self._nodes: dict[str, _Node] = {}
-        self._order: list[_Node] = []
         self._runs: list[SegmentRun] = []
         self._layers: list[LayerReady] = []
         self._release_on: dict[str, tuple[int, ...]] = {}
@@ -392,7 +391,6 @@ class StageExecutor:
                          compute_ranks=ranks)
             self._next_node_order += 1
             self._nodes[segment.id] = node
-            self._order.append(node)
             for dep in segment.deps:
                 self._successors.setdefault(dep, []).append(node)
             if not node.remaining_deps:
@@ -584,10 +582,8 @@ class StageExecutor:
         successor = next(
             (
                 other
-                for other in self._order
-                if other.state == "pending"
-                and node.segment.id in other.segment.deps
-                and not other.segment.is_compute
+                for other in self._successors.get(node.segment.id, ())
+                if other.state == "pending" and not other.segment.is_compute
             ),
             None,
         )
@@ -626,7 +622,6 @@ class StageExecutor:
         plan = self._plans.pop(index)
         for segment in plan.segments:
             del self._nodes[segment.id]
-        self._order = [other for other in self._order if other.plan_index != index]
 
     # ------------------------------------------------------------------ #
     # Driver
@@ -647,7 +642,7 @@ class StageExecutor:
         self.clock.drain()
 
     def pending(self) -> list[str]:
-        return [node.segment.id for node in self._order if node.state != "done"]
+        return [node.segment.id for node in self._nodes.values() if node.state != "done"]
 
     def violations(self) -> list[str]:
         return list(self._violations)

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "synthetic_measured_and_analytical",
+  "status": "synthetic_measured_and_hardware_calibrated",
   "entries": [
     {
       "id": "linear-synthetic-1000ns",
@@ -16,17 +16,20 @@
       "note": "Invented round numbers. No measurement, no calibration, no hardware claim."
     },
     {
-      "id": "vidur-h20-analytical",
-      "path": "compute/vidur-h20-analytical.json",
+      "id": "qwen3-235b-h20-bf16",
+      "path": "compute/qwen3-235b-h20-bf16.json",
       "kind": "compute",
-      "source": "upstream_analytical",
-      "model": "Vidur generic AICB formulas applied to Qwen3-235B-A22B",
-      "hardware": "NVIDIA H20 reference coefficients",
+      "source": "hardware_calibrated",
+      "model": "Qwen3-235B-A22B",
+      "hardware": "NVIDIA H20 SXM 96GB",
       "unit": "nanosecond",
-      "scope": "Per-rank batched Attention and dense MLP proxy for local expert assignments",
+      "scope": "BF16 TP1/EP32 per-layer Attention and routed expert GEMMs",
       "includes_communication": false,
-      "source_file": "simulation/vidur-alibabacloud/vidur/execution_time_predictor/sklearn_execution_time_predictor.py",
-      "note": "Analytical estimate. Upstream Qwen3 EP32 AIOB measurement data is required for a configuration-specific calibration."
+      "hardware_reference": "https://www.jygpu.com/article/707.html",
+      "hardware_cross_check": "https://arxiv.org/html/2504.02263v1#S4.T3",
+      "model_reference": "https://huggingface.co/Qwen/Qwen3-235B-A22B/blob/main/config.json",
+      "validated_by": "simulation/tests/2026-11-23_16-51-12/summary.json",
+      "note": "Roofline estimate using 148 dense BF16 TFLOP/s and 4.0 TB/s HBM. Assumes weight reads from HBM and ideal reuse within each kernel. Excludes launch overhead and separate elementwise kernels."
     },
     {
       "id": "qwen3-235b-a5000-bf16",

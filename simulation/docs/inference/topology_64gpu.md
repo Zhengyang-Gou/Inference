@@ -33,7 +33,7 @@ EP dispatch 和 combine 按合成模型的逐 token 专家分配产生流量。�
 
 ## Qwen3 的 Attention DP
 
-Qwen3 场景的 P、D 各在一组 32 张卡上运行 Attention DP32 和 EP32。固定场景给每个请求显式指定 P/D Attention rank，窗口和轮询场景在运行时分配 rank。选定的 rank 持有各自一侧的 KV。各侧独立开批，每轮的 EP dispatch 等参与 batch 的 Attention rank 就绪后发起。H20 经验模型按 rank 的 batch 估算 Attention，专家计算按最忙 rank 的专家分配次数估算。
+Qwen3 场景的 P、D 各在一组 32 张卡上运行 Attention DP32 和 EP32。固定场景给每个请求显式指定 P/D Attention rank，窗口和轮询场景在运行时分配 rank。选定的 rank 持有各自一侧的 KV。各侧独立开批，每轮的 EP dispatch 等参与 batch 的 Attention rank 就绪后发起。H20 校准模型按 rank 的实际批次与缓存上下文计算 Attention，专家段按各 rank 的分配次数和实际触达的权重取最慢 rank 的耗时。
 
 场景的 `run.ep_batching` 分别限制两侧每 rank 的请求数。Prefill 还限每 rank 的 token 数，超过当轮预算的 prompt 后续继续执行。首 token 在最后一个 Prefill 分块的最后一层完成时产生。Decode 只从 KV 已到齐的队列取请求，每轮每个请求推进一个 token。 [场景参数](../../configs/scenarios/qwen3-235b-64gpu-ready.json) · [计算 profile](../../profiles/compute/README.md)
 
