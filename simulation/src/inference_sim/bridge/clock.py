@@ -11,25 +11,12 @@ At every step the clock advances to ``min(next_python_ns, next_network_ns)``:
    instant as they appear;
 3. if there is no network event at that instant the engine clock is advanced
    without processing, so a Python-only instant cannot skip network work.
-
-Consequences:
-
-* an empty Python queue never ends the run while the network still has events;
-* network completions at instant ``t`` are settled before a Python arrival or
-  decision at ``t`` (A22/A19 contract);
-* Python decisions at ``t`` that submit flows create network events at
-  ``t + latency >= t``; those are processed on the next pass of the same tick or
-  at a later instant, never in the past;
-* native completions are queued as Python flow-complete events in original
-  order. The clock reads the completion batch before starting the Python phase,
-  and also supports the original per-flow callback interface.
-
-The clock is the only place that advances simulated time.
 """
 
 from __future__ import annotations
 
 import heapq
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
@@ -48,12 +35,14 @@ from .engine import BridgeError, FlowBatchError, FlowEngine
 
 __all__ = ["PyEvent", "StepRecord", "UnifiedClock", "INF"]
 
-
 #: Sentinel used in records; no real event can be scheduled at 2^64-1 ns.
 INF = (1 << 64) - 1
+_MAX_TIME_NS = (1 << 63) - 1
+_SETTLE_CLASS = int(EventClass.SETTLE)
+_EMPTY_DICT: Mapping[str, Any] = {}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PyEvent:
     time_ns: int
     event_class: EventClass
@@ -68,7 +57,7 @@ class PyEvent:
     kv_block: Identity | None = None
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class StepRecord:
     index: int
     time_ns: int
@@ -82,7 +71,7 @@ class StepRecord:
     network_stats: Mapping[str, int] = field(default_factory=dict)
 
     def to_document(self) -> dict:
-        doc = {
+        return {
             "index": self.index,
             "time_ns": self.time_ns,
             "source": self.source,
@@ -96,7 +85,6 @@ class StepRecord:
             "completed": self.network_stats.get("completed"),
             "outstanding": self.network_stats.get("outstanding"),
         }
-        return doc
 
 
 class UnifiedClock:
@@ -126,18 +114,17 @@ class UnifiedClock:
         self.supports_flow_batches = getattr(engine, "supports_flow_batches", False)
         self._flow_submit_records: dict[int, Any] = {}
         self._flow_identities: dict[int, Identity] = {}
+        self._fast_completions = log is None and not collect_details
+        # Each entry is (first_seq, [(flow_id, finish_ns), ...]) for exact SETTLE ordering.
+        self._completion_batches: deque[tuple[int, list[tuple[int, int]]]] = deque()
         self.engine.set_completion_sink(self._on_flow_completed)
+        if self._fast_completions and hasattr(engine, "set_completion_batch_sink"):
+            engine.set_completion_batch_sink(self._on_flow_completed_batch)
         self.steps: list[StepRecord] = []
         self.violations: list[str] = []
         self._flow_completion_hooks: list[Callable[[int, int], None]] = []
 
     def add_flow_completion_hook(self, hook: Callable[[int, int], None]) -> None:
-        """Register a listener called when a FLOW_COMPLETE event is processed.
-
-        Hooks run inside the Python phase of a tick, after the event is logged,
-        so they may schedule new DECIDE events but must not advance the clock.
-        """
-
         self._flow_completion_hooks.append(hook)
 
     # ------------------------------------------------------------------ #
@@ -159,20 +146,21 @@ class UnifiedClock:
         kv_block: Identity | None = None,
         now_hint: int | None = None,
     ) -> PyEvent:
-        if not isinstance(time_ns, int) or isinstance(time_ns, bool) or not 0 <= time_ns <= (1 << 63) - 1:
-            raise SimulationError(
-                [
-                    Diagnostic(
-                        code=ErrorCode.CONTRACT_INVALID_VALUE,
-                        path="clock.schedule_at",
-                        message="event time must be a non-negative integer",
-                        detail=repr(time_ns),
-                    )
-                ]
-            )
-        # Inside the native completion callback the caller must not re-enter the
-        # engine; it passes the clock value it already knows instead.
-        current = self._last_time if now_hint is not None else self.now_ns()
+        if type(time_ns) is not int or time_ns < 0 or time_ns > _MAX_TIME_NS:
+            if not isinstance(time_ns, int) or isinstance(time_ns, bool) or not 0 <= time_ns <= _MAX_TIME_NS:
+                raise SimulationError(
+                    [
+                        Diagnostic(
+                            code=ErrorCode.CONTRACT_INVALID_VALUE,
+                            path="clock.schedule_at",
+                            message="event time must be a non-negative integer",
+                            detail=repr(time_ns),
+                        )
+                    ]
+                )
+        current = self._last_time if now_hint is not None else (
+            self._tick_time if self._tick_time is not None else self.engine.now_ns()
+        )
         if time_ns < current:
             raise SimulationError(
                 [
@@ -186,25 +174,25 @@ class UnifiedClock:
             )
         if event_class is None:
             event_class = event_class_of(kind) if kind is not None else EventClass.READY
-        else:
-            if kind is not None and event_class_of(kind) is not event_class:
-                raise SimulationError(
-                    [
-                        Diagnostic(
-                            code=ErrorCode.CONTRACT_INVALID_EVENT,
-                            path="clock.schedule_at",
-                            message="explicit event class disagrees with the event kind",
-                            detail=f"{event_class.name} != {event_class_of(kind).name}",
-                        )
-                    ]
-                )
+        elif kind is not None and event_class_of(kind) is not event_class:
+            raise SimulationError(
+                [
+                    Diagnostic(
+                        code=ErrorCode.CONTRACT_INVALID_EVENT,
+                        path="clock.schedule_at",
+                        message="explicit event class disagrees with the event kind",
+                        detail=f"{event_class.name} != {event_class_of(kind).name}",
+                    )
+                ]
+            )
         self._seq += 1
+        seq = self._seq
         event = PyEvent(
             time_ns=time_ns,
             event_class=event_class,
-            seq=self._seq,
+            seq=seq,
             kind=kind,
-            payload=dict(payload or {}),
+            payload=dict(payload) if payload else _EMPTY_DICT,
             callback=callback,
             request=request,
             flow=flow,
@@ -212,9 +200,7 @@ class UnifiedClock:
             layer=layer,
             kv_block=kv_block,
         )
-        heapq.heappush(
-            self._heap, (event.time_ns, int(event.event_class), event.seq, event)
-        )
+        heapq.heappush(self._heap, (time_ns, int(event_class), seq, event))
         return event
 
     def schedule_in(
@@ -223,17 +209,18 @@ class UnifiedClock:
         kind: EventKind | None = None,
         **kwargs: Any,
     ) -> PyEvent:
-        if not isinstance(delay_ns, int) or isinstance(delay_ns, bool) or delay_ns < 0:
-            raise SimulationError(
-                [
-                    Diagnostic(
-                        code=ErrorCode.CONTRACT_INVALID_VALUE,
-                        path="clock.schedule_in",
-                        message="delay must be a non-negative integer",
-                        detail=repr(delay_ns),
-                    )
-                ]
-            )
+        if type(delay_ns) is not int or delay_ns < 0:
+            if not isinstance(delay_ns, int) or isinstance(delay_ns, bool) or delay_ns < 0:
+                raise SimulationError(
+                    [
+                        Diagnostic(
+                            code=ErrorCode.CONTRACT_INVALID_VALUE,
+                            path="clock.schedule_in",
+                            message="delay must be a non-negative integer",
+                            detail=repr(delay_ns),
+                        )
+                    ]
+                )
         return self.schedule_at(self.now_ns() + delay_ns, kind, **kwargs)
 
     def submit_flow(
@@ -248,7 +235,6 @@ class UnifiedClock:
         ep_operation: int | None = None,
     ) -> int:
         """Submit a flow at the current clock and log it as a FLOW_SUBMIT event."""
-
         now = self.now_ns()
         if ep_operation is not None:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=kv, ep_operation=ep_operation)
@@ -296,14 +282,33 @@ class UnifiedClock:
     # Engine callbacks
     # ------------------------------------------------------------------ #
 
+    def _on_flow_completed_batch(self, batch: list[tuple[int, int]]) -> None:
+        current = self._last_time
+        valid: list[tuple[int, int]] = []
+        for flow_number, finish_ns in batch:
+            if finish_ns < current:
+                self.violations.append(
+                    f"completion for flow {flow_number} at {finish_ns} is older than clock {current}"
+                )
+            else:
+                valid.append((flow_number, finish_ns))
+        if not valid:
+            return
+        first_seq = self._seq + 1
+        self._seq += len(valid)
+        self._completion_batches.append((first_seq, valid))
+
     def _on_flow_completed(self, flow_number: int, finish_ns: int) -> None:
         """Runs inside the C++ completion callback: append only, never advance."""
-
         current = self._last_time
         if finish_ns < current:
             self.violations.append(
                 f"completion for flow {flow_number} at {finish_ns} is older than clock {current}"
             )
+            return
+        if self._fast_completions:
+            self._seq += 1
+            self._completion_batches.append((self._seq, [(flow_number, finish_ns)]))
             return
         identity = self._flow_identities.pop(flow_number, None)
         if identity is None and self.log is not None:
@@ -323,14 +328,12 @@ class UnifiedClock:
     def _peek_python_ns(self) -> int | None:
         return self._heap[0][0] if self._heap else None
 
-    def _pop_due(self, time_ns: int) -> PyEvent | None:
-        if not self._heap or self._heap[0][0] != time_ns:
-            return None
-        return heapq.heappop(self._heap)[3]
-
     def _execute(self, event: PyEvent) -> dict | None:
         if event.kind is not None and self.log is not None:
-            cause = self._flow_submit_records.pop(event.payload.get("flow_number"), None) if event.kind is EventKind.FLOW_COMPLETE else None
+            cause = (
+                self._flow_submit_records.pop(event.payload.get("flow_number"), None)
+                if event.kind is EventKind.FLOW_COMPLETE else None
+            )
             self.log.append(
                 event.time_ns,
                 event.kind,
@@ -359,31 +362,61 @@ class UnifiedClock:
 
     def _drain_tick(self, time_ns: int) -> tuple[tuple[dict, ...], int | None]:
         processed: list[dict] = []
+        heap = self._heap
+        batches = self._completion_batches
+        hooks = self._flow_completion_hooks
+        tick_guard = self._tick_guard
+        engine = self.engine
+        advance_network = self._advance_network
+        collect_details = self.collect_details
+
         while True:
-            next_network = self.engine.next_event_ns()
+            next_network = engine.next_event_ns()
             if next_network == time_ns:
-                self._advance_network(time_ns)
-                next_network = self.engine.next_event_ns()
-            event = self._pop_due(time_ns)
-            if event is None:
+                advance_network(time_ns)
+                next_network = engine.next_event_ns()
+
+            if batches:
+                batch_seq = batches[0][0]
+                if heap and heap[0][0] == time_ns and heap[0][1] == _SETTLE_CLASS and heap[0][2] < batch_seq:
+                    event = heapq.heappop(heap)[3]
+                    tick_guard.observe(time_ns)
+                    detail = self._execute(event)
+                    if detail is not None:
+                        processed.append(detail)
+                    continue
+                _, items = batches.popleft()
+                for flow_number, finish_ns in items:
+                    tick_guard.observe(time_ns)
+                    for hook in hooks:
+                        hook(flow_number, finish_ns)
+                continue
+
+            if not heap or heap[0][0] != time_ns:
                 if next_network == time_ns:
                     continue
                 return tuple(processed), next_network
-            self._tick_guard.observe(time_ns)
+            event = heapq.heappop(heap)[3]
+            tick_guard.observe(time_ns)
             detail = self._execute(event)
             if detail is not None:
                 processed.append(detail)
 
-    def step(self) -> StepRecord | None:
+    def step(self) -> StepRecord | bool | None:
         """Advance to the next instant and process both sides; None when idle."""
-
-        next_python = self._peek_python_ns()
+        heap = self._heap
+        next_python = heap[0][0] if heap else None
         next_network = self.engine.next_event_ns()
         if next_python is None and next_network is None:
             return None
-        candidates = [value for value in (next_python, next_network) if value is not None]
-        target = min(candidates)
-        before = self.engine.now_ns()
+        if next_python is None:
+            target = next_network
+        elif next_network is None or next_python <= next_network:
+            target = next_python
+        else:
+            target = next_network
+
+        before = self._last_time if not self.collect_details else self.engine.now_ns()
         if before > target:
             raise SimulationError(
                 [
@@ -395,6 +428,18 @@ class UnifiedClock:
                     )
                 ]
             )
+
+        if not self.collect_details:
+            self._advance_network(target)
+            self._last_time = target
+            self._tick_time = target
+            try:
+                self._drain_tick(target)
+            finally:
+                self._tick_time = None
+            self._step_index += 1
+            return True
+
         completions_before = self.engine.ledger.callbacks
         self._advance_network(target)
         self._last_time = target
@@ -434,11 +479,10 @@ class UnifiedClock:
             completion_count=completions,
             next_python_ns=self._peek_python_ns(),
             next_network_ns=following_network,
-            network_stats=self._engine_counters() if self.collect_details else {},
+            network_stats=self._engine_counters(),
         )
         self._step_index += 1
-        if self.collect_details:
-            self.steps.append(record)
+        self.steps.append(record)
         self._last_time = target
         return record
 
@@ -456,11 +500,13 @@ class UnifiedClock:
 
     def run(self, *, max_steps: int = 1_000_000) -> list[StepRecord]:
         records: list[StepRecord] = []
+        collect = self.collect_details
+        step = self.step
         for _ in range(max_steps):
-            record = self.step()
+            record = step()
             if record is None:
                 return records
-            if self.collect_details:
+            if collect:
                 records.append(record)
         raise SimulationError(
             [
@@ -475,8 +521,7 @@ class UnifiedClock:
 
     def run_until_ns(self, deadline_ns: int) -> list[StepRecord]:
         """Process every event with time <= deadline, then leave the clock there."""
-
-        if not isinstance(deadline_ns, int) or isinstance(deadline_ns, bool) or not 0 <= deadline_ns <= (1 << 63) - 1:
+        if not isinstance(deadline_ns, int) or isinstance(deadline_ns, bool) or not 0 <= deadline_ns <= _MAX_TIME_NS:
             raise SimulationError(
                 [
                     Diagnostic(
@@ -499,6 +544,7 @@ class UnifiedClock:
                 ]
             )
         records: list[StepRecord] = []
+        collect = self.collect_details
         while True:
             next_python = self._peek_python_ns()
             next_network = self.engine.next_event_ns()
@@ -511,7 +557,7 @@ class UnifiedClock:
             record = self.step()
             if record is None:  # pragma: no cover - guarded by candidates above
                 return records
-            if self.collect_details:
+            if collect:
                 records.append(record)
 
     def drain(self, *, max_steps: int = 1_000_000) -> list[StepRecord]:
@@ -520,8 +566,6 @@ class UnifiedClock:
     @property
     def step_count(self) -> int:
         return self._step_index
-
-    # ------------------------------------------------------------------ #
 
     @property
     def pending_python(self) -> int:

@@ -103,7 +103,7 @@ def run(args: argparse.Namespace) -> int:
     manager = CommunicationManager(clock=clock, layout=layout, library_path=planner_lib)
 
     domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
-    ledger = MemoryLedger(domains)
+    ledger = MemoryLedger(domains, track_audit=not summary_only)
 
     bindings = {item.request: item for item in bundle.scenario.bindings}
     policy = bundle.active_policy
@@ -372,14 +372,10 @@ def run(args: argparse.Namespace) -> int:
     }
     if current_stage:
         summary["engine"] = engine.stats()
-        audit = ledger.audit()
-        peaks = dict.fromkeys(ledger.domains, 0)
-        for entry in audit:
-            domain = entry["domain"]
-            peaks[domain] = max(peaks[domain], entry["occupied_bytes"] + entry["reserved_bytes"])
-        summary["ledger_peaks"] = peaks
+        summary["ledger_peaks"] = ledger.peaks()
         summary["rejected"] = rejected
-        write_json(run_dir / "results" / "ledger_audit.json", audit)
+        if not summary_only:
+            write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
     if summary_only:
         write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(clock.now_ns()))
     elif stage_m:

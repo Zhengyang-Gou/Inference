@@ -51,7 +51,7 @@ def _positive_int(value: Any, path: str) -> int:
     return value
 
 
-@dataclass
+@dataclass(slots=True)
 class Reservation:
     id: str
     domain: str
@@ -71,12 +71,13 @@ class Reservation:
         }
 
 
-@dataclass
+@dataclass(slots=True)
 class DomainState:
     domain: str
     capacity_bytes: int
     occupied_bytes: int = 0
     reserved_bytes: int = 0
+    peak_bytes: int = 0
 
     @property
     def free_bytes(self) -> int:
@@ -95,7 +96,7 @@ class DomainState:
 class MemoryLedger:
     """Atomic reserve / commit / rollback / release per memory domain."""
 
-    def __init__(self, capacities: Mapping[str, int]) -> None:
+    def __init__(self, capacities: Mapping[str, int], *, track_audit: bool = True) -> None:
         if not capacities:
             raise SimulationError(
                 [_diag(ErrorCode.RES_INVALID, "ledger", "at least one memory domain is required")]
@@ -111,6 +112,8 @@ class MemoryLedger:
         self._domains = domains
         self._reservations: dict[str, Reservation] = {}
         self._seq = 0
+        self._version = 0
+        self._track_audit = track_audit
         self._audit: list[dict] = []
 
     # ------------------------------------------------------------------ #
@@ -119,7 +122,10 @@ class MemoryLedger:
 
     @property
     def version(self) -> int:
-        return len(self._audit)
+        return self._version
+
+    def peaks(self) -> dict[str, int]:
+        return {name: state.peak_bytes for name, state in self._domains.items()}
 
     @property
     def domains(self) -> Mapping[str, DomainState]:
@@ -168,6 +174,9 @@ class MemoryLedger:
     # ------------------------------------------------------------------ #
 
     def _record(self, action: str, reservation: Reservation, **extra: Any) -> None:
+        self._version += 1
+        if not self._track_audit:
+            return
         state = self._domains[reservation.domain]
         entry = {
             "seq": len(self._audit),
@@ -216,6 +225,9 @@ class MemoryLedger:
             note=note,
         )
         state.reserved_bytes += reservation.bytes
+        used = state.occupied_bytes + state.reserved_bytes
+        if used > state.peak_bytes:
+            state.peak_bytes = used
         self._reservations[reservation.id] = reservation
         self._record("reserve", reservation)
         return reservation
@@ -257,6 +269,8 @@ class MemoryLedger:
         state.reserved_bytes -= reservation.bytes
         reservation.state = ROLLED_BACK
         self._record("rollback", reservation)
+        if not self._track_audit:
+            self._reservations.pop(reservation_id, None)
         return reservation
 
     def release(self, reservation_id: str, *, reason: str = "") -> Reservation:
@@ -288,6 +302,8 @@ class MemoryLedger:
         state.occupied_bytes -= reservation.bytes
         reservation.state = RELEASED
         self._record("release", reservation, reason=reason)
+        if not self._track_audit:
+            self._reservations.pop(reservation_id, None)
         return reservation
 
     # ------------------------------------------------------------------ #

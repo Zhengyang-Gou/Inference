@@ -62,7 +62,7 @@ def build_instance_runtimes(
         runtimes[instance.id] = InstanceRuntime(
             instance=instance,
             executor=executor,
-            catalog=KvCatalog(ledger, geometry),
+            catalog=KvCatalog(ledger, geometry, retain_released=manager.clock.collect_details),
             ledger=ledger,
             layers=layers,
         )

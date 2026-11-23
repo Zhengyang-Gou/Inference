@@ -103,7 +103,7 @@ class GatePolicy:
         }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Budget:
     bottleneck: str
     free_milli: int

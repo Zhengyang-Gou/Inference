@@ -130,7 +130,7 @@ class KvGeometry:
         }
 
 
-@dataclass
+@dataclass(slots=True)
 class KvObject:
     id: str
     instance: str
@@ -177,9 +177,10 @@ class KvObject:
 class KvCatalog:
     """Object facts on top of one capacity ledger."""
 
-    def __init__(self, ledger: MemoryLedger, geometry: KvGeometry) -> None:
+    def __init__(self, ledger: MemoryLedger, geometry: KvGeometry, *, retain_released: bool = True) -> None:
         self.ledger = ledger
         self.geometry = geometry
+        self.retain_released = retain_released
         self._objects: dict[str, KvObject] = {}
         self._seq = 0
 
@@ -323,6 +324,8 @@ class KvCatalog:
                                          "object still has an in-flight read", str(obj.reads))])
         self.ledger.rollback(obj.reservation)
         obj.state = ABORTED
+        if not self.retain_released:
+            self._objects.pop(object_id, None)
         return obj
 
     # ------------------------------------------------------------------ #
@@ -461,6 +464,8 @@ class KvCatalog:
             )
         self.ledger.release(obj.reservation, reason=reason)
         obj.state = RELEASED
+        if not self.retain_released:
+            self._objects.pop(object_id, None)
         return obj
 
     # ------------------------------------------------------------------ #

@@ -6,6 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import TYPE_CHECKING, Iterable, Mapping, Sequence
 
 from ..cluster.fabric import NetworkFabric
@@ -129,8 +130,6 @@ class CompactTraffic:
     """Exact delivered traffic totals and periodic readings of NIC utilization."""
 
     def __init__(self, manager, observer, progress: Path):
-        from time import perf_counter
-
         self.clock = manager.clock
         self.observer = observer
         self.fabric = manager.layout.fabric
@@ -147,8 +146,6 @@ class CompactTraffic:
         manager.add_completion_listener(self._record)
 
     def _record(self, operation):
-        from time import perf_counter
-
         kind = "kv" if operation.kv else operation.op
         if kind not in ("kv", "ep_dispatch", "ep_combine"):
             return
@@ -161,11 +158,16 @@ class CompactTraffic:
         at = operation.finish_ns
         if at >= self.next_sample_ns:
             self.next_sample_ns = at + 25_000_000
-            for hop in self.nic_hops:
-                utilization = self.observer.observe(*hop).utilisation_milli
-                self.samples[hop] += 1
-                self.saturated[hop] += utilization >= 950
-                self.peaks[hop] = max(self.peaks[hop], utilization)
+            samples = self.samples
+            saturated = self.saturated
+            peaks = self.peaks
+            for hop, stat in zip(self.nic_hops, self.observer.observe_batch(self.nic_hops)):
+                utilization = stat.utilisation_milli
+                samples[hop] += 1
+                if utilization >= 950:
+                    saturated[hop] += 1
+                if utilization > peaks[hop]:
+                    peaks[hop] = utilization
         wall = perf_counter()
         if wall >= self.next_progress:
             self.next_progress = wall + 20

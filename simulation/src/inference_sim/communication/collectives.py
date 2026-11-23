@@ -51,7 +51,7 @@ def _diag(code: ErrorCode, path: str, message: str, detail: str = "") -> Diagnos
 
 
 
-@dataclass
+@dataclass(slots=True)
 class OperationFlow:
     operation_id: str
     local_flow_id: int
@@ -93,7 +93,7 @@ class OperationFlow:
         }
 
 
-@dataclass
+@dataclass(slots=True)
 class Operation:
     id: str
     identity: Identity
@@ -162,6 +162,7 @@ class CommunicationManager:
             {gpu: layout.fabric.devices[gpu.value] for gpu in layout.gpu_owner}
         )
         self._planners: dict[str, tuple[SimCclPlanner, tuple[Identity, ...]]] = {}
+        self._ep_domains: dict[str, tuple[tuple[Identity, ...], tuple[Identity, ...], tuple[int, ...]]] = {}
         self.operations: list[Operation] = []
         self._finished_operations: set[str] = set()
         self._finished_flows = 0
@@ -441,12 +442,15 @@ class CommunicationManager:
                 )
         if operation.state == "ready":
             operation.state = "running"
-        ready = [
-            flow for flow in operation.flows
-            if flow.submit_ns is None and all(
-                self._flow_by_local(operation, parent).finish_ns is not None for parent in flow.parents
-            )
-        ]
+        if not operation.plan.edges:
+            ready = [flow for flow in operation.flows if flow.submit_ns is None]
+        else:
+            ready = [
+                flow for flow in operation.flows
+                if flow.submit_ns is None and all(
+                    self._flow_by_local(operation, parent).finish_ns is not None for parent in flow.parents
+                )
+            ]
         if (self.clock.supports_flow_batches and len(ready) > 1
                 and self._flow_seq + len(ready) <= self.max_tag):
             self._submit_flow_batch(operation, ready, now)
@@ -514,50 +518,76 @@ class CommunicationManager:
         return self.submit_expert_round(group_id, op, ((anchor, tuple(tokens_by_rank)),),
                                         bytes_per_token)
 
+    def _ep_domain_tables(self, group_id: str) -> tuple[tuple[Identity, ...], tuple[Identity, ...], tuple[int, ...]]:
+        cached = self._ep_domains.get(group_id)
+        if cached is not None:
+            return cached
+        domain = self.layout.domain(group_id)
+        if domain.kind != "ep":
+            raise SimulationError([_diag(ErrorCode.COMM_OPERATION_INVALID, group_id,
+                                         "invalid expert exchange")])
+        members = domain.members
+        ranks = self.layout.ranks
+        gpus = tuple(ranks[m].gpu for m in members)
+        dev_idx = self._device_index
+        devices = tuple(dev_idx[g] for g in gpus)
+        cached = (members, gpus, devices)
+        self._ep_domains[group_id] = cached
+        return cached
+
     def submit_expert_round(
         self, group_id: str, op: str, routes: Sequence[tuple[int, tuple[int, ...]]],
         bytes_per_token: int,
     ) -> Operation:
         """Submit the routed messages for all origins as one dependency barrier."""
-        domain = self.layout.domain(group_id)
-        size = len(domain.members)
-        if (domain.kind != "ep" or not routes or op not in ("ep_dispatch", "ep_combine")
-                or any(not 0 <= origin < size or len(row) != size for origin, row in routes)):
+        members, gpus, devices = self._ep_domain_tables(group_id)
+        size = len(members)
+        if not routes or op not in ("ep_dispatch", "ep_combine"):
             raise SimulationError([_diag(ErrorCode.COMM_OPERATION_INVALID, group_id,
                                          "invalid expert exchange")])
+        for origin, row in routes:
+            if not 0 <= origin < size or len(row) != size:
+                raise SimulationError([_diag(ErrorCode.COMM_OPERATION_INVALID, group_id,
+                                             "invalid expert exchange")])
         self._operation_seq += 1
         op_id = f"{op}:{group_id}#{self._operation_seq}"
+        collect_details = self.clock.collect_details
+        is_dispatch = op == "ep_dispatch"
+        max_bytes = 1 << 53
         planned = []
         flows = []
-        messages = (
-            (origin, target, tokens)
-            for origin, row in routes
-            for target, tokens in enumerate(row)
-            if target != origin and tokens
-        )
-        for origin, target, tokens in messages:
-            src, dst = (origin, target) if op == "ep_dispatch" else (target, origin)
-            src_rank, dst_rank = domain.members[src], domain.members[dst]
-            source, dest = self.layout.ranks[src_rank].gpu, self.layout.ranks[dst_rank].gpu
-            nbytes = tokens * bytes_per_token
-            if not 0 < nbytes <= (1 << 53):
-                raise SimulationError([_diag(ErrorCode.COMM_OPERATION_INVALID, group_id,
-                                             "invalid expert message size", str(nbytes))])
-            flow_id = len(flows)
-            planned.append(PlannedFlow(flow_id=flow_id, src=src, dst=dst, bytes=nbytes,
-                                       channel_id=0, chunk_id=0, chunk_count=1))
-            flows.append(OperationFlow(
-                op_id, flow_id, nbytes, 0, 0, 1, src_rank, dst_rank,
-                self._device_index[source], self._device_index[dest], source, dest, (),
-            ))
+        append_flow = flows.append
+        append_planned = planned.append
+        total = 0
+        flow_id = 0
+        for origin, row in routes:
+            for target, tokens in enumerate(row):
+                if target == origin or not tokens:
+                    continue
+                if is_dispatch:
+                    src, dst = origin, target
+                else:
+                    src, dst = target, origin
+                nbytes = tokens * bytes_per_token
+                if not 0 < nbytes <= max_bytes:
+                    raise SimulationError([_diag(ErrorCode.COMM_OPERATION_INVALID, group_id,
+                                                 "invalid expert message size", str(nbytes))])
+                total += nbytes
+                if collect_details:
+                    append_planned(PlannedFlow(flow_id=flow_id, src=src, dst=dst, bytes=nbytes,
+                                               channel_id=0, chunk_id=0, chunk_count=1))
+                append_flow(OperationFlow(
+                    op_id, flow_id, nbytes, 0, 0, 1, members[src], members[dst],
+                    devices[src], devices[dst], gpus[src], gpus[dst], (),
+                ))
+                flow_id += 1
         assert flows, "the graph emits an exchange only for remote tokens"
-        total = sum(flow.bytes for flow in flows)
-        plan = CollectivePlan(op=op, bytes=total, flows=tuple(planned), edges=(),
-                              algorithm=100, protocol=0, group_type=0)
+        plan = CollectivePlan(op=op, bytes=total, flows=tuple(planned) if collect_details else (),
+                              edges=(), algorithm=100, protocol=0, group_type=0)
         operation = Operation(op_id, operation_id(op_id), group_id, op, total, plan,
                               tuple(flows), state="ready",
                               ep_operation=self._operation_seq if self._classifies_ep else None)
-        if self.clock.collect_details:
+        if collect_details:
             self.operations.append(operation)
         self.by_id[op_id] = operation
         self.clock.schedule_at(self.clock.now_ns(), event_class=EventClass.DECIDE,

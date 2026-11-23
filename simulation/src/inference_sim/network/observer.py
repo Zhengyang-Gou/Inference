@@ -25,7 +25,7 @@ def _diag(code: ErrorCode, path: str, message: str, detail: str = "") -> Diagnos
     return Diagnostic(code=code, path=path, message=message, detail=detail)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class LinkStat:
     src_gpu: str
     dst_gpu: str
@@ -65,7 +65,7 @@ class LinkStat:
         }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class KvLinkStat:
     capacity_milli: int
     non_kv_milli: int
@@ -75,7 +75,7 @@ class KvLinkStat:
     latency_ns: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PortStat:
     gpu: str
     links: int
@@ -95,7 +95,7 @@ class PortStat:
         }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PathStat:
     """A path is a hop list; the bottleneck is the hop with the least free rate."""
 
@@ -130,6 +130,7 @@ class NetworkObserver:
         self.layout = layout
         self._device_by_gpu = layout.fabric.devices
         self._links = tuple(sorted(layout.fabric.links))
+        self._pair_cache: dict[tuple[tuple[str, str], ...], tuple[tuple[int, int], ...]] = {}
 
     def device_of(self, gpu: str) -> int:
         try:
@@ -186,6 +187,59 @@ class NetworkObserver:
             kv_submitted_bytes=raw["kv_submitted_bytes"],
             latency_ns=raw["latency_ns"],
         )
+
+    def _device_pairs(self, hops: Sequence[tuple[str, str]]) -> tuple[tuple[int, int], ...]:
+        if type(hops) is tuple:
+            cached = self._pair_cache.get(hops)
+            if cached is not None:
+                return cached
+        dev = self._device_by_gpu
+        try:
+            pairs = tuple((dev[src], dev[dst]) for src, dst in hops)
+        except KeyError as exc:
+            raise SimulationError(
+                [_diag(ErrorCode.NET_INVALID_PATH, "network.device", "gpu is not part of the layout", str(exc.args[0]))]
+            ) from exc
+        if type(hops) is tuple:
+            self._pair_cache[hops] = pairs
+        return pairs
+
+    def observe_batch(self, hops: Sequence[tuple[str, str]]) -> list[LinkStat]:
+        if not hops:
+            return []
+        pairs = self._device_pairs(hops)
+        try:
+            rows = self.engine.observe_links_batch(pairs)
+        except BridgeError as exc:
+            raise SimulationError(
+                [_diag(ErrorCode.NET_INVALID_PATH, "network.batch", "link observation failed", str(exc))]
+            ) from exc
+        return [
+            LinkStat(
+                src_gpu=src, dst_gpu=dst,
+                bandwidth_milli=bw, share_milli=share, in_flight_bytes=inflight,
+                active_flows=active, latency_ns=lat, pending_bytes=pend, pending_flows=pflows,
+            )
+            for (src, dst), (bw, share, inflight, active, lat, pend, pflows) in zip(hops, rows)
+        ]
+
+    def observe_kv_batch(self, hops: Sequence[tuple[str, str]]) -> list[KvLinkStat]:
+        if not hops:
+            return []
+        pairs = self._device_pairs(hops)
+        try:
+            rows = self.engine.observe_kv_links_batch(pairs)
+        except BridgeError as exc:
+            raise SimulationError(
+                [_diag(ErrorCode.NET_INVALID_PATH, "network.kv_batch", "KV link observation failed", str(exc))]
+            ) from exc
+        return [
+            KvLinkStat(
+                capacity_milli=cap, non_kv_milli=non_kv, non_kv_pending_bytes=pend_non_kv,
+                kv_remaining_bytes=rem_kv, kv_submitted_bytes=sub_kv, latency_ns=lat,
+            )
+            for cap, non_kv, pend_non_kv, rem_kv, sub_kv, lat in rows
+        ]
 
     def path(self, hops: Sequence[tuple[str, str]]) -> PathStat:
         if not hops:

@@ -59,6 +59,9 @@ class WindowBinder:
             )].memory_domain for shard in range(pipeline.geometry.shards))
             for name, rank in (*self._prefill_workers, *self._decode_workers)
         }
+        self._worker_domain_counts = {
+            worker: tuple(Counter(domains).items()) for worker, domains in self._workers.items()
+        }
         self._shared_domains = {key for worker in self._prefill_workers for key in self._workers[worker]} & {
             key for worker in self._decode_workers for key in self._workers[worker]
         }
@@ -134,40 +137,50 @@ class WindowBinder:
         name, _ = worker
         runtime = self.pipeline.runtimes[name]
         size = self.pipeline.geometry.layer_shard_bytes(tokens) * len(runtime.layers)
-        return Counter({domain: count * size for domain, count in Counter(self._workers[worker]).items()})
+        return tuple((domain, count * size) for domain, count in self._worker_domain_counts[worker])
 
     def _options(self, request, dispatch, free, prefixes, projection):
         ttft, itl = self.limits[request.id]
         prefill = {}
         decode = {}
         for worker in self._prefill_workers:
-            size = self._capacity(worker, request.prompt_tokens)
             shared = (worker, request.prefix, request.prompt_tokens) in prefixes
-            prefill[worker] = Counter() if shared else size
+            prefill[worker] = () if shared else self._capacity(worker, request.prompt_tokens)
         for worker in self._decode_workers:
             decode[worker] = (self._capacity(worker, request.prompt_tokens + request.max_output_tokens - 1)
-                              if request.max_output_tokens > 1 else Counter())
+                              if request.max_output_tokens > 1 else ())
         work_by_worker = {}
         step_by_worker = {}
-        oversized = {worker for worker, sizes in (*prefill.items(), *decode.items())
-                     if any(size > self.ledger.domains[key].capacity_bytes for key, size in sizes.items())}
-        overfree = {worker for worker, sizes in (*prefill.items(), *decode.items())
-                    if any(size > free[key] for key, size in sizes.items())}
+        domains = self.ledger.domains
+        oversized = set()
+        overfree = set()
+        for worker, sizes in (*prefill.items(), *decode.items()):
+            for key, size in sizes:
+                if size > domains[key].capacity_bytes:
+                    oversized.add(worker)
+                    break
+            for key, size in sizes:
+                if size > free[key]:
+                    overfree.add(worker)
+                    break
         permanent = False
         options = []
+        shared_domains = self._shared_domains
         for pair in self._pairs:
             p, d, p_rank, d_rank = pair
             p_worker, d_worker = (p, p_rank), (d, d_rank)
-            p_size = prefill[p_worker]
-            d_size = decode[d_worker]
             if p_worker in oversized or d_worker in oversized:
                 continue
-            if self._shared_domains:
-                sizes = p_size + d_size
-                if any(size > self.ledger.domains[key].capacity_bytes for key, size in sizes.items()):
+            if shared_domains:
+                combined: dict[str, int] = {}
+                for key, size in prefill[p_worker]:
+                    combined[key] = combined.get(key, 0) + size
+                for key, size in decode[d_worker]:
+                    combined[key] = combined.get(key, 0) + size
+                if any(size > domains[key].capacity_bytes for key, size in combined.items()):
                     continue
                 permanent = True
-                if any(size > free[key] for key, size in sizes.items()):
+                if any(size > free[key] for key, size in combined.items()):
                     continue
             else:
                 permanent = True
@@ -231,9 +244,16 @@ class WindowBinder:
                 if index >= self.policy.evaluation_budget and (best is not None or lower_bound[0] > 1):
                     break
                 prediction = projection.estimate(pair, request, work, dispatch)
-                margin = min(Fraction(limit - value, limit) for limit, value in zip(
-                    (ttft, itl, itl), prediction.metrics(), strict=True,
-                ) if value is not None)
+                m_num, m_den = ttft - prediction.ttft_ns, ttft
+                if prediction.handoff_ns is not None:
+                    h_num = itl - prediction.handoff_ns
+                    if h_num * m_den < m_num * itl:
+                        m_num, m_den = h_num, itl
+                if prediction.max_itl_ns is not None:
+                    i_num = itl - prediction.max_itl_ns
+                    if i_num * m_den < m_num * itl:
+                        m_num, m_den = i_num, itl
+                margin = Fraction(m_num, m_den)
                 timely = request.deadline_ns is None or prediction.decode_end_ns <= request.deadline_ns
                 changes = ()
                 status = "slo_predicted_miss"
@@ -280,7 +300,9 @@ class WindowBinder:
                 for name, incumbent, end, slack in changes:
                     projection.protection[name][incumbent] = end, slack
                 projection.protect(pair, request, prediction, ttft, itl)
-            for key, size in (prefill[p, p_rank] + decode[d, d_rank]).items():
+            for key, size in prefill[p, p_rank]:
+                free[key] -= size
+            for key, size in decode[d, d_rank]:
                 free[key] -= size
             if spec.prefix:
                 prefixes.add(((p, p_rank), spec.prefix, spec.prompt_tokens))

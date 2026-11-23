@@ -25,6 +25,7 @@ from .bandwidth import BANDWIDTH_MODES, BandwidthPolicy
 __all__ = [
     "FS_BRIDGE_ABI_VERSION",
     "BridgeError",
+    "FlowBatchError",
     "CompletionLedger",
     "FlowEngine",
     "load_default_library",
@@ -47,11 +48,13 @@ STATUS_NAMES: Mapping[int, str] = {
 #: flowSim keeps remaining bytes in a double; above 2^53 the bridge refuses.
 MAX_EXACT_BYTES = 1 << 53
 UINT64_MAX = (1 << 64) - 1
+UINT32_MAX = (1 << 32) - 1
+INT32_MIN = -(1 << 31)
 INT32_MAX = (1 << 31) - 1
 
 
 def _integer(value: int, low: int, high: int, operation: str, name: str) -> int:
-    if not isinstance(value, int) or isinstance(value, bool):
+    if type(value) is not int and (not isinstance(value, int) or isinstance(value, bool)):
         raise BridgeError(operation, 1, f"{name} must be an integer")
     if value < low or value > high:
         raise BridgeError(operation, 1, f"{name} outside [{low}, {high}]: {value}")
@@ -171,7 +174,6 @@ class _KvLinkObservation(ctypes.Structure):
     ]
 
 
-# Catch ABI drift (padding/order) at import time instead of corrupting memory.
 _EXPECTED_SIZES = {
     "_EngineConfig": (ctypes.sizeof(_EngineConfig), 12),
     "_BandwidthPolicy": (ctypes.sizeof(_BandwidthPolicy), 32),
@@ -199,7 +201,7 @@ class CompletionLedger:
     callbacks: int = 0
 
     def record(self, flow_id: int, finish_ns: int) -> None:
-        if not isinstance(flow_id, int) or flow_id <= 0:
+        if type(flow_id) is not int or flow_id <= 0:
             self.errors.append(f"invalid flow_id in callback: {flow_id!r}")
             return
         if finish_ns < self._last_finish:
@@ -225,28 +227,64 @@ class CompletionLedger:
 
     def summary(self) -> dict:
         return {
-            "callbacks": len(self.records),
+            "callbacks": self.callbacks,
             "distinct_flows": len(self.counts),
             "duplicates": self.duplicates,
             "errors": list(self.errors),
-            "first_finish_ns": self.records[0]["finish_ns"] if self.records else None,
-            "last_finish_ns": self.records[-1]["finish_ns"] if self.records else None,
         }
 
 
-class FlowEngine:
-    """One live flowSim engine (single active context per process)."""
+def _stats_to_dict(raw: _EngineStats) -> dict:
+    return {
+        "submitted": raw.submitted,
+        "completed": raw.completed,
+        "bytes_submitted": raw.bytes_submitted,
+        "outstanding": raw.outstanding,
+        "callbacks": raw.callbacks,
+        "aborted": raw.aborted,
+        "failed_submits": raw.failed_submits,
+        "duplicate_flow_attempts": raw.duplicate_flow_attempts,
+        "current_time_ns": raw.current_time_ns,
+        "last_advance_target_ns": raw.last_advance_target_ns,
+        "advances": raw.advances,
+    }
 
-    # Process-wide counters across every engine instance; used by the stage B
-    # evidence to report how many flows the adapter actually accepted.
+
+def _link_obs_to_dict(raw: _LinkObservation) -> dict:
+    return {
+        "src": raw.src,
+        "dst": raw.dst,
+        "active_flows": raw.active_flows,
+        "reserved": raw.reserved,
+        "bandwidth_milli_bytes_per_ns": raw.bandwidth_milli_bytes_per_ns,
+        "share_milli_bytes_per_ns": raw.share_milli_bytes_per_ns,
+        "in_flight_bytes": raw.in_flight_bytes,
+        "latency_ns": raw.latency_ns,
+        "pending_bytes": raw.pending_bytes,
+        "pending_flows": raw.pending_flows,
+        "reserved2": raw.reserved2,
+    }
+
+
+def _kv_obs_to_dict(raw: _KvLinkObservation) -> dict:
+    return {
+        "bandwidth_milli_bytes_per_ns": raw.bandwidth_milli_bytes_per_ns,
+        "non_kv_milli_bytes_per_ns": raw.non_kv_milli_bytes_per_ns,
+        "pending_non_kv_bytes": raw.pending_non_kv_bytes,
+        "remaining_kv_bytes": raw.remaining_kv_bytes,
+        "kv_submitted_bytes": raw.kv_submitted_bytes,
+        "latency_ns": raw.latency_ns,
+    }
+
+
+class FlowEngine:
+    """Thin owner of one native ``fs_engine*`` handle."""
+
     _TOTALS = {"submitted": 0, "completed": 0, "aborted": 0}
 
     @classmethod
-    def reset_totals(cls) -> None:
-        cls._TOTALS = {"submitted": 0, "completed": 0, "aborted": 0}
-
-    @classmethod
-    def totals(cls) -> dict:
+    def process_totals(cls) -> dict[str, int]:
+        """Process-wide flow counts across every engine opened so far."""
         return dict(cls._TOTALS)
 
     def __init__(
@@ -272,15 +310,30 @@ class FlowEngine:
         self.library_path = str(path)
         self.ledger = CompletionLedger()
         self._completion_sink = completion_sink
+        self._completion_batch_sink: Callable[[list[tuple[int, int]]], None] | None = None
         self._destroyed = False
         self._started = False
         self._handle: Any = None
+        self._now_cache: int | None = 0
         self._next_event_cache: tuple[int | None] | None = None
         self._network_revision = 0
+
+        # Reusable ctypes buffers to avoid per-call allocations.
         self._completion_span = ctypes.POINTER(_FlowCompletion)()
         self._completion_count = ctypes.c_size_t()
         self._event_time = ctypes.c_uint64()
         self._has_event = ctypes.c_uint8()
+        self._now_raw = ctypes.c_uint64()
+        self._accepted_raw = ctypes.c_size_t()
+        self._stats_raw = _EngineStats()
+        self._obs_raw = _LinkObservation()
+        self._kv_obs_raw = _KvLinkObservation()
+        self._flow_buf_cap = 0
+        self._flow_buf: Any = None
+        self._obs_pairs_cap = 0
+        self._obs_pairs_buf: Any = None
+        self._obs_links_buf: Any = None
+        self._obs_kv_buf: Any = None
 
         self._callback_type = ctypes.CFUNCTYPE(
             None, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64
@@ -305,8 +358,10 @@ class FlowEngine:
         if bandwidth_policy.classifies_ep and (
             self._set_bandwidth_policy is None or self._submit_classified is None
         ):
-            raise BridgeError("fs_engine_set_bandwidth_policy", 2,
-                              f"rebuild the flowSim library at {path} for classified bandwidth policies")
+            raise BridgeError(
+                "fs_engine_set_bandwidth_policy", 2,
+                f"rebuild the flowSim library at {path} for classified bandwidth policies",
+            )
 
         self._native_callback = self._callback_type(self._on_legacy_completion)
         _integer(device_count, 1, INT32_MAX, "fs_engine_create", "device_count")
@@ -331,8 +386,10 @@ class FlowEngine:
                 bandwidth_policy.kv_weight, bandwidth_policy.kv_queue_delay_ns,
             )
             try:
-                self._check("fs_engine_set_bandwidth_policy",
-                            self._set_bandwidth_policy(self._handle, ctypes.byref(raw)))
+                self._check(
+                    "fs_engine_set_bandwidth_policy",
+                    self._set_bandwidth_policy(self._handle, ctypes.byref(raw)),
+                )
             except BridgeError:
                 self.destroy()
                 raise
@@ -366,10 +423,12 @@ class FlowEngine:
         lib.fs_engine_advance_to_ns.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
         lib.fs_flow_submit.restype = ctypes.c_int
         lib.fs_flow_submit.argtypes = [ctypes.c_void_p, ctypes.POINTER(_FlowSpec)]
+
         self._set_bandwidth_policy = getattr(lib, "fs_engine_set_bandwidth_policy", None)
         if self._set_bandwidth_policy is not None:
             self._set_bandwidth_policy.restype = ctypes.c_int
             self._set_bandwidth_policy.argtypes = [ctypes.c_void_p, ctypes.POINTER(_BandwidthPolicy)]
+
         self._submit_classified = getattr(lib, "fs_flow_submit_classified_batch", None)
         if self._submit_classified is not None:
             self._submit_classified.restype = ctypes.c_int
@@ -392,12 +451,10 @@ class FlowEngine:
                 ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_uint64),
                 ctypes.POINTER(ctypes.c_uint8),
             ]
+
         lib.fs_engine_observe_link.restype = ctypes.c_int
         lib.fs_engine_observe_link.argtypes = [
-            ctypes.c_void_p,
-            ctypes.c_int32,
-            ctypes.c_int32,
-            ctypes.POINTER(_LinkObservation),
+            ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.POINTER(_LinkObservation),
         ]
         self._submit_kv = getattr(lib, "fs_kv_flow_submit", None)
         self._observe_kv = getattr(lib, "fs_engine_observe_kv_link", None)
@@ -408,6 +465,22 @@ class FlowEngine:
             self._observe_kv.argtypes = [
                 ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.POINTER(_KvLinkObservation),
             ]
+
+        self._observe_links_batch = getattr(lib, "fs_engine_observe_links_batch", None)
+        if self._observe_links_batch is not None:
+            self._observe_links_batch.restype = ctypes.c_int
+            self._observe_links_batch.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32),
+                ctypes.c_size_t, ctypes.POINTER(_LinkObservation),
+            ]
+        self._observe_kv_links_batch = getattr(lib, "fs_engine_observe_kv_links_batch", None)
+        if self._observe_kv_links_batch is not None:
+            self._observe_kv_links_batch.restype = ctypes.c_int
+            self._observe_kv_links_batch.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.c_int32),
+                ctypes.c_size_t, ctypes.POINTER(_KvLinkObservation),
+            ]
+
         lib.fs_engine_stats_get.restype = ctypes.c_int
         lib.fs_engine_stats_get.argtypes = [ctypes.c_void_p, ctypes.POINTER(_EngineStats)]
         lib.fs_engine_destroy.restype = ctypes.c_int
@@ -415,6 +488,9 @@ class FlowEngine:
 
     def set_completion_sink(self, sink: Callable[[int, int], None] | None) -> None:
         self._completion_sink = sink
+
+    def set_completion_batch_sink(self, sink: Callable[[list[tuple[int, int]]], None] | None) -> None:
+        self._completion_batch_sink = sink
 
     # ------------------------------------------------------------------ #
     # Native helpers
@@ -438,8 +514,6 @@ class FlowEngine:
         self._on_completion(user, flow_id, finish_ns)
 
     def _on_completion(self, _user, flow_id: int, finish_ns: int) -> None:
-        # Both native callbacks and the batch path use this ordering and ledger.
-        # The sink only queues the completion and must not drive the engine.
         try:
             self.ledger.record(int(flow_id), int(finish_ns))
         except Exception as error:  # pragma: no cover - defensive
@@ -484,19 +558,24 @@ class FlowEngine:
         self._require_alive("fs_engine_start")
         self._check("fs_engine_start", self._lib.fs_engine_start(self._handle))
         self._started = True
+        self._now_cache = 0
 
     # ------------------------------------------------------------------ #
     # Clock
     # ------------------------------------------------------------------ #
 
     def now_ns(self) -> int:
-        self._require_alive("fs_engine_now_ns")
-        value = ctypes.c_uint64(0)
-        self._check("fs_engine_now_ns", self._lib.fs_engine_now_ns(self._handle, ctypes.byref(value)))
-        return int(value.value)
+        if self._destroyed:
+            raise BridgeError("fs_engine_now_ns", 2, "engine was destroyed")
+        if self._now_cache is not None:
+            return self._now_cache
+        self._check("fs_engine_now_ns", self._lib.fs_engine_now_ns(self._handle, ctypes.byref(self._now_raw)))
+        self._now_cache = self._now_raw.value
+        return self._now_cache
 
     def next_event_ns(self) -> int | None:
-        self._require_alive("fs_engine_next_event_ns")
+        if self._destroyed:
+            raise BridgeError("fs_engine_next_event_ns", 2, "engine was destroyed")
         if self._next_event_cache is None:
             self._check(
                 "fs_engine_next_event_ns",
@@ -509,7 +588,6 @@ class FlowEngine:
 
     @property
     def network_revision(self) -> int:
-        """Read-only token for invalidating link observations after native mutations."""
         return self._network_revision
 
     def _invalidate_network(self) -> None:
@@ -517,21 +595,22 @@ class FlowEngine:
         self._network_revision += 1
 
     def _validate_advance(self, time_ns: int) -> None:
-        self._require_alive("fs_engine_advance_to_ns")
-        if not isinstance(time_ns, int) or isinstance(time_ns, bool) or time_ns < 0:
-            raise BridgeError("fs_engine_advance_to_ns", 1, "time must be a non-negative integer")
-        _integer(time_ns, 0, UINT64_MAX, "fs_engine_advance_to_ns", "time_ns")
+        if self._destroyed:
+            raise BridgeError("fs_engine_advance_to_ns", 2, "engine was destroyed")
+        if type(time_ns) is not int or time_ns < 0 or time_ns > UINT64_MAX:
+            _integer(time_ns, 0, UINT64_MAX, "fs_engine_advance_to_ns", "time_ns")
 
     def advance_to_ns(self, time_ns: int) -> None:
         self._validate_advance(time_ns)
         self._invalidate_network()
+        self._now_cache = None
         try:
             self._check(
                 "fs_engine_advance_to_ns",
                 self._lib.fs_engine_advance_to_ns(self._handle, time_ns),
             )
+            self._now_cache = time_ns
         finally:
-            # A legacy callback may have queried the queue during the advance.
             self._next_event_cache = None
 
     @property
@@ -552,10 +631,42 @@ class FlowEngine:
         )
         error = self._last_error() if status != FS_OK else None
         if status == FS_OK:
+            self._now_cache = time_ns
             self._next_event_cache = (self._event_time.value if self._has_event.value else None,)
-        for index in range(self._completion_count.value):
-            record = self._completion_span[index]
-            self._on_completion(None, record.flow_id, record.finish_ns)
+        else:
+            self._now_cache = None
+
+        count = self._completion_count.value
+        if count:
+            span = self._completion_span
+            ledger = self.ledger
+            batch_sink = self._completion_batch_sink
+            if batch_sink is not None and not ledger.retain_records:
+                last_finish = ledger._last_finish
+                errors = ledger.errors
+                batch: list[tuple[int, int]] = []
+                append = batch.append
+                for index in range(count):
+                    rec = span[index]
+                    fid = rec.flow_id
+                    fin = rec.finish_ns
+                    if fid <= 0:
+                        errors.append(f"invalid flow_id in callback: {fid!r}")
+                        continue
+                    if fin < last_finish:
+                        errors.append(f"completion time went backwards: {fin} < {last_finish}")
+                    last_finish = fin
+                    append((fid, fin))
+                ledger._last_finish = last_finish
+                ledger.callbacks += len(batch)
+                type(self)._TOTALS["completed"] += len(batch)
+                if batch:
+                    batch_sink(batch)
+            else:
+                on_completion = self._on_completion
+                for index in range(count):
+                    rec = span[index]
+                    on_completion(None, rec.flow_id, rec.finish_ns)
         if error is not None:
             raise BridgeError("fs_engine_advance_to_ns", status, error)
 
@@ -578,7 +689,7 @@ class FlowEngine:
         spec = _FlowSpec(*self._flow_fields(flow_id, src, dst, bytes_, tag))
         self._invalidate_network()
         if ep_operation is not None:
-            accepted = ctypes.c_size_t()
+            accepted = self._accepted_raw
             status = self._submit_ep(ctypes.byref(spec), 1, kv, ep_operation, accepted)
         else:
             submit = self._submit_kv if kv and self.supports_kv_observation else self._lib.fs_flow_submit
@@ -589,27 +700,32 @@ class FlowEngine:
     def _submit_ep(self, specs: Any, count: int, kv: bool, operation: int, accepted: Any) -> int:
         if kv:
             raise BridgeError("fs_flow_submit_classified_batch", 1, "a flow cannot be both EP and KV")
-        _integer(operation, 1, UINT64_MAX, "fs_flow_submit_classified_batch", "EP operation ID")
+        if type(operation) is not int or operation < 1 or operation > UINT64_MAX:
+            _integer(operation, 1, UINT64_MAX, "fs_flow_submit_classified_batch", "EP operation ID")
         if self._submit_classified is None:
             raise BridgeError("fs_flow_submit_classified_batch", 2, "classified submit is unavailable")
         return self._submit_classified(self._handle, specs, count, 2, operation, ctypes.byref(accepted))
 
     @staticmethod
     def _flow_fields(flow_id: int, src: int, dst: int, bytes_: int, tag: int) -> tuple[int, ...]:
-        if not isinstance(flow_id, int) or isinstance(flow_id, bool) or flow_id <= 0:
-            raise BridgeError("fs_flow_submit", 1, "flow_id must be a positive integer")
-        if not isinstance(bytes_, int) or isinstance(bytes_, bool) or bytes_ < 0:
-            raise BridgeError("fs_flow_submit", 1, "bytes must be a non-negative integer")
-        if bytes_ > MAX_EXACT_BYTES:
-            raise BridgeError(
-                "fs_flow_submit",
-                5,
-                f"bytes {bytes_} exceed the exact 2^53 range used by flowSim",
-            )
-        _integer(flow_id, 1, UINT64_MAX, "fs_flow_submit", "flow_id")
-        _integer(src, 0, (1 << 32) - 1, "fs_flow_submit", "src")
-        _integer(dst, 0, (1 << 32) - 1, "fs_flow_submit", "dst")
-        _integer(tag, -(1 << 31), INT32_MAX, "fs_flow_submit", "tag")
+        if type(flow_id) is not int or flow_id <= 0 or flow_id > UINT64_MAX:
+            if not isinstance(flow_id, int) or isinstance(flow_id, bool) or flow_id <= 0:
+                raise BridgeError("fs_flow_submit", 1, "flow_id must be a positive integer")
+            _integer(flow_id, 1, UINT64_MAX, "fs_flow_submit", "flow_id")
+        if type(bytes_) is not int or bytes_ < 0 or bytes_ > MAX_EXACT_BYTES:
+            if not isinstance(bytes_, int) or isinstance(bytes_, bool) or bytes_ < 0:
+                raise BridgeError("fs_flow_submit", 1, "bytes must be a non-negative integer")
+            if bytes_ > MAX_EXACT_BYTES:
+                raise BridgeError(
+                    "fs_flow_submit", 5,
+                    f"bytes {bytes_} exceed the exact 2^53 range used by flowSim",
+                )
+        if type(src) is not int or src < 0 or src > UINT32_MAX:
+            _integer(src, 0, UINT32_MAX, "fs_flow_submit", "src")
+        if type(dst) is not int or dst < 0 or dst > UINT32_MAX:
+            _integer(dst, 0, UINT32_MAX, "fs_flow_submit", "dst")
+        if type(tag) is not int or tag < INT32_MIN or tag > INT32_MAX:
+            _integer(tag, INT32_MIN, INT32_MAX, "fs_flow_submit", "tag")
         return flow_id, src, dst, bytes_, tag, 0
 
     @property
@@ -624,43 +740,64 @@ class FlowEngine:
         ep_operation: int | None = None,
     ) -> None:
         """Submit ordered (id, source, destination, bytes, tag) records."""
-        self._require_alive("fs_flow_submit_batch")
+        if self._destroyed:
+            raise BridgeError("fs_flow_submit_batch", 2, "engine was destroyed")
         if self._submit_batch is None:
             raise BridgeError("fs_flow_submit_batch", 2, "batch submit is unavailable")
-        specs = (_FlowSpec * len(flows))(*(self._flow_fields(*flow) for flow in flows))
-        accepted = ctypes.c_size_t()
+        count = len(flows)
+        if count > self._flow_buf_cap:
+            cap = max(count, self._flow_buf_cap * 2, 1024)
+            self._flow_buf = (_FlowSpec * cap)()
+            self._flow_buf_cap = cap
+        buf = self._flow_buf
+        for idx, (fid, src, dst, nbytes, tag) in enumerate(flows):
+            if (
+                type(fid) is not int or fid <= 0 or fid > UINT64_MAX
+                or type(nbytes) is not int or nbytes < 0 or nbytes > MAX_EXACT_BYTES
+                or type(src) is not int or src < 0 or src > UINT32_MAX
+                or type(dst) is not int or dst < 0 or dst > UINT32_MAX
+                or type(tag) is not int or tag < INT32_MIN or tag > INT32_MAX
+            ):
+                self._flow_fields(fid, src, dst, nbytes, tag)
+            slot = buf[idx]
+            slot.flow_id = fid
+            slot.src = src
+            slot.dst = dst
+            slot.bytes = nbytes
+            slot.tag = tag
+            slot.reserved = 0
+        accepted = self._accepted_raw
+        accepted.value = 0
         self._invalidate_network()
         if ep_operation is not None:
-            status = self._submit_ep(specs, len(flows), kv, ep_operation, accepted)
+            status = self._submit_ep(buf, count, kv, ep_operation, accepted)
         else:
-            status = self._submit_batch(self._handle, specs, len(flows), bool(kv), ctypes.byref(accepted))
+            status = self._submit_batch(self._handle, buf, count, bool(kv), ctypes.byref(accepted))
         type(self)._TOTALS["submitted"] += accepted.value
         if status != FS_OK:
             raise FlowBatchError(status, self._last_error(), accepted.value)
 
     # ------------------------------------------------------------------ #
-    # Accounting / lifetime
+    # Accounting / observation / lifetime
     # ------------------------------------------------------------------ #
 
     def stats(self) -> dict:
         self._require_alive("fs_engine_stats_get")
-        raw = _EngineStats()
         self._check(
             "fs_engine_stats_get",
-            self._lib.fs_engine_stats_get(self._handle, ctypes.byref(raw)),
+            self._lib.fs_engine_stats_get(self._handle, ctypes.byref(self._stats_raw)),
         )
-        return {field: int(getattr(raw, field)) for field, _ in raw._fields_}
+        return _stats_to_dict(self._stats_raw)
 
     def observe_link(self, src: int, dst: int) -> dict:
         """Read-only snapshot of one directed link; never advances the engine."""
-
         self._require_alive("fs_engine_observe_link")
-        raw = _LinkObservation()
+        raw = self._obs_raw
         self._check(
             "fs_engine_observe_link",
             self._lib.fs_engine_observe_link(self._handle, int(src), int(dst), ctypes.byref(raw)),
         )
-        return {field: int(getattr(raw, field)) for field, _ in raw._fields_}
+        return _link_obs_to_dict(raw)
 
     @property
     def supports_kv_observation(self) -> bool:
@@ -671,16 +808,83 @@ class FlowEngine:
         self._require_alive("fs_engine_observe_kv_link")
         if not self.supports_kv_observation:
             raise BridgeError("fs_engine_observe_kv_link", 2, "rebuild the flowSim bridge for KV counters")
-        raw = _KvLinkObservation()
+        raw = self._kv_obs_raw
         self._check("fs_engine_observe_kv_link", self._observe_kv(self._handle, src, dst, ctypes.byref(raw)))
-        return {field: int(getattr(raw, field)) for field, _ in raw._fields_}
+        return _kv_obs_to_dict(raw)
+
+    def _ensure_obs_buffers(self, count: int) -> None:
+        if count > self._obs_pairs_cap:
+            cap = max(count, self._obs_pairs_cap * 2, 256)
+            self._obs_pairs_buf = (ctypes.c_int32 * (2 * cap))()
+            self._obs_links_buf = (_LinkObservation * cap)()
+            self._obs_kv_buf = (_KvLinkObservation * cap)()
+            self._obs_pairs_cap = cap
+
+    def observe_links_batch(self, pairs: Sequence[tuple[int, int]]) -> list[tuple[int, int, int, int, int, int, int]]:
+        """Batch observe directed device pairs; returns tuples matching LinkStat fields."""
+        self._require_alive("fs_engine_observe_links_batch")
+        count = len(pairs)
+        if count == 0:
+            return []
+        if self._observe_links_batch is None:
+            raise BridgeError("fs_engine_observe_links_batch", 2, "rebuild the flowSim bridge for batch observe")
+        self._ensure_obs_buffers(count)
+        pair_buf = self._obs_pairs_buf
+        for idx, (src, dst) in enumerate(pairs):
+            pair_buf[2 * idx] = src
+            pair_buf[2 * idx + 1] = dst
+        out_buf = self._obs_links_buf
+        self._check(
+            "fs_engine_observe_links_batch",
+            self._observe_links_batch(self._handle, pair_buf, count, out_buf),
+        )
+        return [
+            (
+                out_buf[i].bandwidth_milli_bytes_per_ns,
+                out_buf[i].share_milli_bytes_per_ns,
+                out_buf[i].in_flight_bytes,
+                out_buf[i].active_flows,
+                out_buf[i].latency_ns,
+                out_buf[i].pending_bytes,
+                out_buf[i].pending_flows,
+            )
+            for i in range(count)
+        ]
+
+    def observe_kv_links_batch(self, pairs: Sequence[tuple[int, int]]) -> list[tuple[int, int, int, int, int, int]]:
+        """Batch observe KV counters for directed device pairs."""
+        self._require_alive("fs_engine_observe_kv_links_batch")
+        count = len(pairs)
+        if count == 0:
+            return []
+        if self._observe_kv_links_batch is None:
+            raise BridgeError("fs_engine_observe_kv_links_batch", 2, "rebuild the flowSim bridge for batch KV observe")
+        self._ensure_obs_buffers(count)
+        pair_buf = self._obs_pairs_buf
+        for idx, (src, dst) in enumerate(pairs):
+            pair_buf[2 * idx] = src
+            pair_buf[2 * idx + 1] = dst
+        out_buf = self._obs_kv_buf
+        self._check(
+            "fs_engine_observe_kv_links_batch",
+            self._observe_kv_links_batch(self._handle, pair_buf, count, out_buf),
+        )
+        return [
+            (
+                out_buf[i].bandwidth_milli_bytes_per_ns,
+                out_buf[i].non_kv_milli_bytes_per_ns,
+                out_buf[i].pending_non_kv_bytes,
+                out_buf[i].remaining_kv_bytes,
+                out_buf[i].kv_submitted_bytes,
+                out_buf[i].latency_ns,
+            )
+            for i in range(count)
+        ]
 
     def destroy(self) -> dict:
-        """Destroy the engine and return the final stats (including aborted)."""
-
         if self._destroyed:
             return {"already_destroyed": True}
-        raw = _EngineStats()
+        raw = self._stats_raw
         self._check(
             "fs_engine_destroy",
             self._lib.fs_engine_destroy(self._handle, ctypes.byref(raw)),
@@ -688,7 +892,8 @@ class FlowEngine:
         type(self)._TOTALS["aborted"] += int(raw.aborted)
         self._destroyed = True
         self._handle = None
-        return {field: int(getattr(raw, field)) for field, _ in raw._fields_}
+        self._now_cache = None
+        return _stats_to_dict(raw)
 
     @property
     def abi_version(self) -> int:
@@ -712,7 +917,6 @@ class FlowEngine:
 
 def load_default_library(build_root: str | Path) -> Path:
     """Locate ``libflowsim_bridge.so`` inside a flowsim build directory."""
-
     root = Path(build_root)
     candidates = [
         root / "simai_flowsim" / "libflowsim_bridge.so",

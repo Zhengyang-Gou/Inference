@@ -9,43 +9,65 @@ class ShortestPaths:
         self.outgoing = defaultdict(list)
         self.incoming = defaultdict(list)
         self.routes = {}
+        self._dist_by_dst = {}
         for src, dst in sorted(edges):
             self.outgoing[src].append(dst)
             self.incoming[dst].append(src)
 
     def route(self, src, dst):
         key = (src, dst)
-        if key not in self.routes:
-            self.routes[key] = self._route(src, dst)
-        return self.routes[key]
+        cached = self.routes.get(key)
+        if cached is not None:
+            return cached
+        built = self._route(src, dst)
+        self.routes[key] = built
+        return built
 
-    def _route(self, src, dst):
-        if src == dst or dst in self.outgoing[src]:
-            return (src,) if src == dst else (src, dst)
+    def _distances_to(self, dst):
+        distance = self._dist_by_dst.get(dst)
+        if distance is not None:
+            return distance
         distance = {dst: 0}
         queue = deque([dst])
-        while queue and src not in distance:
+        npu_count = self.npu_count
+        incoming = self.incoming
+        while queue:
             node = queue.popleft()
-            for previous in self.incoming[node]:
-                if previous not in distance and (previous >= self.npu_count or previous == src):
-                    distance[previous] = distance[node] + 1
-                    queue.append(previous)
+            next_dist = distance[node] + 1
+            for previous in incoming[node]:
+                if previous not in distance:
+                    distance[previous] = next_dist
+                    # GPUs (< npu_count) are endpoints only and never forward traffic.
+                    if previous >= npu_count:
+                        queue.append(previous)
+        self._dist_by_dst[dst] = distance
+        return distance
+
+    def _route(self, src, dst):
+        if src == dst:
+            return (src,)
+        if dst in self.outgoing[src]:
+            return (src, dst)
+        distance = self._distances_to(dst)
         if src not in distance:
             return ()
         path = [src]
+        selector = src + 2 * dst
+        outgoing = self.outgoing
         while path[-1] != dst:
             node = path[-1]
-            next_hops = [target for target in self.outgoing[node]
-                         if distance.get(target) == distance[node] - 1]
+            target_dist = distance[node] - 1
+            next_hops = [target for target in outgoing[node]
+                         if distance.get(target) == target_dist]
             # Mirrors Topology::route_nodes. Same endpoints follow the same route.
-            path.append(next_hops[(src + 2 * dst) % len(next_hops)])
+            path.append(next_hops[selector % len(next_hops)])
         return tuple(path)
 
 
 class NetworkFabric:
     def __init__(self, gpus, switches, links):
         gpu_names = sorted((gpu.value for gpu in gpus),
-                           key=lambda name: (name.rsplit('/gpu', 1)[0], int(name.rsplit('/gpu', 1)[1])))
+                           key=lambda name: (name.rsplit("/gpu", 1)[0], int(name.rsplit("/gpu", 1)[1])))
         self.npu_count = len(gpu_names)
         self.names = tuple(gpu_names) + tuple(sorted(switches))
         self.devices = {name: index for index, name in enumerate(self.names)}
@@ -54,10 +76,18 @@ class NetworkFabric:
                       if src in self.devices and dst in self.devices}
         self.paths = ShortestPaths(self.npu_count,
                                    ((self.devices[src], self.devices[dst]) for src, dst in self.links))
+        self._hops_cache = {}
 
     def hops(self, src, dst):
+        key = (src, dst)
+        cached = self._hops_cache.get(key)
+        if cached is not None:
+            return cached
         path = self.paths.route(self.devices[src], self.devices[dst])
-        return tuple((self.names[a], self.names[b]) for a, b in zip(path, path[1:]))
+        names = self.names
+        hops = tuple((names[a], names[b]) for a, b in zip(path, path[1:]))
+        self._hops_cache[key] = hops
+        return hops
 
     def start(self, engine):
         for (src, dst), (_, bandwidth, latency) in self.links.items():

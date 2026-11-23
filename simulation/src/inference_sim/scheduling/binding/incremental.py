@@ -14,14 +14,14 @@ def serialization_ns(nbytes, bandwidth_milli):
     return (nbytes * 1000 + bandwidth_milli - 1) // bandwidth_milli
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Path:
     hops: tuple
     bandwidth_milli: int
     latency_ns: int
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class PrefillWork:
     end_ns: int
     running_round_end_ns: int
@@ -31,7 +31,7 @@ class PrefillWork:
     releases: tuple[tuple[int, int, int, int], ...]
 
 
-@dataclass
+@dataclass(slots=True)
 class Estimate:
     prefill_end_ns: int
     kv_ready_ns: int
@@ -147,8 +147,7 @@ class WindowProjection:
         self.kv_pending = {}
         live = sorted(records, key=lambda r: (not r.decode_step_running, not r.prefill_chunk_tokens,
                                               r.dispatch_ns, r.id))
-        for hop in model.kv_hops:
-            link = model.observer.observe(*hop)
+        for hop, link in zip(model.kv_hops, model.observer.observe_batch(model.kv_hops)):
             if link.in_flight_bytes:
                 self.link_tails[hop] = now + serialization_ns(link.in_flight_bytes, link.bandwidth_milli)
         for transfer in self.pipeline.submitted_kv_transfers():
@@ -266,18 +265,40 @@ class WindowProjection:
                    for moe, count in self.model.layer_runs[name])
 
     def _transfer(self, path, release, spacing, count, nbytes, updates):
-        start = max(release, *(updates.get(hop, self.link_tails.get(hop, self.now)) for hop in path.hops))
-        duration = serialization_ns(nbytes, path.bandwidth_milli)
-        end = max(start + count * duration, release + (count - 1) * spacing + duration)
-        updates.update(dict.fromkeys(path.hops, end))
+        start = release
+        link_tails = self.link_tails
+        now = self.now
+        for hop in path.hops:
+            tail = updates.get(hop)
+            if tail is None:
+                tail = link_tails.get(hop, now)
+            if tail > start:
+                start = tail
+        duration = (nbytes * 1000 + path.bandwidth_milli - 1) // path.bandwidth_milli
+        end = start + count * duration
+        alt = release + (count - 1) * spacing + duration
+        if alt > end:
+            end = alt
+        for hop in path.hops:
+            updates[hop] = end
         return end + path.latency_ns
 
     def first_release_ready(self, pair, release):
         """Price the first produced layer, including its current path queue."""
         at, _, _, nbytes = release
-        return max(max(at, *(self.link_tails.get(hop, self.now) for hop in path.hops))
-                   + serialization_ns(nbytes, path.bandwidth_milli) + path.latency_ns
-                   for path in self.model.paths[pair])
+        link_tails = self.link_tails
+        now = self.now
+        best = 0
+        for path in self.model.paths[pair]:
+            start = at
+            for hop in path.hops:
+                tail = link_tails.get(hop, now)
+                if tail > start:
+                    start = tail
+            ready = start + (nbytes * 1000 + path.bandwidth_milli - 1) // path.bandwidth_milli + path.latency_ns
+            if ready > best:
+                best = ready
+        return best
 
     def estimate(self, pair, request, work, dispatch, *, record=None):
         p, d, p_rank, d_rank = pair

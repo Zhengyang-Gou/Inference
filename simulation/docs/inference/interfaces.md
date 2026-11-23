@@ -470,7 +470,7 @@ python -m inference_sim run --scenario <path> --run-dir <dir> --build-dir <dir> 
 | `active_flows` | 活跃流与 pending 流之和 |
 | `latency_ns` | 链路单向时延，整纳秒 |
 
-Python 适配器校验结构体尺寸并用 `FlowEngine.observe_link()` 返回字典；`NetworkObserver` 负责 GPU 身份到设备号映射，提供 `observe()`、`path()`、`port()`、`snapshot()`。`PathStat.bottleneck` 取剩余速率最小的有向 hop。Stage M 在 GPU、NIC 与交换机组成的路径上核算多跳竞争。
+Python 适配器校验结构体尺寸并用 `FlowEngine.observe_link()` / `observe_links_batch()` / `observe_kv_links_batch()` 读取链路状态；`NetworkObserver` 负责 GPU 身份到设备号映射，提供 `observe()`、`observe_batch()`、`observe_kv_batch()`、`path()`、`port()`、`snapshot()`。`PathStat.bottleneck` 取剩余速率最小的有向 hop。Stage M 在 GPU、NIC 与交换机组成的路径上核算多跳竞争。
 
 ### 13.2 预算与门控
 
@@ -487,7 +487,7 @@ available    = max(0, usable_bytes - max(observed_in_flight, granted))
 
 `inference_sim run` 默认读取场景声明的 `stage`。显式 `--stage` 须与场景一致。Stage M 的时钟步上限默认为 100,000,000，其他阶段默认为 1,000,000，均可用 `--max-clock-steps` 覆盖。Stage M 的 `--build-dir` 需要提供支持批量提交和批量完成的 flowSim 构建。
 
-Stage M 常规运行默认输出请求、token 和聚合网络指标，并聚合 KV 门控和排序记录。`--full-telemetry` 输出逐事件与逐流明细，`--detailed-kv-telemetry` 可单独开启逐次 KV 判定与排序记录。`--summary-only` 与 `--compact-kv-telemetry` 也可显式选择紧凑输出。门控组均输出最终逐块状态。`--predict` 使用完整事件输出。
+Stage M 常规运行默认输出请求、token、账本峰值和聚合网络指标，并聚合 KV 门控与排序记录（不写 `ledger_audit.json` 与逐块 `gate.blocks` 明细）。`--full-telemetry` 输出逐事件、逐流与完整账本审计明细，`--detailed-kv-telemetry` 可单独开启逐次 KV 判定、排序与逐块状态。`--summary-only` 与 `--compact-kv-telemetry` 也可显式选择紧凑输出。`--predict` 使用完整事件输出。
 
 SLO 门控在同刻且原生网络版本相同时复用链路预算，KV 放行后失效对应路径的缓存。在聚合模式下，等待队列和排序输入同样保持一致时，跳过上次未放行任何块的检查。`skipped_unchanged_polls` 记录跳过次数，`decision_counts` 统计实际执行的逐块判定。显式明细模式记录每次检查。
 

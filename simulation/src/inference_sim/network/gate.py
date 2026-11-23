@@ -27,7 +27,7 @@ def _diag(code: ErrorCode, path: str, message: str, detail: str = "") -> Diagnos
     return Diagnostic(code=code, path=path, message=message, detail=detail)
 
 
-@dataclass
+@dataclass(slots=True)
 class KvBlock:
     id: str
     request: str
@@ -136,6 +136,9 @@ class KvStartGate:
         self._admission_ns: list[int] = []
         self._queue: list[KvBlock] = []
         self._blocks: dict[str, KvBlock] = {}
+        self._submitted_count = 0
+        self._granted_count = 0
+        self._active_count = 0
         self._granted: dict[str, int] = {}
         self._active: dict[str, int] = {}
         self._decisions: list[GateDecision] = []
@@ -193,6 +196,7 @@ class KvStartGate:
             )
         self._seq += 1
         block.seq = self._seq
+        self._submitted_count += 1
         self._blocks[block.id] = block
         self._queue.append(block)
         if self._budget_orderer is not None:
@@ -260,27 +264,49 @@ class KvStartGate:
         self._blocked_poll = None
 
         budgets = {}
+        cache = self._budget_cache
+        uncached: list[tuple[str, str]] = []
         for hop in self._waiting_hops:
-            budget = self._budget_cache.get(hop)
+            budget = cache.get(hop)
             if budget is None:
+                uncached.append(hop)
+            else:
+                budgets[hop] = budget
+        if uncached:
+            policy = self.policy
+            granted_total = self._granted_total
+            for hop, stat in zip(uncached, self.observer.observe_kv_batch(uncached)):
                 key = f"{hop[0]}->{hop[1]}"
-                budget = compute_kv_budget(
-                    key, self.observer.observe_kv(*hop), self.policy, self._granted_total.get(key, 0),
-                )
-                self._budget_cache[hop] = budget
-            budgets[hop] = budget
+                budget = compute_kv_budget(key, stat, policy, granted_total.get(key, 0))
+                cache[hop] = budget
+                budgets[hop] = budget
 
         waiting, started = [], []
         blocked = 0
+        collect = self._collect_details
+        rejected_min_bytes: dict[tuple[tuple[str, str], ...], int] = {}
         for block in self._budget_orderer(self._queue, now_ns, budgets):
+            if not collect:
+                failed_size = rejected_min_bytes.get(block.hops)
+                if failed_size is not None and block.nbytes >= failed_size:
+                    blocked += 1
+                    waiting.append(block)
+                    continue
             path = tuple(budgets[hop] for hop in block.hops)
-            budget = min(path, key=lambda item: (item.available_bytes, item.bottleneck))
+            budget = path[0]
+            for item in path[1:]:
+                if (item.available_bytes < budget.available_bytes
+                        or (item.available_bytes == budget.available_bytes and item.bottleneck < budget.bottleneck)):
+                    budget = item
             if block.nbytes > budget.available_bytes:
-                if self._collect_details:
+                if collect:
                     active = max(self._active.get(item.bottleneck, 0) for item in path)
                     self._record(now_ns, block, budget, active, False, "budget exhausted", path)
                 else:
                     blocked += 1
+                    prev = rejected_min_bytes.get(block.hops)
+                    if prev is None or block.nbytes < prev:
+                        rejected_min_bytes[block.hops] = block.nbytes
                 waiting.append(block)
                 continue
             active = max(self._active.get(item.bottleneck, 0) for item in path)
@@ -289,7 +315,7 @@ class KvStartGate:
             for hop, item in zip(block.hops, path):
                 key = item.bottleneck
                 self._granted_total[key] = self._granted_total.get(key, 0) + block.nbytes
-                self._budget_cache.pop(hop, None)
+                cache.pop(hop, None)
                 budgets[hop] = replace(
                     item, granted_bytes=item.granted_bytes + block.nbytes,
                     available_bytes=item.available_bytes - block.nbytes,
@@ -326,6 +352,8 @@ class KvStartGate:
         block.state = ACTIVE
         block.start_ns = now_ns
         block.bottleneck = budget.bottleneck
+        self._granted_count += 1
+        self._active_count += 1
         for item in path:
             key = item.bottleneck
             self._granted[key] = self._granted.get(key, 0) + block.nbytes
@@ -391,6 +419,9 @@ class KvStartGate:
             self._active[key] = self._active[key] - 1
         block.state = DONE
         block.finish_ns = now_ns
+        self._active_count -= 1
+        if not self._collect_details:
+            self._blocks.pop(block_id, None)
         # Capacity is available again: wake the queue at this instant.
         self.poll(now_ns)
         return block
@@ -417,6 +448,8 @@ class KvStartGate:
             self._forget_waiting(block)
             self._blocked_poll = None
         block.state = CANCELLED
+        if not self._collect_details:
+            self._blocks.pop(block_id, None)
         return block
 
     # ------------------------------------------------------------------ #
@@ -440,10 +473,10 @@ class KvStartGate:
 
     def stats(self) -> dict:
         return {
-            "submitted": len(self._blocks),
-            "granted": sum(1 for block in self._blocks.values() if block.state in (ACTIVE, DONE)),
+            "submitted": self._submitted_count,
+            "granted": self._granted_count,
             "waiting": len(self._queue),
-            "active": sum(1 for block in self._blocks.values() if block.state == ACTIVE),
+            "active": self._active_count,
             "decisions": self._decision_seq,
             "granted_bytes": self.granted_bytes(),
             "ordered": self._orderer is not None or self._budget_orderer is not None,
@@ -456,7 +489,7 @@ class KvStartGate:
         document = {
             "policy": policy,
             "stats": self.stats(),
-            "blocks": [block.to_document() for block in self.blocks],
+            "blocks": [block.to_document() for block in self.blocks] if self._collect_details else [],
             "decisions": [decision.to_document() for decision in self._decisions],
         }
         if not self._collect_details:
