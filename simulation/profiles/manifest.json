@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "synthetic_measured_and_hardware_calibrated",
+  "status": "synthetic_and_measured",
   "entries": [
     {
       "id": "linear-synthetic-1000ns",
@@ -16,34 +16,31 @@
       "note": "Invented round numbers. No measurement, no calibration, no hardware claim."
     },
     {
-      "id": "qwen3-235b-h20-bf16",
-      "path": "compute/qwen3-235b-h20-bf16.json",
-      "kind": "compute",
-      "source": "hardware_calibrated",
-      "model": "Qwen3-235B-A22B",
-      "hardware": "NVIDIA H20 SXM 96GB",
-      "unit": "nanosecond",
-      "scope": "BF16 TP1/EP32 per-layer Attention and routed expert GEMMs",
-      "includes_communication": false,
-      "hardware_reference": "https://www.jygpu.com/article/707.html",
-      "hardware_cross_check": "https://arxiv.org/html/2504.02263v1#S4.T3",
-      "model_reference": "https://huggingface.co/Qwen/Qwen3-235B-A22B/blob/main/config.json",
-      "validated_by": "simulation/tests/2026-11-23_16-51-12/summary.json",
-      "note": "Roofline estimate using 148 dense BF16 TFLOP/s and 4.0 TB/s HBM. Assumes weight reads from HBM and ideal reuse within each kernel. Excludes launch overhead and separate elementwise kernels."
-    },
-    {
-      "id": "qwen3-235b-a5000-bf16",
-      "path": "compute/qwen3-235b-a5000-bf16.json",
+      "id": "qwen3-235b-a800-bf16",
+      "path": "compute/qwen3-235b-a800-bf16.json",
       "kind": "compute",
       "source": "measured",
       "model": "Qwen3-235B-A22B",
-      "hardware": "single NVIDIA RTX A5000 (SM86)",
+      "hardware": "single NVIDIA A800-SXM4-80GB (SM80)",
       "unit": "nanosecond",
-      "scope": "BF16 TP1 per-layer kernel timings, local expert shapes for EP32",
+      "scope": "BF16 TP1 per-layer Attention (1D + 2D chunked/batched), multi-EP routed experts (EP2..EP128), post-norm+router, EP combine post, embedding and LM head",
       "includes_communication": false,
-      "validated_by": "simulation/tests/2026-11-18_14-24-11/summary.json",
-      "raw_measurements": "simulation/tests/2026-11-18_14-22-43/results/measurements.json",
-      "note": "9 CUDA-event samples per shape, 35 profile shapes and 6 held-out shapes. Random BF16 tensors; PyTorch FlashAttention GQA and batched GEMM. No router, endpoint-stack, or cluster calibration."
+      "raw_measurements": "simulation/tests/2026-11-24_14-33-46/results/measurements_ultrafine.json",
+      "raw_measurements_full": "simulation/tests/2026-11-24_14-20-14/results/measurements_full.json",
+      "note": "Clock-stabilized CUDA-graph CUDA-event medians (25 samples/shape for core 1D + batched decode, 15 samples/shape for chunked prefill, multi-EP and aux ops). Measured peaks: 237.71 TFLOP/s BF16, 1.494 TB/s HBM."
+    },
+    {
+      "id": "deepseek-v3-a800-bf16",
+      "path": "compute/deepseek-v3-a800-bf16.json",
+      "kind": "compute",
+      "source": "measured",
+      "model": "DeepSeek-V3-671B",
+      "hardware": "single NVIDIA A800-SXM4-80GB (SM80)",
+      "unit": "nanosecond",
+      "scope": "BF16 TP1 MLA (unabsorbed prefill, matrix-absorbed decode) and EP32 routed experts",
+      "includes_communication": false,
+      "raw_measurements": "simulation/tests/2026-11-24_14-44-56/results/measurements_deepseek_v3.json",
+      "note": "20 clock-stabilized CUDA-graph CUDA-event samples per shape; full archive includes EP4..EP256, shared expert, dense first-3-layer MLP, router, LM head, 2D batched decode, and TP2/4/8 MLA."
     }
   ],
   "description": "Pure compute profiles exclude communication, which flowSim simulates separately."

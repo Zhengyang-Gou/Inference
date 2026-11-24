@@ -49,8 +49,12 @@ OVERLAP_POLICIES = ("none", "across_batches")
 
 
 class SegmentKind(str, Enum):
+    EMBEDDING = "embedding"
     ATTENTION = "attention"
+    MOE_ROUTER = "moe_router"
     MLP = "mlp"
+    MOE_COMBINE_POST = "moe_combine_post"
+    LM_HEAD = "lm_head"
     COLLECTIVE = "collective"
     P2P = "p2p"
     EP_DISPATCH = "ep_dispatch"
@@ -77,6 +81,7 @@ class BatchSpec:
     attention_rank: int = 0
     context_tokens: int | None = None
     prefill_routing_key: str | None = None
+    final_prefill_chunk: bool = True
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -167,7 +172,14 @@ class Segment:
 
     @property
     def is_compute(self) -> bool:
-        return self.kind in (SegmentKind.ATTENTION, SegmentKind.MLP)
+        return self.kind in (
+            SegmentKind.EMBEDDING,
+            SegmentKind.ATTENTION,
+            SegmentKind.MOE_ROUTER,
+            SegmentKind.MLP,
+            SegmentKind.MOE_COMBINE_POST,
+            SegmentKind.LM_HEAD,
+        )
 
     def to_document(self) -> dict:
         document = {
@@ -313,20 +325,15 @@ def build_layer_plan(
                         or not 0 <= batch.attention_rank < ep_size):
         raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PLAN, "plan.moe",
                                      "expert routing requires compatible model and attention rank")])
-    calibration = profile.calibration if isinstance(profile, MeasuredComputeProfile) else None
+    experts_per_rank = None
     if isinstance(profile, MeasuredComputeProfile):
-        if profile.model != model.id or ep_size != 32 or tp_size != 1 or model.dtype != "bf16":
-            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.model",
-                                         "this profile covers its BF16 model at EP32 and TP1")])
-        if calibration is not None and (
-            model.moe is None or len(model.moe.layers) != model.num_layers or model.kv_dtype != "bf16"
-            or calibration.hidden_size != model.hidden_size
-            or calibration.query_projection_size != model.num_attention_heads * model.head_dim
-            or calibration.kv_projection_size != model.num_kv_heads * model.head_dim
-            or calibration.experts_per_rank != model.moe.experts // ep_size
+        if profile.model != model.id or tp_size != 1 or model.dtype != "bf16" or (
+            model.moe is None or ep_size < 2
         ):
-            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.calibration",
-                                         "roofline geometry must match the BF16 KV and routed MoE model")])
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.model",
+                                         "this profile covers its BF16 model at compatible EP and TP1")])
+        experts_per_rank = model.moe.experts // ep_size
+        profile.expert_table(experts_per_rank, ep_size=ep_size)
     ordered = tuple(sorted(layers))
     if len(set(ordered)) != len(ordered):
         raise SimulationError(
@@ -359,8 +366,16 @@ def build_layer_plan(
             by_rank.setdefault(member.attention_rank, []).append(member)
 
     # Attention ranks run in parallel, with one profile query per populated rank.
+    populated = by_rank if members else {None: [batch]}
     attention_cost = {}
-    for rank, items in (by_rank if members else {None: [batch]}).items():
+    rank_tokens: dict[int | None, int] = {}
+    lm_head_tokens: dict[int | None, int] = {}
+    for rank, items in populated.items():
+        rank_tokens[rank] = sum(item.tokens for item in items)
+        if batch.phase == "decode":
+            lm_head_tokens[rank] = len(items)
+        else:
+            lm_head_tokens[rank] = sum(1 for item in items if item.final_prefill_chunk)
         if isinstance(profile, MeasuredComputeProfile):
             attention_cost[rank] = profile.attention_batch_ns(
                 batch.phase, [(item.tokens, item.context_tokens) for item in items],
@@ -376,25 +391,42 @@ def build_layer_plan(
     segments: list[Segment] = []
     terminals: dict[int, str] = {}
     gate: tuple[str, ...] = ()
+
+    # Optional model-entry token embedding before layer 0 (per populated rank).
+    embedding_dep: dict[int | None, tuple[str, ...]] = {}
+    if ordered[0] == 0:
+        for rank, toks in rank_tokens.items():
+            emb_ns = profile.aux_op_ns("embedding", toks)
+            if emb_ns > 0:
+                emb_id = f"{prefix}/l0/embedding"
+                if rank is not None:
+                    emb_id += f"/r{rank}"
+                segments.append(Segment(emb_id, SegmentKind.EMBEDDING, stage, 0, (),
+                                        ns=emb_ns, attention_rank=rank))
+                embedding_dep[rank] = (emb_id,)
+
     for layer in ordered:
         is_moe = ep_size > 1 and layer in model.moe.layers
-        routes = []
-        active_experts = 0
+        compute_routes = []
+        comm_routes = []
         if is_moe:
             sources = by_rank if members else {batch.attention_rank: [batch]}
             for rank, items in sorted(sources.items()):
-                rows = []
+                comp_rows = []
+                comm_rows = []
                 for item in items:
-                    counts_by_rank, expert_mask = expert_token_route(
+                    comp_by_rank, comm_by_rank, _ = expert_token_route(
                         model.moe, item.prefill_routing_key or item.id, layer, item.tokens, ep_size,
                         token_offset=item.prefill_token_offset if item.prefill_routing_key else 0,
-                        track_active_experts=calibration is not None,
+                        track_active_experts=False,
                     )
-                    rows.append(counts_by_rank)
-                    active_experts |= expert_mask
-                routes.append((rank, tuple(map(sum, zip(*rows)))))
-        counts = tuple(map(sum, zip(*(row for _, row in routes)))) if routes else ()
-        expert_routes = tuple(routes) if members else ()
+                    comp_rows.append(comp_by_rank)
+                    comm_rows.append(comm_by_rank)
+                compute_routes.append((rank, tuple(map(sum, zip(*comp_rows)))))
+                comm_routes.append((rank, tuple(map(sum, zip(*comm_rows)))))
+        counts = tuple(map(sum, zip(*(row for _, row in compute_routes)))) if compute_routes else ()
+        comm_counts = tuple(map(sum, zip(*(row for _, row in comm_routes)))) if comm_routes else ()
+        expert_routes = tuple(comm_routes) if comm_routes else ()
 
         attention_ids = []
         for rank, ns in attention_cost.items():
@@ -402,7 +434,8 @@ def build_layer_plan(
             if rank is not None:
                 attention_id += f"/r{rank}"
             attention_ids.append(attention_id)
-            segments.append(Segment(attention_id, SegmentKind.ATTENTION, stage, layer, gate,
+            deps = embedding_dep.get(rank, gate) if layer == 0 else gate
+            segments.append(Segment(attention_id, SegmentKind.ATTENTION, stage, layer, deps,
                                     ns=ns, attention_rank=rank))
         previous = tuple(attention_ids)
 
@@ -418,62 +451,121 @@ def build_layer_plan(
                                         ns=ns, attention_rank=rank))
             join = f"{prefix}/l{layer}/join"
             segments.append(Segment(join, SegmentKind.LAYER_JOIN, stage, layer, tuple(dense_ids)))
-            terminals[layer] = join
-            gate = (join,)
-            continue
-
-        if tp_size > 1:
-            first = f"{prefix}/l{layer}/ar_attn"
-            segments.append(
-                Segment(
-                    id=first,
-                    kind=SegmentKind.COLLECTIVE,
-                    stage=stage,
-                    layer=layer,
-                    deps=previous,
-                    op="allreduce",
-                    nbytes=payload,
-                    group=str(group),
-                )
-            )
-            previous = (first,)
-
-        remote_tokens = any(sum(row) > row[src] for src, row in routes)
-        if remote_tokens:
-            dispatch_id = f"{prefix}/l{layer}/ep_dispatch"
-            segments.append(Segment(dispatch_id, SegmentKind.EP_DISPATCH, stage, layer,
-                                    previous, expert_counts=counts, expert_routes=expert_routes))
-            previous = (dispatch_id,)
-
-        mlp_id = f"{prefix}/l{layer}/mlp"
-        if counts and isinstance(profile, MeasuredComputeProfile):
-            mlp_ns = profile.expert_batch_ns(counts, active_experts)
+            previous = (join,)
         else:
-            mlp_ns = profile.segment_ns("mlp", max(counts) if counts else batch.tokens)
-        segments.append(Segment(mlp_id, SegmentKind.MLP, stage, layer, previous,
-                                ns=mlp_ns, expert_counts=counts))
-        previous = (mlp_id,)
-        if remote_tokens:
-            combine_id = f"{prefix}/l{layer}/ep_combine"
-            segments.append(Segment(combine_id, SegmentKind.EP_COMBINE, stage, layer,
-                                    previous, expert_counts=counts, expert_routes=expert_routes))
-            previous = (combine_id,)
+            if is_moe:
+                # Post-attention RMSNorm + MoE Router run locally after Attention
+                # (so layer-ready KV transfer triggers immediately on ATTENTION end).
+                router_ids = []
+                for rank, attention_id in zip(attention_cost.keys(), attention_ids):
+                    router_ns = profile.aux_op_ns("post_norm_and_router", rank_tokens[rank])
+                    if router_ns > 0:
+                        router_id = f"{prefix}/l{layer}/moe_router"
+                        if rank is not None:
+                            router_id += f"/r{rank}"
+                        segments.append(Segment(router_id, SegmentKind.MOE_ROUTER, stage, layer,
+                                                (attention_id,), ns=router_ns, attention_rank=rank))
+                        router_ids.append(router_id)
+                    else:
+                        router_ids.append(attention_id)
+                previous = tuple(router_ids)
 
-        if tp_size > 1:
-            second = f"{prefix}/l{layer}/ar_mlp"
-            segments.append(
-                Segment(
-                    id=second,
-                    kind=SegmentKind.COLLECTIVE,
-                    stage=stage,
-                    layer=layer,
-                    deps=(mlp_id,),
-                    op="allreduce",
-                    nbytes=payload,
-                    group=str(group),
+            if tp_size > 1:
+                first = f"{prefix}/l{layer}/ar_attn"
+                segments.append(
+                    Segment(
+                        id=first,
+                        kind=SegmentKind.COLLECTIVE,
+                        stage=stage,
+                        layer=layer,
+                        deps=previous,
+                        op="allreduce",
+                        nbytes=payload,
+                        group=str(group),
+                    )
                 )
-            )
-            previous = (second,)
+                previous = (first,)
+
+            remote_tokens = any(sum(row) > row[src] for src, row in comm_routes)
+            if remote_tokens:
+                dispatch_id = f"{prefix}/l{layer}/ep_dispatch"
+                segments.append(Segment(dispatch_id, SegmentKind.EP_DISPATCH, stage, layer,
+                                        previous, expert_counts=comm_counts, expert_routes=expert_routes))
+                previous = (dispatch_id,)
+
+            mlp_id = f"{prefix}/l{layer}/mlp"
+            if counts and isinstance(profile, MeasuredComputeProfile):
+                mlp_ns = profile.expert_batch_ns(
+                    counts,
+                    experts_per_rank=experts_per_rank,
+                )
+            else:
+                mlp_ns = profile.segment_ns("mlp", max(counts) if counts else batch.tokens)
+            segments.append(Segment(mlp_id, SegmentKind.MLP, stage, layer, previous,
+                                    ns=mlp_ns, expert_counts=counts))
+            previous = (mlp_id,)
+            if remote_tokens:
+                combine_id = f"{prefix}/l{layer}/ep_combine"
+                segments.append(Segment(combine_id, SegmentKind.EP_COMBINE, stage, layer,
+                                        previous, expert_counts=comm_counts, expert_routes=expert_routes))
+                previous = (combine_id,)
+
+            if is_moe:
+                # Top-k weighted reduction + residual add on each populated rank after EP combine.
+                post_ids = []
+                for rank in attention_cost.keys():
+                    post_ns = profile.aux_op_ns("ep_combine_post", rank_tokens[rank])
+                    if post_ns > 0:
+                        post_id = f"{prefix}/l{layer}/moe_combine_post"
+                        if rank is not None:
+                            post_id += f"/r{rank}"
+                        segments.append(Segment(post_id, SegmentKind.MOE_COMBINE_POST, stage, layer,
+                                                previous, ns=post_ns, attention_rank=rank))
+                        post_ids.append(post_id)
+                if len(post_ids) == 1:
+                    previous = (post_ids[0],)
+                elif len(post_ids) > 1:
+                    post_join = f"{prefix}/l{layer}/post_join"
+                    segments.append(Segment(post_join, SegmentKind.LAYER_JOIN, stage, layer,
+                                            tuple(post_ids)))
+                    previous = (post_join,)
+
+            if tp_size > 1:
+                second = f"{prefix}/l{layer}/ar_mlp"
+                segments.append(
+                    Segment(
+                        id=second,
+                        kind=SegmentKind.COLLECTIVE,
+                        stage=stage,
+                        layer=layer,
+                        deps=(mlp_id,),
+                        op="allreduce",
+                        nbytes=payload,
+                        group=str(group),
+                    )
+                )
+                previous = (second,)
+
+        # Optional final RMSNorm + LM Head after the last model layer.
+        if layer == model.num_layers - 1:
+            lm_ids = []
+            for rank in attention_cost.keys():
+                toks = lm_head_tokens[rank]
+                if toks > 0:
+                    lm_ns = profile.aux_op_ns("lm_head", toks)
+                    if lm_ns > 0:
+                        lm_id = f"{prefix}/l{layer}/lm_head"
+                        if rank is not None:
+                            lm_id += f"/r{rank}"
+                        segments.append(Segment(lm_id, SegmentKind.LM_HEAD, stage, layer,
+                                                previous, ns=lm_ns, attention_rank=rank))
+                        lm_ids.append(lm_id)
+            if len(lm_ids) == 1:
+                previous = (lm_ids[0],)
+            elif len(lm_ids) > 1:
+                lm_join = f"{prefix}/l{layer}/lm_join"
+                segments.append(Segment(lm_join, SegmentKind.LAYER_JOIN, stage, layer, tuple(lm_ids)))
+                previous = (lm_join,)
 
         terminals[layer] = previous[0]
         gate = previous

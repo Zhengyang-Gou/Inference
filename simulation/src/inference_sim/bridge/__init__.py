@@ -20,6 +20,8 @@ from .engine import (
     load_default_library,
 )
 
+from .ns3_engine import NS3_CC_MODES, Ns3Config, Ns3PacketEngine, load_ns3_library
+
 __all__ = [
     "FS_BRIDGE_ABI_VERSION",
     "INF",
@@ -32,4 +34,8 @@ __all__ = [
     "StepRecord",
     "UnifiedClock",
     "load_default_library",
+    "NS3_CC_MODES",
+    "Ns3Config",
+    "Ns3PacketEngine",
+    "load_ns3_library",
 ]

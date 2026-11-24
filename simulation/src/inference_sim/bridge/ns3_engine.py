@@ -1,0 +1,231 @@
+"""Python adapter for the ns-3 packet bridge."""
+
+from __future__ import annotations
+
+import ctypes
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Callable, Mapping, Sequence
+
+from ..contracts import Diagnostic, ErrorCode, SimulationError
+from .bandwidth import BandwidthPolicy
+from .engine import FS_OK, UINT32_MAX, BridgeError, FlowBatchError, FlowEngine, _FlowCompletion, _FlowSpec, _integer
+
+
+NS3_CC_MODES: Mapping[str, int] = {
+    "none": 0,
+    "dcqcn": 1,
+    "hpcc": 3,
+    "timely": 7,
+    "dctcp": 8,
+}
+_MAX_TIME_NS = (1 << 63) - 1
+
+
+@dataclass(frozen=True)
+class Ns3Config:
+    cc_mode: str = "dcqcn"
+    enable_pfc: bool = True
+    enable_ecn: bool = True
+    packet_payload_bytes: int = 1000
+    switch_buffer_mib: int = 32
+    ecmp_seed: int = 0x13572468
+    ep_priority_group: int = 1
+    kv_priority_group: int = 3
+    kv_low_priority_group: int = 4
+
+    def __post_init__(self) -> None:
+        if type(self.cc_mode) is not str or self.cc_mode not in NS3_CC_MODES:
+            raise ValueError(f"ns-3 cc_mode must be one of {', '.join(NS3_CC_MODES)}")
+        if type(self.enable_pfc) is not bool or type(self.enable_ecn) is not bool:
+            raise ValueError("ns-3 enable_pfc and enable_ecn must be boolean")
+        for name, low, high in (
+            ("packet_payload_bytes", 1, 4096),
+            ("switch_buffer_mib", 1, UINT32_MAX // (1024 * 1024)),
+            ("ecmp_seed", 0, UINT32_MAX),
+            ("ep_priority_group", 1, 7),
+            ("kv_priority_group", 1, 7),
+            ("kv_low_priority_group", 1, 7),
+        ):
+            value = getattr(self, name)
+            if type(value) is not int or not low <= value <= high:
+                raise ValueError(f"ns-3 {name} must be an integer in [{low}, {high}]")
+
+    def to_document(self) -> dict:
+        return asdict(self)
+
+
+class _Ns3Config(ctypes.Structure):
+    _fields_ = [
+        ("cc_mode", ctypes.c_uint32),
+        ("enable_pfc", ctypes.c_uint32),
+        ("enable_ecn", ctypes.c_uint32),
+        ("packet_payload_bytes", ctypes.c_uint32),
+        ("switch_buffer_mib", ctypes.c_uint32),
+        ("ecmp_seed", ctypes.c_uint32),
+        ("ep_priority_group", ctypes.c_uint32),
+        ("kv_priority_group", ctypes.c_uint32),
+        ("kv_low_priority_group", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
+    ]
+
+
+class _PacketBandwidthPolicy(BandwidthPolicy):
+    @property
+    def classifies_ep(self) -> bool:
+        # Hardware PG selection applies to EP even in per_flow mode.
+        return True
+
+
+class Ns3PacketEngine(FlowEngine):
+    """ABI v1 adapter with packet configuration and optional native stepping."""
+
+    _TOTALS = {"submitted": 0, "completed": 0, "aborted": 0}
+
+    def __init__(
+        self,
+        library_path: str | Path,
+        *,
+        device_count: int,
+        npu_count: int,
+        completion_sink: Callable[[int, int], None] | None = None,
+        bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
+        kv_isolated_plane: bool = False,
+        ns3_config: Ns3Config = Ns3Config(),
+        fast_step: bool = True,
+    ) -> None:
+        super().__init__(
+            library_path, device_count=device_count, npu_count=npu_count,
+            completion_sink=completion_sink,
+            bandwidth_policy=_PacketBandwidthPolicy(**bandwidth_policy.to_document()),
+            kv_isolated_plane=kv_isolated_plane,
+        )
+        self.ns3_config = ns3_config
+        self.fast_step = fast_step
+        try:
+            configure = getattr(self._lib, "fs_engine_set_ns3_config", None)
+            if configure is None:
+                raise BridgeError("fs_engine_set_ns3_config", 2, "ns-3 configuration symbol is unavailable")
+            configure.restype = ctypes.c_int
+            configure.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Ns3Config)]
+            raw = _Ns3Config(
+                **(ns3_config.to_document() | {"cc_mode": NS3_CC_MODES[ns3_config.cc_mode]})
+            )
+            self._check("fs_engine_set_ns3_config", configure(self._handle, ctypes.byref(raw)))
+            self._step_batch = getattr(self._lib, "fs_engine_step_until_ns_batch", None)
+            if self._step_batch is not None:
+                self._step_batch.restype = ctypes.c_int
+                self._step_batch.argtypes = [
+                    ctypes.c_void_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_uint64),
+                    ctypes.POINTER(ctypes.POINTER(_FlowCompletion)), ctypes.POINTER(ctypes.c_size_t),
+                    ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint8),
+                ]
+            self._reached_raw = ctypes.c_uint64()
+        except Exception:
+            self.destroy()
+            raise
+
+    def step_until_ns_batch(self, limit_ns: int) -> int:
+        """Stop at the first completion tick at or before the supplied limit."""
+        operation = "fs_engine_step_until_ns_batch"
+        self._require_alive(operation)
+        if type(limit_ns) is not int or not 0 <= limit_ns <= _MAX_TIME_NS:
+            _integer(limit_ns, 0, _MAX_TIME_NS, operation, "limit_ns")
+        if not self.fast_step or self._step_batch is None:
+            if limit_ns < self.now_ns():
+                raise BridgeError(operation, 1, "time cannot move backwards")
+            next_event = self.next_event_ns()
+            target = limit_ns if next_event is None else min(limit_ns, next_event)
+            self.advance_to_ns_batch(target)
+            return target
+
+        self._invalidate_network()
+        status = self._step_batch(
+            self._handle, limit_ns, ctypes.byref(self._reached_raw),
+            ctypes.byref(self._completion_span), ctypes.byref(self._completion_count),
+            ctypes.byref(self._event_time), ctypes.byref(self._has_event),
+        )
+        error = self._last_error() if status != FS_OK else None
+        reached = self._reached_raw.value
+        self._now_cache = reached if status == FS_OK else None
+        if status == FS_OK:
+            self._next_event_cache = (self._event_time.value if self._has_event.value else None,)
+        if self._completion_count.value:
+            self._deliver_step_completions()
+        if error is not None:
+            raise BridgeError(operation, status, error)
+        return reached
+
+    def _deliver_step_completions(self) -> None:
+        ledger = self.ledger
+        sink = self._completion_batch_sink
+        span = self._completion_span
+        count = self._completion_count.value
+        if sink is None or ledger.retain_records:
+            for i in range(count):
+                record = span[i]
+                self._on_completion(None, record.flow_id, record.finish_ns)
+            return
+        batch = []
+        for i in range(count):
+            record = span[i]
+            flow_id, finish_ns = record.flow_id, record.finish_ns
+            ledger.record(flow_id, finish_ns)
+            if flow_id > 0:
+                batch.append((flow_id, finish_ns))
+        type(self)._TOTALS["completed"] += len(batch)
+        if batch:
+            sink(batch)
+
+    def submit_kv_flow_with_pg(
+        self, flow_id: int, src: int, dst: int, bytes_: int, *, priority_group: int, tag: int = 0,
+    ) -> None:
+        self.submit_kv_flow_batch_with_pg([(flow_id, src, dst, bytes_, tag)], priority_group=priority_group)
+
+    def submit_kv_flow_batch_with_pg(
+        self, flows: Sequence[tuple[int, int, int, int, int]], *, priority_group: int,
+    ) -> None:
+        """Submit an ordered batch of KV flows with a shared hardware PG."""
+        operation = "fs_flow_submit_classified_batch"
+        self._require_alive(operation)
+        _integer(priority_group, 1, 7, operation, "priority_group")
+        if self._submit_classified is None:
+            raise BridgeError(operation, 2, "classified submission symbol is unavailable")
+
+        count = len(flows)
+        if count > self._flow_buf_cap:
+            self._flow_buf_cap = max(count, self._flow_buf_cap * 2, 1024)
+            self._flow_buf = (_FlowSpec * self._flow_buf_cap)()
+        buffer = self._flow_buf
+        for i, flow in enumerate(flows):
+            flow_id, src, dst, size, tag, reserved = self._flow_fields(*flow)
+            if self._kv_map is not None:
+                _integer(src, 0, self.device_count - 1, operation, "src")
+                _integer(dst, 0, self.device_count - 1, operation, "dst")
+                src, dst = self._kv_map[src], self._kv_map[dst]
+            buffer[i] = _FlowSpec(flow_id, src, dst, size, tag, reserved)
+        accepted = self._accepted_raw
+        accepted.value = 0
+        self._invalidate_network()
+        status = self._submit_classified(
+            self._handle, buffer, count, 10 + priority_group, 0, ctypes.byref(accepted),
+        )
+        type(self)._TOTALS["submitted"] += accepted.value
+        if status != FS_OK:
+            raise FlowBatchError(status, self._last_error(), accepted.value)
+
+
+def load_ns3_library(build_root: str | Path) -> Path:
+    root = Path(build_root)
+    for directory in (root, root / "ns3", root / "simai_ns3_bridge"):
+        candidate = directory / "libns3_bridge.so"
+        if candidate.is_file():
+            return candidate
+    raise SimulationError([
+        Diagnostic(
+            code=ErrorCode.CONFIG_IO_ERROR,
+            path=str(root),
+            message="libns3_bridge.so not found in the build directory",
+            detail="expected <build>/libns3_bridge.so or an ns3 or simai_ns3_bridge subdirectory",
+        )
+    ])

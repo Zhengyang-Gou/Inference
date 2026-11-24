@@ -350,7 +350,12 @@ class SimCclPlanner:
 
 def load_planner_library(build_root: str | Path) -> Path:
     root = Path(build_root)
-    for candidate in (root / "simai_flowsim" / "libsimccl_plan.so", root / "libsimccl_plan.so"):
+    for candidate in (
+        root / "simai_flowsim" / "libsimccl_plan.so",
+        root / "libsimccl_plan.so",
+        root / "ns3" / "libsimccl_plan.so",
+        root / "flowsim" / "simai_flowsim" / "libsimccl_plan.so",
+    ):
         if candidate.is_file():
             return candidate
     raise SimulationError(
@@ -359,7 +364,7 @@ def load_planner_library(build_root: str | Path) -> Path:
                 code=ErrorCode.CONFIG_IO_ERROR,
                 path=str(root),
                 message="libsimccl_plan.so not found in the build directory",
-                detail="expected <build>/simai_flowsim/libsimccl_plan.so",
+                detail="expected libsimccl_plan.so in the selected backend build directory",
             )
         ]
     )

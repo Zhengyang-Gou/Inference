@@ -346,16 +346,29 @@ class SourceRef:
         return {"type": self.type, "reference": self.reference}
 
 
+MOE_ROUTING_MODES = ("scattered", "legacy_cyclic")
+DEFAULT_MOE_ROUTING_MODE = "scattered"
+DEFAULT_MOE_SKEW_ALPHA = 0.3
+
+
 @dataclass(frozen=True)
 class MoeConfig:
     experts: int
     top_k: int
     layers: tuple[int, ...]
     seed: int
+    routing_mode: str = DEFAULT_MOE_ROUTING_MODE
+    skew_alpha: float = DEFAULT_MOE_SKEW_ALPHA
 
     def to_document(self) -> dict:
-        return {"experts": self.experts, "top_k": self.top_k,
-                "layers": list(self.layers), "seed": self.seed}
+        return {
+            "experts": self.experts,
+            "top_k": self.top_k,
+            "layers": list(self.layers),
+            "seed": self.seed,
+            "routing_mode": self.routing_mode,
+            "skew_alpha": self.skew_alpha,
+        }
 
 
 @dataclass(frozen=True)
@@ -1028,11 +1041,34 @@ def parse_model(doc: Mapping[str, Any], ctx: _Ctx) -> ModelConfig | None:
                         layer_ctx.error(ErrorCode.CONFIG_OUT_OF_RANGE, layer_ctx.path,
                                         "MoE layer must be unique and within the model")
                     layers.append(layer)
+            routing_mode = spec.get("routing_mode", DEFAULT_MOE_ROUTING_MODE)
+            if not isinstance(routing_mode, str) or routing_mode not in MOE_ROUTING_MODES:
+                moe_ctx.error(
+                    ErrorCode.CONFIG_INVALID_VALUE,
+                    moe_ctx.child("routing_mode").path,
+                    f"routing_mode must be one of {MOE_ROUTING_MODES}",
+                    repr(routing_mode),
+                )
+                routing_mode = DEFAULT_MOE_ROUTING_MODE
+            skew_raw = spec.get("skew_alpha", DEFAULT_MOE_SKEW_ALPHA)
+            if isinstance(skew_raw, bool) or not isinstance(skew_raw, (int, float)) or skew_raw < 0.0:
+                moe_ctx.error(
+                    ErrorCode.CONFIG_OUT_OF_RANGE,
+                    moe_ctx.child("skew_alpha").path,
+                    "skew_alpha must be a non-negative number",
+                    repr(skew_raw),
+                )
+                skew_alpha = DEFAULT_MOE_SKEW_ALPHA
+            else:
+                skew_alpha = float(skew_raw)
             if experts is not None and top_k is not None and seed is not None:
                 if top_k > experts:
                     moe_ctx.error(ErrorCode.CONFIG_OUT_OF_RANGE, moe_ctx.path,
                                   "MoE top_k exceeds the expert count")
-                moe = MoeConfig(experts, top_k, tuple(sorted(layers)), seed)
+                moe = MoeConfig(
+                    experts, top_k, tuple(sorted(layers)), seed,
+                    routing_mode=routing_mode, skew_alpha=skew_alpha,
+                )
     if len(ctx.diagnostics) != before:
         return None
     return ModelConfig(
@@ -2559,11 +2595,12 @@ def _validate_moe_run(bundle: ScenarioBundle, ctx: _Ctx) -> None:
     ):
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "policy.binding.mode",
                   "dynamic rank binding requires shared Attention/EP in Stage M")
-    if sorted(item.role for item in instances) != ["decode", "prefill"]:
-        ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "deployment", "stage M requires one P and one D group")
-    if len({(item.parallel.ep, item.parallel.shared_attention_ep) for item in instances}) > 1:
+    roles = {item.role for item in instances}
+    if roles != {"decode", "prefill"}:
+        ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "deployment", "stage M requires at least one P and one D group")
+    if len({item.parallel.shared_attention_ep for item in instances}) > 1:
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "deployment",
-                  "P and D expert groups require equal sizes and the same attention layout")
+                  "P and D groups require the same shared_attention_ep layout")
     for item in instances:
         topology = bundle.topologies.get(item.topology)
         if topology is not None:

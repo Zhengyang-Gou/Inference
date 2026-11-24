@@ -111,6 +111,7 @@ class UnifiedClock:
         self._last_time = engine.now_ns()
         self._tick_time: int | None = None
         self._advance_network = getattr(engine, "advance_to_ns_batch", engine.advance_to_ns)
+        self._step_network_until = getattr(engine, "step_until_ns_batch", None)
         self.supports_flow_batches = getattr(engine, "supports_flow_batches", False)
         self._flow_submit_records: dict[int, Any] = {}
         self._flow_identities: dict[int, Identity] = {}
@@ -402,7 +403,7 @@ class UnifiedClock:
             if detail is not None:
                 processed.append(detail)
 
-    def step(self) -> StepRecord | bool | None:
+    def step(self, *, _limit_ns: int = _MAX_TIME_NS) -> StepRecord | bool | None:
         """Advance to the next instant and process both sides; None when idle."""
         heap = self._heap
         next_python = heap[0][0] if heap else None
@@ -429,8 +430,14 @@ class UnifiedClock:
                 ]
             )
 
-        if not self.collect_details:
+        completions_before = self.engine.ledger.callbacks if self.collect_details else 0
+        jump = self._step_network_until is not None and next_network == target and next_python != target
+        if jump:
+            limit = _limit_ns if next_python is None else min(_limit_ns, next_python)
+            target = self._step_network_until(limit)
+        else:
             self._advance_network(target)
+        if not self.collect_details:
             self._last_time = target
             self._tick_time = target
             try:
@@ -440,8 +447,6 @@ class UnifiedClock:
             self._step_index += 1
             return True
 
-        completions_before = self.engine.ledger.callbacks
-        self._advance_network(target)
         self._last_time = target
         after = self.engine.now_ns()
         if after != target:
@@ -462,9 +467,9 @@ class UnifiedClock:
             self._tick_time = None
         completions = self.engine.ledger.callbacks - completions_before
 
-        if next_python == target and next_network == target:
+        if next_python == target and (next_network == target or (jump and completions)):
             source = "both"
-        elif next_network == target:
+        elif next_network == target or (jump and next_python != target):
             source = "network"
         else:
             source = "python"
@@ -554,7 +559,10 @@ class UnifiedClock:
                     self._advance_network(deadline_ns)
                     self._last_time = deadline_ns
                 return records
-            record = self.step()
+            if self._step_network_until is None:
+                record = self.step()
+            else:
+                record = self.step(_limit_ns=deadline_ns)
             if record is None:  # pragma: no cover - guarded by candidates above
                 return records
             if collect:

@@ -15,6 +15,7 @@ from typing import Mapping, Sequence
 
 from ...bridge.clock import UnifiedClock
 from ...contracts import Diagnostic, ErrorCode, EventClass, SimulationError
+from ...execution.profile import MeasuredComputeProfile
 from ...network import Budget, KvBlock, KvStartGate
 from ...requests import FixedBindingPipeline
 
@@ -191,8 +192,24 @@ class SloKvOrderer:
             runtime = self._pipeline.runtimes[instance_id]
             profile = runtime.executor.profile
             attention = profile.segment_ns("attention", 1, phase="decode", context_tokens=prompt_tokens + 1)
-            mlp = profile.segment_ns("mlp", 1)
-            self._decode_costs[key] = len(runtime.layers) * (attention + mlp)
+            moe = self._pipeline.model.moe
+            ep_size = runtime.instance.parallel.ep
+            router = 0
+            combine_post = 0
+            if moe is not None and ep_size > 1:
+                router = profile.aux_op_ns("post_norm_and_router", 1)
+                combine_post = profile.aux_op_ns("ep_combine_post", 1)
+            if (moe is not None and ep_size > 1
+                    and isinstance(profile, MeasuredComputeProfile)):
+                mlp = profile.expert_rank_ns(1, experts_per_rank=moe.experts // ep_size, ep_size=ep_size)
+            else:
+                mlp = profile.segment_ns("mlp", 1)
+            total = len(runtime.layers) * (attention + router + mlp + combine_post)
+            if runtime.layers[0] == 0:
+                total += profile.aux_op_ns("embedding", 1)
+            if runtime.layers[-1] == self._pipeline.model.num_layers - 1:
+                total += profile.aux_op_ns("lm_head", 1)
+            self._decode_costs[key] = total
         return self._decode_costs[key]
 
     def _schedule_wake(self, now_ns: int) -> None:

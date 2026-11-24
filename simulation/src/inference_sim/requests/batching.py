@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 
 from ..config import EpBatchingConfig, InstanceConfig, MoeConfig
 from ..execution import BatchSpec
+from ..execution.experts import max_ep_rank_factor
 from .state import RequestRecord
 
 
@@ -62,16 +63,26 @@ class EpBatchQueue:
                     bucket.append((record, member))
                     continue
                 if expert_limit is not None:
-                    # The synthetic cycle may assign a partial extra cycle to this rank.
+                    # Account for worst-layer Zipf skew + sampling margin so the busiest rank stays in-table.
                     cycles = (tokens * moe.top_k + moe.experts - 1) // moe.experts
-                    bound = cycles * experts_per_rank
+                    base_bound = cycles * experts_per_rank
+                    if getattr(moe, "routing_mode", "scattered") == "legacy_cyclic":
+                        bound = base_bound
+                    else:
+                        factor = max_ep_rank_factor(moe, instance.parallel.ep) * 1.15
+                        bound = max(1, int(base_bound * factor + 0.999999))
                     if selected and expert_budget + bound > expert_limit:
                         bucket.append((record, member))
                         continue
                     expert_budget += bound
                 if token_budget is not None:
                     context = record.prompt_tokens - member.tokens + tokens
-                    member = replace(member, tokens=tokens, context_tokens=context)
+                    member = replace(
+                        member,
+                        tokens=tokens,
+                        context_tokens=context,
+                        final_prefill_chunk=(context == record.prompt_tokens),
+                    )
                     tokens_by_rank[rank] += tokens
                 requests_by_rank[rank] += 1
                 selected.append((record, member))

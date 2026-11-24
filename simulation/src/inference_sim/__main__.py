@@ -10,16 +10,21 @@ run must never look like a successful one.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import argparse
 import json
 import sys
 from pathlib import Path
 from random import Random
 
-from .bridge import BANDWIDTH_MODES, BandwidthPolicy, FlowEngine, UnifiedClock, load_default_library
+from .bridge import (
+    BANDWIDTH_MODES, NS3_CC_MODES, BandwidthPolicy, FlowEngine, Ns3Config, Ns3PacketEngine,
+    UnifiedClock, load_default_library, load_ns3_library,
+)
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
-from .config import BindingConfig, load_scenario
+from .config import MOE_ROUTING_MODES, BindingConfig, load_scenario
 from .execution import ComputeProfile, load_compute_profile
 from .kv import KvGeometry
 from .network import GatePolicy, KvStartGate, NetworkObserver
@@ -41,7 +46,36 @@ def _profile(path: Path | None) -> ComputeProfile:
     return load_compute_profile(_read_json(path))
 
 
+def _ns3_overrides(args: argparse.Namespace) -> dict:
+    overrides = {}
+    for option, field in (
+        ("ns3_cc_mode", "cc_mode"),
+        ("ns3_mtu", "packet_payload_bytes"),
+        ("ns3_buffer_mib", "switch_buffer_mib"),
+        ("ns3_ecmp_seed", "ecmp_seed"),
+        ("ns3_ep_pg", "ep_priority_group"),
+        ("ns3_kv_pg", "kv_priority_group"),
+        ("ns3_kv_low_pg", "kv_low_priority_group"),
+    ):
+        value = getattr(args, option, None)
+        if value is not None:
+            overrides[field] = value
+    if getattr(args, "ns3_no_pfc", False):
+        overrides["enable_pfc"] = False
+    if getattr(args, "ns3_no_ecn", False):
+        overrides["enable_ecn"] = False
+    return overrides
+
+
 def run(args: argparse.Namespace) -> int:
+    network_backend = getattr(args, "network_backend", "flowsim")
+    predict = getattr(args, "predict", False)
+    ns3_overrides = _ns3_overrides(args)
+    if network_backend == "flowsim" and ns3_overrides:
+        raise SystemExit("--ns3-* options require --network-backend ns3")
+    if network_backend == "ns3" and predict:
+        raise SystemExit("--predict uses the flowSim shadow engine and is not supported with --network-backend ns3")
+
     scenario_path = Path(args.scenario).resolve()
     run_dir = Path(args.run_dir).resolve()
     build_dir = Path(args.build_dir).resolve()
@@ -50,7 +84,6 @@ def run(args: argparse.Namespace) -> int:
 
     bundle = load_scenario(scenario_path, stage=getattr(args, "stage", None))
     stage_m = bundle.stage == "M"
-    predict = getattr(args, "predict", False)
     summary_only = getattr(args, "summary_only", None)
     if summary_only is None:
         summary_only = stage_m and not predict
@@ -76,7 +109,7 @@ def run(args: argparse.Namespace) -> int:
         profile_path = (scenario_path.parent / bundle.scenario.compute_profile).resolve()
     profile = _profile(profile_path)
 
-    bridge_lib = load_default_library(build_dir)
+    bridge_lib = load_ns3_library(build_dir) if network_backend == "ns3" else load_default_library(build_dir)
     planner_lib = load_planner_library(build_dir)
 
     try:
@@ -88,10 +121,24 @@ def run(args: argparse.Namespace) -> int:
     except ValueError as error:
         raise SystemExit(str(error)) from error
 
+    backend_fields = {"network_backend": network_backend}
     fabric = layout.fabric
-    engine = FlowEngine(bridge_lib, device_count=len(fabric.devices), npu_count=fabric.npu_count,
-                        bandwidth_policy=bandwidth_policy,
-                        kv_isolated_plane=bool(getattr(args, "kv_isolated_plane", False)))
+    engine_args = {
+        "device_count": len(fabric.devices), "npu_count": fabric.npu_count,
+        "bandwidth_policy": bandwidth_policy,
+        "kv_isolated_plane": bool(getattr(args, "kv_isolated_plane", False)),
+    }
+    if network_backend == "ns3":
+        kv_pg = ns3_overrides.get("kv_priority_group", 3)
+        ns3_overrides.setdefault("ep_priority_group", 1 if bandwidth_policy.mode == "ep_priority" else kv_pg)
+        try:
+            ns3_config = Ns3Config(**ns3_overrides)
+        except ValueError as error:
+            raise SystemExit(str(error)) from error
+        engine = Ns3PacketEngine(bridge_lib, ns3_config=ns3_config, **engine_args)
+        backend_fields["ns3_config"] = ns3_config.to_document()
+    else:
+        engine = FlowEngine(bridge_lib, **engine_args)
     if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
         engine.destroy()
         raise SystemExit(f"Stage M requires a flowSim bridge with batch support. Rebuild the library at {bridge_lib}.")
@@ -132,6 +179,19 @@ def run(args: argparse.Namespace) -> int:
                 != (prefill_instance.id, decode_instance.id) for item in bindings.values()):
             raise SystemExit("stage G runs one fixed P/D pair per process")
     model = bundle.model(prefill_instance.model)
+    cli_moe_mode = getattr(args, "moe_routing_mode", None)
+    cli_moe_skew = getattr(args, "moe_skew_alpha", None)
+    if cli_moe_skew is not None and cli_moe_skew < 0.0:
+        raise SystemExit("--moe-skew-alpha must be >= 0.0")
+    if model.moe is not None and (cli_moe_mode is not None or cli_moe_skew is not None):
+        model = replace(
+            model,
+            moe=replace(
+                model.moe,
+                routing_mode=cli_moe_mode if cli_moe_mode is not None else model.moe.routing_mode,
+                skew_alpha=float(cli_moe_skew) if cli_moe_skew is not None else model.moe.skew_alpha,
+            ),
+        )
     instances = deploy if current_stage else (prefill_instance, decode_instance)
     if any(item.model != model.id or item.parallel.tp != prefill_instance.parallel.tp
            for item in instances):
@@ -253,20 +313,34 @@ def run(args: argparse.Namespace) -> int:
 
     if round_robin:
         # Stable sort preserves trace order for simultaneous arrivals.
-        prefill_ranks = sorted((layout.rank(prefill_id, rank) for rank in range(prefill_instance.parallel.attention_ranks)),
-                               key=lambda worker: (worker.node, worker.local_rank))
-        decode_ranks = sorted((layout.rank(decode_id, rank) for rank in range(decode_instance.parallel.attention_ranks)),
-                              key=lambda worker: (worker.node, worker.local_rank))
+        prefill_instances = [item for item in deploy if item.role == "prefill"]
+        decode_instances = [item for item in deploy if item.role == "decode"]
+        prefill_ranks = sorted(
+            (
+                (inst.id, layout.rank(inst.id, rank))
+                for inst in prefill_instances
+                for rank in range(inst.parallel.attention_ranks)
+            ),
+            key=lambda item: (item[1].node, item[1].local_rank),
+        )
+        decode_ranks = sorted(
+            (
+                (inst.id, layout.rank(inst.id, rank))
+                for inst in decode_instances
+                for rank in range(inst.parallel.attention_ranks)
+            ),
+            key=lambda item: (item[1].node, item[1].local_rank),
+        )
         decode_order = decode_ranks
         shuffle = Random(decode_shuffle_seed) if decode_shuffle_seed is not None else None
         for i, request in enumerate(sorted(workload.requests, key=workload.arrival_ns)):
-            p = prefill_ranks[i % len(prefill_ranks)]
+            p_inst_id, p = prefill_ranks[i % len(prefill_ranks)]
             d_index = i % len(decode_ranks)
             if shuffle is not None and d_index == 0:
                 decode_order = decode_ranks.copy()
                 shuffle.shuffle(decode_order)
-            d = decode_order[d_index]
-            bindings[request.id] = BindingConfig(request.id, prefill_id, decode_id, p.local_rank, d.local_rank)
+            d_inst_id, d = decode_order[d_index]
+            bindings[request.id] = BindingConfig(request.id, p_inst_id, d_inst_id, p.local_rank, d.local_rank)
 
     for request in workload.requests:
         binding = bindings.get(request.id)
@@ -324,6 +398,7 @@ def run(args: argparse.Namespace) -> int:
         run_dir / "config_snapshot.json",
         {
             "scenario": bundle.snapshot(),
+            **backend_fields,
             "max_clock_steps": max_clock_steps,
             "summary_only": summary_only,
             "compact_kv_telemetry": compact_kv_telemetry,
@@ -337,6 +412,7 @@ def run(args: argparse.Namespace) -> int:
             "layer_kv_ready_at": "attention_complete" if prefill_instance.parallel.ep > 1 else "layer_complete",
             "batch_scheduling": "ep_rounds" if prefill_instance.parallel.shared_attention_ep else "per_request",
             "ep_batching": pipeline.ep_batching.to_document() if prefill_instance.parallel.shared_attention_ep else None,
+            "moe_routing": model.moe.to_document() if model.moe is not None else None,
             "memory_domains": {name: domain.to_document() for name, domain in ledger.domains.items()},
         },
     )
@@ -357,6 +433,7 @@ def run(args: argparse.Namespace) -> int:
                       if result["state"] == "rejected") if joint_binder is not None else []
     summary = {
         "scenario": scenario_path.name,
+        **backend_fields,
         "stage": bundle.stage,
         "requests": len(workload.requests),
         "finished": sum(1 for record in report.requests if record.state.value == "finished"),
@@ -385,8 +462,12 @@ def run(args: argparse.Namespace) -> int:
         write_json(run_dir / "binding_decisions.json", joint_binder.to_document())
     if gate is not None:
         summary["gate"] = gate.to_document()
+        if network_backend == "ns3":
+            write_json(run_dir / "kv_gate.json", summary["gate"])
     if scheduler is not None:
         summary["kv_scheduler"] = scheduler.to_document()
+        if network_backend == "ns3":
+            write_json(run_dir / "kv_schedule.json", summary["kv_scheduler"])
     if prediction is not None:
         summary["prediction"] = prediction_errors(report, prediction)
     write_json(run_dir / "run_summary.json", summary)
@@ -423,7 +504,17 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser = sub.add_parser("run", help="execute one scenario end to end")
     run_parser.add_argument("--scenario", required=True, help="scenario YAML/JSON path")
     run_parser.add_argument("--run-dir", required=True, help="directory for outputs")
-    run_parser.add_argument("--build-dir", required=True, help="directory holding the flowSim libraries")
+    run_parser.add_argument("--build-dir", required=True, help="directory holding the backend libraries")
+    run_parser.add_argument("--network-backend", choices=("flowsim", "ns3"), default="flowsim")
+    run_parser.add_argument("--ns3-cc-mode", choices=tuple(NS3_CC_MODES))
+    run_parser.add_argument("--ns3-mtu", type=int)
+    run_parser.add_argument("--ns3-buffer-mib", type=int)
+    run_parser.add_argument("--ns3-no-pfc", action="store_true")
+    run_parser.add_argument("--ns3-no-ecn", action="store_true")
+    run_parser.add_argument("--ns3-ecmp-seed", type=lambda value: int(value, 0))
+    run_parser.add_argument("--ns3-ep-pg", type=int)
+    run_parser.add_argument("--ns3-kv-pg", type=int)
+    run_parser.add_argument("--ns3-kv-low-pg", type=int)
     run_parser.add_argument("--stage", help="capability stage (default: stage declared by the scenario)")
     run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
     run_parser.add_argument("--max-clock-steps", type=int,
@@ -452,6 +543,10 @@ def build_parser() -> argparse.ArgumentParser:
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
     run_parser.add_argument("--kv-isolated-plane", action="store_true",
                             help="route KV flows on a physically isolated duplicate fabric plane (zero EP/KV link sharing)")
+    run_parser.add_argument("--moe-routing-mode", choices=MOE_ROUTING_MODES, default=None,
+                            help="MoE expert routing mode (default: scattered with GPU dedup)")
+    run_parser.add_argument("--moe-skew-alpha", type=float, default=None,
+                            help="Zipf hot-expert skew exponent alpha >= 0 (default: 0.3; 0.0 = uniform)")
     run_parser.add_argument("--gate-window-ns", type=int, default=None,
                             help="enable KV start gating with this byte window (nanoseconds)")
     run_parser.add_argument("--gate-safety-milli", type=int, default=200)

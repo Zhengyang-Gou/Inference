@@ -7,14 +7,14 @@ produces that wait as a real completion event, and adding it here would count
 the same delay twice.
 
 Profiles return non-negative integer nanoseconds per layer. Linear timings
-support synthetic tests. The model-specific profile accepts measured tables
-or a BF16 roofline parameterized by device throughput and model geometry.
+support synthetic tests; model-specific profiles use measured GPU tables.
 """
 
 from __future__ import annotations
 
 from bisect import bisect_left
-from dataclasses import asdict, dataclass, fields
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 from ..contracts import Diagnostic, ErrorCode, SimulationError
@@ -33,6 +33,20 @@ INT64_MAX = (1 << 63) - 1
 
 #: Segment names a profile must be able to price.
 SEGMENT_KINDS = ("attention", "mlp")
+
+_LEGACY_MEASURED_EP = 32
+_ATTENTION_GRID_AXES = {
+    "batched_decode_2d": ("batch_size", "context_tokens"),
+    "batched_prefill_2d": ("batch_size", "seq_len"),
+    "chunked_prefill_2d": ("chunk_len", "prefix_len"),
+}
+_AUX_CURVES = (
+    "embedding",
+    "post_norm_and_router",
+    "ep_combine_post",
+    "lm_head",
+)
+_TimingCurve = tuple[tuple[int, int], ...]
 
 
 def _diag(code: ErrorCode, path: str, message: str, detail: str = "") -> Diagnostic:
@@ -127,6 +141,12 @@ class LinearComputeProfile:
             )
         return total
 
+    def aux_op_ns(self, op_name: str, tokens: int) -> int:
+        if op_name not in _AUX_CURVES:
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.aux_op",
+                                         "unknown auxiliary compute operator", repr(op_name))])
+        return 0
+
     #: A profile never carries a communication term.
     includes_communication = False
 
@@ -145,100 +165,73 @@ class LinearComputeProfile:
 
 
 @dataclass(frozen=True)
-class _RooflineCalibration:
-    """Device peak rates and local BF16 tensor dimensions at TP1."""
+class _TimingGrid:
+    x: tuple[int, ...]
+    y: tuple[int, ...]
+    ns: tuple[tuple[int, ...], ...]
 
-    bf16_flops_per_second: int
-    hbm_bytes_per_second: int
-    hidden_size: int
-    query_projection_size: int
-    kv_projection_size: int
-    expert_intermediate_size: int
-    experts_per_rank: int
+    @staticmethod
+    def _interval(axis: tuple[int, ...], value: int) -> tuple[int, int, int, int]:
+        right = bisect_left(axis, value)
+        if axis[right] == value:
+            return right, right, 0, 1
+        left = right - 1
+        return left, right, value - axis[left], axis[right] - axis[left]
 
-    def _kernel_ns(self, flops: int, elements: int) -> int:
-        # A BF16 element occupies two bytes. Round up to the next nanosecond.
-        flops_per_second = self.bf16_flops_per_second
-        bytes_per_second = self.hbm_bytes_per_second
-        compute_ns = (flops * 10**9 + flops_per_second - 1) // flops_per_second
-        hbm_ns = (2 * elements * 10**9 + bytes_per_second - 1) // bytes_per_second
-        return max(compute_ns, hbm_ns)
+    def interpolate(self, x: int, y: int) -> int | None:
+        """Return integer nanoseconds within the measured grid."""
+        if not (self.x[0] <= x <= self.x[-1] and self.y[0] <= y <= self.y[-1]):
+            return None
+        x0, x1, dx, width = self._interval(self.x, x)
+        y0, y1, dy, height = self._interval(self.y, y)
+        # Keep both interpolation weights exact and round once.
+        left = (height - dy) * self.ns[x0][y0] + dy * self.ns[x0][y1]
+        right = (height - dy) * self.ns[x1][y0] + dy * self.ns[x1][y1]
+        denominator = width * height
+        return ((width - dx) * left + dx * right + denominator // 2) // denominator
 
-    def _matmul_ns(self, tokens: int, inputs: int, outputs: int, *, active_weights: int = 1) -> int:
-        weights = inputs * outputs
-        elements = active_weights * weights + tokens * (inputs + outputs)
-        return self._kernel_ns(2 * tokens * weights, elements)
-
-    def attention_ns(self, requests: Sequence[tuple[int, int]]) -> int:
-        tokens = sum(tokens for tokens, _ in requests)
-        context_tokens = sum(context for _, context in requests)
-        # Each query sees the cached prefix and a causal fraction of its own chunk.
-        pairs = sum(tokens * (context - tokens) + tokens * (tokens + 1) // 2
-                    for tokens, context in requests)
-        query = self.query_projection_size
-        kv = self.kv_projection_size
-        qkv_ns = self._matmul_ns(tokens, self.hidden_size, query + 2 * kv)
-        # QK and PV each take two FLOPs per multiply-accumulate. GQA reads
-        # the shared K and V once per request, plus the query and output tensors.
-        attention_ns = self._kernel_ns(4 * query * pairs, 2 * (kv * context_tokens + query * tokens))
-        output_ns = self._matmul_ns(tokens, query, self.hidden_size)
-        return _non_negative_int(qkv_ns + attention_ns + output_ns, "profile.attention")
-
-    def expert_ns(self, assignments: int, active_experts: int) -> int:
-        inner = self.expert_intermediate_size
-        gate_up_ns = self._matmul_ns(assignments, self.hidden_size, 2 * inner,
-                                     active_weights=active_experts)
-        down_ns = self._matmul_ns(assignments, inner, self.hidden_size,
-                                  active_weights=active_experts)
-        return _non_negative_int(gate_up_ns + down_ns, "profile.mlp")
+    def to_document(self, x_name: str, y_name: str) -> dict:
+        return {x_name: list(self.x), y_name: list(self.y), "ns": [list(row) for row in self.ns]}
 
 
 @dataclass(frozen=True)
 class MeasuredComputeProfile:
-    """Single-layer GPU timings from measurements or a hardware calibration."""
+    """Single-layer GPU timings from measured hardware tables."""
 
     id: str
     model: str
     device: str
-    attention_prefill: tuple[tuple[int, int], ...]
-    attention_decode: tuple[tuple[int, int], ...]
-    experts: tuple[tuple[int, int], ...]
+    attention_prefill: _TimingCurve
+    attention_decode: _TimingCurve
+    experts: _TimingCurve
     description: str
-    calibration: _RooflineCalibration | None = None
+    batched_decode_2d: _TimingGrid | None = None
+    batched_prefill_2d: _TimingGrid | None = None
+    chunked_prefill_2d: _TimingGrid | None = None
+    experts_by_local_count: Mapping[int, _TimingCurve] = field(
+        default_factory=lambda: MappingProxyType({}),
+        hash=False,
+    )
+    embedding: _TimingCurve | None = None
+    post_norm_and_router: _TimingCurve | None = None
+    ep_combine_post: _TimingCurve | None = None
+    lm_head: _TimingCurve | None = None
     includes_communication = False
 
-    @property
-    def source(self) -> str:
-        return "hardware_calibrated" if self.calibration is not None else "measured"
+    source = "measured"
 
     def segment_ns(
         self, segment: str, tokens: int, *, phase: str = "prefill", context_tokens: int | None = None,
     ) -> int:
         if segment == "mlp":
-            if self.calibration is None:
-                return self._interpolate(self.experts, tokens, "experts")
-            if type(tokens) is not int or tokens <= 0:
-                raise SimulationError([_diag(ErrorCode.EXEC_INVALID_BATCH, "profile.mlp",
-                                             "expected a positive expert assignment count")])
-            # Standalone queries only have an assignment count. Layer plans
-            # pass the actual active set through expert_batch_ns.
-            return self.calibration.expert_ns(tokens, min(tokens, self.calibration.experts_per_rank))
+            return self.expert_rank_ns(tokens)
         if segment == "attention":
-            if self.calibration is not None:
-                return self.attention_batch_ns(phase, ((tokens, context_tokens),))
-            if phase == "prefill":
-                return self._interpolate(self.attention_prefill, tokens, "attention_prefill")
-            if phase == "decode" and tokens == 1 and context_tokens is not None:
-                return self._interpolate(self.attention_decode, context_tokens, "attention_decode")
-        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile",
-                                     "measured decode attention requires one token and a context length",
-                                     f"{segment}, {phase}, tokens={tokens}, context={context_tokens}")])
+            return self.attention_batch_ns(phase, ((tokens, context_tokens),))
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.segment",
+                                     "unknown compute segment", repr(segment))])
 
     def attention_batch_ns(self, phase: str, requests: Sequence[tuple[int, int | None]]) -> int:
-        """Price one populated attention rank, sharing projection weights within the batch."""
-        if self.calibration is None:
-            return sum(self.segment_ns("attention", tokens, phase=phase, context_tokens=context)
-                       for tokens, context in requests)
+        """Price the requests on one populated attention rank."""
         if phase not in ("prefill", "decode") or not requests or any(
             type(tokens) is not int or tokens <= 0
             or (context is not None and (type(context) is not int or context < tokens))
@@ -248,27 +241,125 @@ class MeasuredComputeProfile:
             raise SimulationError([_diag(ErrorCode.EXEC_INVALID_BATCH, "profile.attention",
                                          "expected positive queries and valid contexts, "
                                          "with one query and an explicit context per decode request")])
-        return self.calibration.attention_ns(
-            [(tokens, tokens if context is None else context) for tokens, context in requests]
+        normalized = [(tokens, tokens if context is None else context) for tokens, context in requests]
+        if phase == "prefill":
+            fresh = [tokens for tokens, context in normalized if context == tokens]
+            chunked = [(tokens, context - tokens) for tokens, context in normalized if context > tokens]
+            total = sum(self._prefill_ns(tokens, prefix) for tokens, prefix in chunked)
+            if len(fresh) == 1:
+                total += self._prefill_ns(fresh[0], 0)
+            elif len(fresh) > 1:
+                total += self._batched_prefill_ns(fresh)
+            return total
+
+        if self.batched_decode_2d is not None and len(normalized) > 1:
+            # The measured batch has a common KV length. Model padding to the longest context.
+            context = max(context for _, context in normalized)
+            grid = self.batched_decode_2d
+            if grid.x[0] <= len(normalized) <= grid.x[-1] and context <= grid.y[-1]:
+                # Short contexts below the smallest 2D knot are still weight-read bound;
+                # clamp to the lower context knot instead of falling back to bs * single-request sum.
+                ns = grid.interpolate(len(normalized), max(context, grid.y[0]))
+                if ns is not None:
+                    return ns
+        return sum(self._interpolate(self.attention_decode, context, "attention_decode")
+                   for _, context in normalized)
+
+    def _batched_prefill_ns(self, token_counts: Sequence[int]) -> int:
+        if self.batched_prefill_2d is not None:
+            grid = self.batched_prefill_2d
+            bs = len(token_counts)
+            seq = (sum(token_counts) + bs // 2) // bs
+            if grid.x[0] <= bs <= grid.x[-1] and seq <= grid.y[-1]:
+                if seq >= grid.y[0]:
+                    ns = grid.interpolate(bs, seq)
+                    if ns is not None:
+                        return ns
+                elif grid.y[0] > 1 and self.attention_prefill[0][0] <= bs <= self.attention_prefill[-1][0]:
+                    ns_lo = self._interpolate(self.attention_prefill, bs, "attention_prefill")
+                    ns_hi = grid.interpolate(bs, grid.y[0])
+                    assert ns_hi is not None
+                    width = grid.y[0] - 1
+                    return ns_lo + ((ns_hi - ns_lo) * (seq - 1) + width // 2) // width
+        return sum(self._prefill_ns(tokens, 0) for tokens in token_counts)
+
+    def _prefill_ns(self, tokens: int, prefix_tokens: int) -> int:
+        if self.chunked_prefill_2d is not None and prefix_tokens > 0:
+            grid = self.chunked_prefill_2d
+            ns = grid.interpolate(tokens, prefix_tokens)
+            if ns is not None:
+                return ns
+            # Tail chunks smaller than grid.x[0] still attend over the cached prefix.
+            # Interpolate smoothly between (1, decode(prefix + 1)) and (grid.x[0], grid(grid.x[0], prefix)).
+            if (tokens < grid.x[0] and grid.x[0] > 1
+                    and grid.y[0] <= prefix_tokens <= grid.y[-1]
+                    and self.attention_decode[0][0] <= prefix_tokens + 1 <= self.attention_decode[-1][0]):
+                ns_lo = self._interpolate(self.attention_decode, prefix_tokens + 1, "attention_decode")
+                ns_hi = grid.interpolate(grid.x[0], prefix_tokens)
+                assert ns_hi is not None
+                width = grid.x[0] - 1
+                return ns_lo + ((ns_hi - ns_lo) * (tokens - 1) + width // 2) // width
+        return self._interpolate(self.attention_prefill, tokens, "attention_prefill")
+
+    def expert_table(self, experts_per_rank: int | None, *, ep_size: int) -> _TimingCurve:
+        """Select the measured expert curve for a placement."""
+        if experts_per_rank is not None and experts_per_rank in self.experts_by_local_count:
+            return self.experts_by_local_count[experts_per_rank]
+        if ep_size == _LEGACY_MEASURED_EP:
+            return self.experts
+        raise SimulationError([_diag(
+            ErrorCode.EXEC_INVALID_PROFILE, "profile.experts_by_local_count",
+            "no measured expert table for this placement",
+            f"EP{ep_size}, local experts={experts_per_rank}, "
+            f"explicit local counts={sorted(self.experts_by_local_count)}. "
+            f"The default experts table covers EP{_LEGACY_MEASURED_EP}.",
+        )])
+
+    def expert_rank_ns(
+        self,
+        assignments: int,
+        *,
+        experts_per_rank: int | None = None,
+        ep_size: int = _LEGACY_MEASURED_EP,
+    ) -> int:
+        """Price an assignment count on one expert rank."""
+        table = self.expert_table(experts_per_rank, ep_size=ep_size)
+        return self._interpolate(table, assignments, "experts")
+
+    def expert_batch_ns(
+        self,
+        assignments_by_rank: tuple[int, ...],
+        *,
+        experts_per_rank: int | None = None,
+    ) -> int:
+        """Price the slowest expert rank from assignment counts."""
+        assignments = max(assignments_by_rank)
+        if experts_per_rank is None:
+            return self.expert_rank_ns(assignments)
+        return self.expert_rank_ns(
+            assignments, experts_per_rank=experts_per_rank, ep_size=len(assignments_by_rank),
         )
 
-    def expert_batch_ns(self, assignments_by_rank: tuple[int, ...], active_expert_mask: int) -> int:
-        """Price the slowest expert rank from assignment counts and the global expert mask."""
-        if self.calibration is None:
-            return self.segment_ns("mlp", max(assignments_by_rank))
-        per_rank = self.calibration.experts_per_rank
-        if active_expert_mask.bit_count() == per_rank * len(assignments_by_rank):
-            return self.calibration.expert_ns(max(assignments_by_rank), per_rank)
-        rank_mask = (1 << per_rank) - 1
-        return max(
-            self.calibration.expert_ns(
-                assignments, ((active_expert_mask >> (rank * per_rank)) & rank_mask).bit_count(),
-            )
-            for rank, assignments in enumerate(assignments_by_rank) if assignments
-        )
+    def aux_op_ns(self, op_name: str, tokens: int) -> int:
+        """Price optional auxiliary operators (embedding, router, combine post, LM head)."""
+        if op_name not in _AUX_CURVES:
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.aux_op",
+                                         "unknown auxiliary compute operator", repr(op_name))])
+        if type(tokens) is not int or tokens <= 0:
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_BATCH, f"profile.{op_name}",
+                                         "token count must be a positive integer", repr(tokens))])
+        curve = getattr(self, op_name)
+        if curve is None:
+            return 0
+        if tokens > curve[-1][0]:
+            # Linear extrapolation above max measured knot for linear memory-bound aux ops.
+            top_x, top_ns = curve[-1]
+            total = (top_ns * tokens + top_x // 2) // top_x
+            return _non_negative_int(total, f"profile.{op_name}")
+        return self._interpolate(curve, tokens, op_name)
 
     @staticmethod
-    def _interpolate(points: tuple[tuple[int, int], ...], tokens: int, name: str) -> int:
+    def _interpolate(points: _TimingCurve, tokens: int, name: str) -> int:
         if not points[0][0] <= tokens <= points[-1][0]:
             raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, f"profile.{name}",
                                          "token count is outside the measured range",
@@ -291,69 +382,123 @@ class MeasuredComputeProfile:
             "source": self.source,
             "includes_communication": self.includes_communication,
         }
-        if self.calibration is not None:
-            document["calibration"] = asdict(self.calibration)
-        else:
-            document.update(attention_prefill=[list(p) for p in self.attention_prefill],
-                            attention_decode=[list(p) for p in self.attention_decode],
-                            experts=[list(p) for p in self.experts])
+        document.update(attention_prefill=[list(p) for p in self.attention_prefill],
+                        attention_decode=[list(p) for p in self.attention_decode],
+                        experts=[list(p) for p in self.experts])
+        for name, axes in _ATTENTION_GRID_AXES.items():
+            grid = getattr(self, name)
+            if grid is not None:
+                document[name] = grid.to_document(*axes)
+        if self.experts_by_local_count:
+            document["experts_by_local_count"] = {
+                str(count): [list(point) for point in points]
+                for count, points in sorted(self.experts_by_local_count.items())
+            }
+        for name in _AUX_CURVES:
+            curve = getattr(self, name)
+            if curve is not None:
+                document[name] = [list(point) for point in curve]
         return document
 
 
 ComputeProfile = LinearComputeProfile | MeasuredComputeProfile
 
 
+def _load_curve(rows: Any, path: str) -> _TimingCurve:
+    if not isinstance(rows, list) or not rows:
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                     "expected a nonempty list of [tokens, ns] rows")])
+    points = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 2:
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                         "expected a [tokens, ns] row", repr(row))])
+        tokens, ns = (_non_negative_int(value, path) for value in row)
+        if not tokens or not ns or (points and tokens <= points[-1][0]):
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                         "rows require positive values and increasing token counts")])
+        points.append((tokens, ns))
+    return tuple(points)
+
+
+def _load_grid_axis(values: Any, path: str, minimum: int) -> tuple[int, ...]:
+    if not isinstance(values, list) or not values:
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                     "expected a nonempty list of axis coordinates")])
+    axis = tuple(_non_negative_int(value, path) for value in values)
+    if axis[0] < minimum or any(left >= right for left, right in zip(axis, axis[1:])):
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                     f"coordinates must increase and be at least {minimum}")])
+    return axis
+
+
+def _load_timing_grid(document: Any, name: str, x_name: str, y_name: str) -> _TimingGrid:
+    path = f"profile.{name}"
+    if not isinstance(document, Mapping) or set(document) != {x_name, y_name, "ns"}:
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                     f"expected {x_name}, {y_name} and ns fields")])
+    x = _load_grid_axis(document[x_name], f"{path}.{x_name}", 1)
+    y = _load_grid_axis(document[y_name], f"{path}.{y_name}", 0 if y_name == "prefix_len" else 1)
+    rows = document["ns"]
+    if not isinstance(rows, list) or len(rows) != len(x) or any(
+        not isinstance(row, list) or len(row) != len(y) for row in rows
+    ):
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, f"{path}.ns",
+                                     f"expected a {len(x)} by {len(y)} timing matrix")])
+    ns = tuple(tuple(_non_negative_int(value, f"{path}.ns") for value in row) for row in rows)
+    if any(0 in row for row in ns):
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, f"{path}.ns",
+                                     "timings must be positive")])
+    return _TimingGrid(x, y, ns)
+
+
+def _load_expert_tables(document: Any) -> Mapping[int, _TimingCurve]:
+    path = "profile.experts_by_local_count"
+    if not isinstance(document, Mapping) or not document:
+        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
+                                     "expected a nonempty mapping of local expert counts to timing tables")])
+    tables = {}
+    for key, rows in document.items():
+        field_path = f"{path}.{key}"
+        try:
+            count = int(key)
+        except (TypeError, ValueError, OverflowError):
+            count = 0
+        if (type(key) is not int and key != str(count)) or not count or count in tables:
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, field_path,
+                                         "local expert counts must be unique positive integers")])
+        _non_negative_int(count, field_path)
+        tables[count] = _load_curve(rows, field_path)
+    return MappingProxyType(tables)
+
+
 def _load_measured(document: Mapping[str, Any]) -> MeasuredComputeProfile:
     strings = ("id", "model", "device", "description")
     tables = ("attention_prefill", "attention_decode", "experts")
     source = document.get("source", "measured")
-    payload = ("calibration",) if source == "hardware_calibrated" else tables
-    extra = set(document) - {*strings, *payload, "kind", "source", "includes_communication"}
-    if extra or source not in ("measured", "hardware_calibrated"):
+    optional_tables = (*_ATTENTION_GRID_AXES, "experts_by_local_count", *_AUX_CURVES)
+    extra = set(document) - {*strings, *tables, *optional_tables, "kind", "source", "includes_communication"}
+    if extra or source != "measured":
         raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile",
-                                     "invalid fields or source for a model-specific profile",
+                                     "invalid fields or source for a measured compute profile",
                                      f"source={source!r}, unknown={sorted(extra)}")])
     for name in strings:
         if not isinstance(document.get(name), str) or not document[name]:
             raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, f"profile.{name}",
                                          "expected a nonempty string")])
     metadata = {name: document[name] for name in strings}
-    if source == "hardware_calibrated":
-        calibration = document.get("calibration")
-        names = {field.name for field in fields(_RooflineCalibration)}
-        if not isinstance(calibration, Mapping) or set(calibration) != names:
-            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.calibration",
-                                         "expected exactly the roofline fields", repr(sorted(names)))])
-        values = {}
-        for name in sorted(names):
-            path = f"profile.calibration.{name}"
-            value = _non_negative_int(calibration[name], path)
-            if not value:
-                raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, path,
-                                             "roofline values must be positive")])
-            values[name] = value
-        return MeasuredComputeProfile(**metadata, attention_prefill=(), attention_decode=(), experts=(),
-                                      calibration=_RooflineCalibration(**values))
 
-    points_by_name = {}
-    for name in tables:
-        field = f"profile.{name}"
-        rows = document.get(name)
-        if not isinstance(rows, list) or not rows:
-            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, field,
-                                         "expected a nonempty list of [tokens, ns] rows")])
-        points = []
-        for row in rows:
-            if not isinstance(row, list) or len(row) != 2:
-                raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, field,
-                                             "expected a [tokens, ns] row", repr(row))])
-            tokens, ns = (_non_negative_int(value, field) for value in row)
-            if not tokens or not ns or (points and tokens <= points[-1][0]):
-                raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, field,
-                                             "rows require positive values and increasing token counts")])
-            points.append((tokens, ns))
-        points_by_name[name] = tuple(points)
-    return MeasuredComputeProfile(**metadata, **points_by_name)
+    options: dict[str, Any] = {
+        name: _load_timing_grid(document[name], name, *axes)
+        for name, axes in _ATTENTION_GRID_AXES.items() if name in document
+    }
+    if "experts_by_local_count" in document:
+        options["experts_by_local_count"] = _load_expert_tables(document["experts_by_local_count"])
+    for name in _AUX_CURVES:
+        if name in document:
+            options[name] = _load_curve(document[name], f"profile.{name}")
+    points_by_name = {name: _load_curve(document.get(name), f"profile.{name}") for name in tables}
+    return MeasuredComputeProfile(**metadata, **points_by_name, **options)
 
 
 _PROFILE_FIELDS = {
@@ -389,10 +534,6 @@ def load_compute_profile(document: Mapping[str, Any]) -> ComputeProfile:
         )
     if document.get("kind") == "measured":
         return _load_measured(document)
-    if document.get("kind") == "vidur-h20":
-        raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.kind",
-                                     "Vidur H20 timings were replaced by a calibrated profile",
-                                     "use profiles/compute/qwen3-235b-h20-bf16.json")])
     extra = sorted(set(document) - _PROFILE_FIELDS)
     if extra:
         raise SimulationError(

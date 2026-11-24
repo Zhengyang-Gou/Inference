@@ -1,0 +1,242 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -106,10 +106,10 @@
+ include(build-support/macros-and-definitions.cmake)
+ 
+ # Scan module libraries
+-subdirlist(libs_to_build ${CMAKE_SOURCE_DIR}/src)
++subdirlist(libs_to_build ${PROJECT_SOURCE_DIR}/src)
+ 
+ # Scan contribution libraries
+-subdirlist(contrib_libs_to_build ${CMAKE_SOURCE_DIR}/contrib)
++subdirlist(contrib_libs_to_build ${PROJECT_SOURCE_DIR}/contrib)
+ 
+ # Before filtering, we need to load settings from .ns3rc
+ parse_ns3rc(ns3rc_enabled_modules ns3rc_examples_enabled ns3rc_tests_enabled)
+--- a/src/network/utils/broadcom-egress-queue.cc
++++ b/src/network/utils/broadcom-egress-queue.cc
+@@ -91,7 +91,7 @@
+ 	}
+ 
+ 	Ptr<Packet>
+-		BEgressQueue::DoDequeueRR(bool paused[]) //this is for switch only
++		BEgressQueue::DoDequeueRR(bool paused[]) // strict priority in the bridge build
+ 	{
+ 		NS_LOG_FUNCTION(this);
+ 
+@@ -100,46 +100,25 @@
+ 			NS_LOG_LOGIC("Queue empty");
+ 			return 0;
+ 		}
+-		bool found = false;
+-		uint32_t qIndex;
+-
+-		if (m_queues[0]->GetNPackets() > 0) //0 is the highest priority
+-		{
+-			found = true;
+-			qIndex = 0;
+-		}
+-		else
+-		{
+-			if (!found)
++		// Queue zero carries control packets. Data PGs obey PFC and strict
++		// priority; a packet already on the wire finishes before the next dequeue.
++		uint32_t qIndex = 0;
++		if (m_queues[0]->GetNPackets() == 0)
++		{
++			for (qIndex = 1; qIndex < qCnt; ++qIndex)
+ 			{
+-				for (qIndex = 1; qIndex <= qCnt; qIndex++)
+-				{
+-					if (!paused[(qIndex + m_rrlast) % qCnt] && m_queues[(qIndex + m_rrlast) % qCnt]->GetNPackets() > 0)  //round robin
+-					{
+-						found = true;
+-						break;
+-					}
+-				}
+-				qIndex = (qIndex + m_rrlast) % qCnt;
++				if (!paused[qIndex] && m_queues[qIndex]->GetNPackets() > 0)
++					break;
+ 			}
+-		}
+-		if (found)
+-		{
+-			Ptr<Packet> p = m_queues[qIndex]->Dequeue();
+-			m_traceBeqDequeue(p, qIndex);
+-			m_bytesInQueueTotal -= p->GetSize();
+-			m_bytesInQueue[qIndex] -= p->GetSize();
+-			if (qIndex != 0)
+-			{
+-				m_rrlast = qIndex;
+-			}
+-			m_qlast = qIndex;
+-			NS_LOG_LOGIC("Popped " << p);
+-			NS_LOG_LOGIC("Number bytes " << m_bytesInQueueTotal);
+-			return p;
+-		}
+-		NS_LOG_LOGIC("Nothing can be sent");
+-		return 0;
++			if (qIndex == qCnt)
++				return 0;
++		}
++		Ptr<Packet> p = m_queues[qIndex]->Dequeue();
++		m_traceBeqDequeue(p, qIndex);
++		m_bytesInQueueTotal -= p->GetSize();
++		m_bytesInQueue[qIndex] -= p->GetSize();
++		m_qlast = qIndex;
++		return p;
+ 	}
+ 
+ 	bool
+--- a/src/point-to-point/model/qbb-channel.h
++++ b/src/point-to-point/model/qbb-channel.h
+@@ -98,6 +98,7 @@
+    * \returns Time delay
+    */
+   Time GetDelay (void) const;
++  void SetDirectionalDelays (Time firstToSecond, Time secondToFirst);
+ 
+ protected:
+   /*
+@@ -127,6 +128,8 @@
+   static const int N_DEVICES = 2;
+ 
+   Time          m_delay;
++  Time          m_directionalDelay[N_DEVICES];
++  bool          m_useDirectionalDelays = false;
+   int32_t       m_nDevices;
+ 
+   /**
+--- a/src/point-to-point/model/qbb-channel.cc
++++ b/src/point-to-point/model/qbb-channel.cc
+@@ -101,13 +101,14 @@
+   NS_ASSERT (m_link[1].m_state != INITIALIZING);
+ 
+   uint32_t wire = src == m_link[0].m_src ? 0 : 1;
++  Time delay = m_useDirectionalDelays ? m_directionalDelay[wire] : m_delay;
+ 
+   Simulator::ScheduleWithContext (m_link[wire].m_dst->GetNode ()->GetId (),
+-                                  txTime + m_delay, &QbbNetDevice::Receive,
++                                  txTime + delay, &QbbNetDevice::Receive,
+                                   m_link[wire].m_dst, p);
+ 
+   // Call the tx anim callback on the net device
+-  m_txrxQbb (p, src, m_link[wire].m_dst, txTime, txTime + m_delay);
++  m_txrxQbb (p, src, m_link[wire].m_dst, txTime, txTime + delay);
+   return true;
+ }
+ 
+@@ -145,6 +146,14 @@
+   return m_delay;
+ }
+ 
++void
++QbbChannel::SetDirectionalDelays (Time firstToSecond, Time secondToFirst)
++{
++  m_directionalDelay[0] = firstToSecond;
++  m_directionalDelay[1] = secondToFirst;
++  m_useDirectionalDelays = true;
++}
++
+ Ptr<QbbNetDevice>
+ QbbChannel::GetSource (uint32_t i) const
+ {
+--- a/src/point-to-point/model/qbb-net-device.cc
++++ b/src/point-to-point/model/qbb-net-device.cc
+@@ -261,6 +261,7 @@
+ 
+ 		// std::cout << "Do QbbNetDevice::DoDispose() function " << std::endl;
+ 
++		m_channel = nullptr;
+ 		PointToPointNetDevice::DoDispose();
+ 	}
+ 
+@@ -460,9 +461,11 @@
+ 		m_paused[qIndex] = false;
+ 		NS_LOG_INFO("Node " << m_node->GetId() << " dev " << m_ifIndex << " queue " << qIndex <<
+ 			" resumed at " << Simulator::Now().GetSeconds());
+-		Ptr<RdmaQueuePair> lastQp = m_rdmaEQ->GetQp(qIndex);
+-		if(lastQp->nvls_enable == 1 && m_node->GetNodeType() == 2) SwitchAsHostSend(); 
+-		else DequeueAndTransmit();
++		// PFC identifies a hardware priority group, not an entry in the QP vector.
++		if (m_node->GetNodeType() == 2 && nvls_enable == 1)
++			SwitchAsHostSend();
++		else
++			DequeueAndTransmit();
+ 	}
+ 
+ 	void
+@@ -535,6 +538,7 @@
+ 	}
+ 
+ 	void QbbNetDevice::SendPfc(uint32_t qIndex, uint32_t type){
++		if (!m_qbbEnabled) return;
+ 		Ptr<Packet> p = Create<Packet>(0);
+ 		PauseHeader pauseh((type == 0 ? m_pausetime : 0), m_queue->GetNBytes(qIndex), qIndex);
+ 		p->AddHeader(pauseh);
+--- a/src/point-to-point/model/switch-node.cc
++++ b/src/point-to-point/model/switch-node.cc
+@@ -73,19 +73,22 @@
+ 
+ 	// pick one next hop based on hash
+ 	union {
+-		uint8_t u8[4+4+2+2];
+-		uint32_t u32[3];
+-	} buf;
++		uint8_t u8[16];
++		uint32_t u32[4];
++	} buf{};
+ 	buf.u32[0] = ch.sip;
+ 	buf.u32[1] = ch.dip;
+ 	if (ch.l3Prot == 0x6)
+ 		buf.u32[2] = ch.tcp.sport | ((uint32_t)ch.tcp.dport << 16);
+-	else if (ch.l3Prot == 0x11)
++	else if (ch.l3Prot == 0x11){
+ 		buf.u32[2] = ch.udp.sport | ((uint32_t)ch.udp.dport << 16);
+-	else if (ch.l3Prot == 0xFC || ch.l3Prot == 0xFD)
++		buf.u32[3] = ch.udp.pg;
++	}else if (ch.l3Prot == 0xFC || ch.l3Prot == 0xFD){
+ 		buf.u32[2] = ch.ack.sport | ((uint32_t)ch.ack.dport << 16);
+-
+-	uint32_t idx = EcmpHash(buf.u8, 12, m_ecmpSeed) % nexthops.size();
++		buf.u32[3] = ch.ack.pg;
++	}
++
++	uint32_t idx = EcmpHash(buf.u8, sizeof(buf.u8), m_ecmpSeed) % nexthops.size();
+ 	return nexthops[idx];
+ }
+ 
+@@ -222,7 +225,9 @@
+ 	if (1){
+ 		uint8_t* buf = p->GetBuffer();
+ 		if (buf[PppHeader::GetStaticSize() + 9] == 0x11){ // udp packet
+-			IntHeader *ih = (IntHeader*)&buf[PppHeader::GetStaticSize() + 20 + 8 + 6]; // ppp, ip, udp, SeqTs, INT
++			const auto intOffset = PppHeader::GetStaticSize() + 20 +
++				CustomHeader::GetUdpHeaderSize() - IntHeader::GetStaticSize();
++			IntHeader *ih = (IntHeader*)&buf[intOffset];
+ 			Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(m_devices[ifIndex]);
+ 			if (m_ccMode == 3){ // HPCC
+ 				ih->PushHop(Simulator::Now().GetTimeStep(), m_txBytes[ifIndex], dev->GetQueue()->GetNBytesTotal(), dev->GetDataRate().GetBitRate());
+--- a/src/point-to-point/model/rdma-hw.cc
++++ b/src/point-to-point/model/rdma-hw.cc
+@@ -535,9 +535,6 @@
+ 			uint64_t goback_seq = seq / m_chunk * m_chunk;
+ 			qp->Acknowledge(goback_seq);
+ 		}
+-		if (qp->IsFinished()){
+-			QpComplete(qp);
+-		}
+ 	}
+ 	if (ch.l3Prot == 0xFD) // NACK
+ 		RecoverQueue(qp);
+@@ -559,6 +556,10 @@
+ 		HandleAckDctcp(qp, p, ch);
+ 	}else if (m_cc_mode == 10){
+ 		HandleAckHpPint(qp, p, ch);
++	}
++	// Cancel congestion-control timers after all feedback from the final ACK.
++	if (qp->IsFinished()){
++		QpComplete(qp);
+ 	}
+ 	uint32_t sip = ch.sip;
+ 	uint32_t sid = (sip >> 8) & 0xffff;

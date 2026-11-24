@@ -43,6 +43,6 @@
       "prefill_requests_per_rank": 16,
       "decode_requests_per_rank": 16
     },
-    "compute_profile": "../../profiles/compute/qwen3-235b-h20-bf16.json"
+    "compute_profile": "../../profiles/compute/qwen3-235b-a800-bf16.json"
   }
 }

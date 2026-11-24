@@ -79,6 +79,9 @@ case "$1" in
     if [ "$2" = "flowsim" ]; then
         shift 2
         "${SCRIPT_DIR}/build_flowsim.sh" "$@"
+    elif [ "$2" = "ns3_bridge" ]; then
+        shift 2
+        "${SCRIPT_DIR}/build_ns3_bridge.sh" "$@"
     else
         compile "$2"
     fi;;

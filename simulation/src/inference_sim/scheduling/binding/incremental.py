@@ -8,6 +8,8 @@ from itertools import groupby
 from math import ceil
 
 from ...contracts import dtype_nbytes
+from ...execution.experts import expected_ep_factors
+from ...execution.profile import MeasuredComputeProfile
 
 
 def serialization_ns(nbytes, bandwidth_milli):
@@ -191,17 +193,32 @@ class WindowProjection:
     def _layer(self, name, rank, phase, tokens, context, moe):
         key = name, rank, phase, tokens, context, moe
         if key not in self.costs:
-            profile = self.pipeline.runtimes[name].executor.profile
+            runtime = self.pipeline.runtimes[name]
+            profile = runtime.executor.profile
+            ep_size = runtime.instance.parallel.ep
             attention = profile.segment_ns("attention", tokens, phase=phase, context_tokens=context)
             assignments = tokens
             communication = 0
-            if moe:
-                config = self.pipeline.model.moe
-                assignments = tokens * config.top_k
-                communication = self.model.ep(name, rank, assignments)
-                assignments = ceil(assignments / self.pipeline.runtimes[name].instance.parallel.ep)
-            mlp = profile.segment_ns("mlp", assignments)
-            self.costs[key] = attention, attention + mlp + communication
+            config = self.pipeline.model.moe if moe else None
+            if config is not None:
+                raw_assignments = tokens * config.top_k
+                dedup_factor, skew_factor = expected_ep_factors(config, ep_size)
+                comm_assignments = max(1, round(raw_assignments * dedup_factor))
+                communication = self.model.ep(name, rank, comm_assignments)
+                assignments = ceil((raw_assignments / ep_size) * skew_factor)
+            if (config is not None and ep_size > 1
+                    and isinstance(profile, MeasuredComputeProfile)):
+                mlp = profile.expert_rank_ns(
+                    assignments, experts_per_rank=config.experts // ep_size, ep_size=ep_size,
+                )
+            else:
+                mlp = profile.segment_ns("mlp", assignments)
+            router = 0
+            combine_post = 0
+            if config is not None and ep_size > 1:
+                router = profile.aux_op_ns("post_norm_and_router", tokens)
+                combine_post = profile.aux_op_ns("ep_combine_post", tokens)
+            self.costs[key] = attention, attention + router + mlp + communication + combine_post
         return self.costs[key]
 
     def prefill(self, name, rank, request, dispatch, *, record=None):
@@ -230,9 +247,16 @@ class WindowProjection:
             rounds = (request.prompt_tokens + chunk_limit - 1) // chunk_limit
             extra_layer_ns = ceil(shared_work / (rounds * len(runtime.layers)))
         releases = []
+        profile = runtime.executor.profile
+        has_first_layer = runtime.layers[0] == 0
+        has_last_layer = runtime.layers[-1] == self.pipeline.model.num_layers - 1
         while offset < request.prompt_tokens:
             tokens = active_tokens or min(chunk_limit, request.prompt_tokens - offset)
             nbytes = self.pipeline.geometry.layer_shard_bytes(tokens)
+            if done == 0 and has_first_layer:
+                emb = profile.aux_op_ns("embedding", tokens)
+                at += emb
+                service += emb
             for moe, layers in self.model.layer_runs[name]:
                 attention, layer_ns = self._layer(name, rank, "prefill", tokens, offset + tokens, moe)
                 computing = layers - min(done, layers)
@@ -250,6 +274,10 @@ class WindowProjection:
                 at += computing * layer_ns
                 done = max(0, done - layers)
                 written = max(0, written - layers)
+            if offset + tokens >= request.prompt_tokens and has_last_layer:
+                lm = profile.aux_op_ns("lm_head", 1)
+                at += lm
+                service += lm
             if active_tokens:
                 running_end = at
                 at = max(at, self.prefill_rounds[name])
@@ -261,8 +289,15 @@ class WindowProjection:
         return PrefillWork(at, running_end, service, shared, tuple(releases))
 
     def decode_step(self, name, rank, context):
-        return sum(count * self._layer(name, rank, "decode", 1, context, moe)[1]
-                   for moe, count in self.model.layer_runs[name])
+        runtime = self.pipeline.runtimes[name]
+        profile = runtime.executor.profile
+        total = sum(count * self._layer(name, rank, "decode", 1, context, moe)[1]
+                    for moe, count in self.model.layer_runs[name])
+        if runtime.layers[0] == 0:
+            total += profile.aux_op_ns("embedding", 1)
+        if runtime.layers[-1] == self.pipeline.model.num_layers - 1:
+            total += profile.aux_op_ns("lm_head", 1)
+        return total
 
     def _transfer(self, path, release, spacing, count, nbytes, updates):
         start = release

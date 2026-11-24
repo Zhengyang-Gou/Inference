@@ -985,6 +985,9 @@ def build_layout(bundle: ScenarioBundle, *, version: int = 1) -> ClusterLayout:
         pairs = {(src, dst) for src, dst, _, _ in transfers}
         for src, dst in pairs:
             src_map, dst_map = instances[instance_id(src)], instances[instance_id(dst)]
+            if len(src_map.gpus) != len(dst_map.gpus):
+                # The explicit bindings above validate KV paths for asymmetric deployments.
+                continue
             for index, (left, right) in enumerate(zip(src_map.gpus, dst_map.gpus, strict=True)):
                 if not fabric.hops(left.value, right.value):
                     diagnostics.append(_diag(ErrorCode.CLUSTER_UNREACHABLE, f"cluster.kv.ep{index}",

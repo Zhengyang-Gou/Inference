@@ -1,11 +1,14 @@
 # 计算性能数据
 
-- `linear-synthetic.json` 提供可手算的依赖测试数据，Attention 为 1000 ns + 250 ns/token，MLP 为 2000 ns + 500 ns/token。
-- `qwen3-235b-a5000-bf16.json` 来自 RTX A5000 的 BF16 算子实测。Prefill Attention 按 prompt 长度查询，单 token Decode Attention 按包含当前 token 的上下文长度查询，专家 MLP 按最忙 rank 上的专家分配次数查询。表内使用线性插值。覆盖 Prefill 1～32,768 token、Decode 上下文 1～65,536 token、专家分配 1～8,192 次。超过测量区间的参数会提示错误。
-- `qwen3-235b-h20-bf16.json` 是 Qwen3 64 GPU 场景的默认 `MeasuredComputeProfile`。来源标为 `hardware_calibrated`，使用 H20 96 GB 的 BF16 稠密峰值 148 TFLOP/s 和 HBM 峰值 4.0 TB/s。[H20 规格](https://www.jygpu.com/article/707.html) · [MegaScale-Infer 表 3](https://arxiv.org/html/2504.02263v1#S4.T3) · [Qwen3 模型配置](https://huggingface.co/Qwen/Qwen3-235B-A22B/blob/main/config.json)
-  - 每个算子取 `max(FLOPs / 算力, HBM 字节 / 带宽)` 并向上取整到纳秒。每个 Attention rank 的 QKV 投影和输出投影分别按整批计费。Attention 核心按每个请求的因果查询对和实际 KV 长度计费，包含 chunked Prefill 的已缓存前缀和 Decode 的当前 token。
-  - 专家 MLP 按各 rank 的分配次数计算 gate/up 和 down 投影 FLOPs，按该轮触达的不同专家计算权重字节，取最慢 rank 的时间。相同专家在同一轮的多次分配共享权重读取。
-  - 这是使用规格峰值和理想算子内复用的解析估计。模型假设权重从 HBM 读取，未单独估算 kernel launch、归一化、RoPE、softmax 或 SwiGLU 逐元素开销。旧 `vidur-h20` 快照应配合原运行的源码版本复现。
-- Qwen3 场景在 `run.compute_profile` 指定默认 profile。CLI 的 `--profile` 可以覆盖该路径。计算数据均排除通信时间，网络由 flowSim 单独计费。
+- `linear-synthetic.json` 提供可手算的依赖测试数据（仅用于 Stage A/C/K 单元测试），Attention 为 1000 ns + 250 ns/token，MLP 为 2000 ns + 500 ns/token。
+- `qwen3-235b-a800-bf16.json` 是 Qwen3 64 GPU 场景的默认 `MeasuredComputeProfile`，全部来自单张 NVIDIA A800-SXM4-80GB（SM80，PyTorch 2.12.1 + CUDA 13.0）的 BF16 TP1 CUDA-event 实测中位数。核心 1D 与批量表来自 [稳频超精细测量](../../tests/2026-11-24_14-33-46/results/measurements_ultrafine.json)，分块 Prefill、多档 EP 与辅助算子表来自 [全量测量](../../tests/2026-11-24_14-20-14/results/measurements_full.json)。
+  - 一维核心表：`attention_prefill`（1～65,536，103 点）、`attention_decode`（1～131,072，93 点）、`experts`（EP32，1～32,768，140 点）。
+  - `batched_decode_2d`：按 `batch_size`（1～128）与批内最长 `context_tokens`（128～131,072）双线性插值；上下文低于 128 时按下界夹紧。
+  - `batched_prefill_2d`：按 `batch_size`（1～8）与等效 `seq_len`（128～4,096）双线性插值；长度低于 128 时与 `attention_prefill[bs]` 间平滑插值。
+  - `chunked_prefill_2d`：按 `chunk_len`（128～8,192）与 `prefix_len`（0～49,152）双线性插值；带前缀且分块长度低于 128 的尾块在 `(1, attention_decode[prefix+1])` 与二维最小分块点间平滑插值。
+  - `experts_by_local_count`：按每 rank 本地专家数（1、2、8、16、32、64，叠加默认 EP32=4）选表，支持 EP2～EP128 任意部署。
+  - 辅助算子表：`embedding`、`post_norm_and_router`、`ep_combine_post` 与 `lm_head`，均为按 token 数升序的实测曲线。
+- `deepseek-v3-a800-bf16.json` 来自同一张 NVIDIA A800-SXM4-80GB 的 DeepSeek-V3-671B BF16 实测（未吸收 MLA Prefill、矩阵吸收 MLA Decode、EP32 路由专家），完整测量见 [DeepSeek-V3 测量](../../tests/2026-11-24_14-44-56/results/measurements_deepseek_v3.json)。
+- Qwen3 场景在 `run.compute_profile` 指定默认 profile，CLI 的 `--profile` 可覆盖。所有计算数据均不含网络通信，通信由 flowSim 或 ns-3 单独仿真。
 
-来源、适用条件和验收记录见 [数据清单](../manifest.json) 和 [计算校准报告](../../tests/2026-11-18_14-24-11/report.md)。
+数据清单见 [manifest.json](../manifest.json)。

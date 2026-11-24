@@ -1,0 +1,220 @@
+{
+  "kind": "deployment",
+  "schema_version": 1,
+  "id": "pd-6p2d-ep8-ep16-qwen3-235b",
+  "source": {
+    "type": "synthetic",
+    "reference": "64 GPU 6P(6xEP8 intra-node) + 2D(1xEP16 cross-leaf) deployment on leaf-spine-64gpu"
+  },
+  "instances": [
+    {
+      "id": "prefill0",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 8,
+        "tp": 1,
+        "pp": 1,
+        "dp": 8,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "p0",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prefill1",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 8,
+        "tp": 1,
+        "pp": 1,
+        "dp": 8,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "p1",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prefill2",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 8,
+        "tp": 1,
+        "pp": 1,
+        "dp": 8,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "p2",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prefill3",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 8,
+        "tp": 1,
+        "pp": 1,
+        "dp": 8,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "d2",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prefill4",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 8,
+        "tp": 1,
+        "pp": 1,
+        "dp": 8,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "p3",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prefill5",
+      "role": "prefill",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 8,
+        "tp": 1,
+        "pp": 1,
+        "dp": 8,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "d3",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decode0",
+      "role": "decode",
+      "model": "qwen3-235b-a22b",
+      "topology": "leaf-spine-64gpu",
+      "parallel": {
+        "ep": 16,
+        "tp": 1,
+        "pp": 1,
+        "dp": 16,
+        "shared_attention_ep": true
+      },
+      "placement": [
+        {
+          "node": "d0",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "node": "d1",
+          "gpus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        }
+      ]
+    }
+  ]
+}
