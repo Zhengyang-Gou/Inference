@@ -1,0 +1,52 @@
+--- a/src/network/utils/broadcom-egress-queue.cc
++++ b/src/network/utils/broadcom-egress-queue.cc
+@@ -82 +82,4 @@
+-			m_queues[qIndex]->Enqueue(p);
++			if (qIndex != 0 && enqueueData)
++                enqueueData(p, qIndex);
++            else
++                m_queues[qIndex]->Enqueue(p);
+@@ -110 +113 @@
+-				if (!paused[qIndex] && m_queues[qIndex]->GetNPackets() > 0)
++				if (!paused[qIndex] && m_bytesInQueue[qIndex] > 0)
+@@ -116 +119 @@
+-		Ptr<Packet> p = m_queues[qIndex]->Dequeue();
++		Ptr<Packet> p = qIndex != 0 && dequeueData ? dequeueData(qIndex) : m_queues[qIndex]->Dequeue();
+--- a/src/network/utils/broadcom-egress-queue.h
++++ b/src/network/utils/broadcom-egress-queue.h
+@@ -22,0 +23 @@
++#include <functional>
+@@ -43,0 +45,3 @@
++        // Optional data-PG discipline. MMU, PFC and trace accounting stay in BEgressQueue.
++        std::function<void(Ptr<Packet>, uint32_t)> enqueueData;
++        std::function<Ptr<Packet>(uint32_t)> dequeueData;
+--- a/src/point-to-point/model/qbb-net-device.cc
++++ b/src/point-to-point/model/qbb-net-device.cc
+@@ -102,0 +103,2 @@
++        uint16_t bestPg = UINT16_MAX;
++        long double bestTag = 0;
+@@ -119,2 +121,12 @@
+-				res = idx;
+-				break;
++                if (!serviceTag) {
++                    res = idx;
++                    break;
++                }
++                if (qp->m_pg <= bestPg) {
++                    const long double tag = serviceTag(qp);
++                    if (qp->m_pg < bestPg || tag < bestTag) {
++                        res = idx;
++                        bestPg = qp->m_pg;
++                        bestTag = tag;
++                    }
++                }
+--- a/src/point-to-point/model/qbb-net-device.h
++++ b/src/point-to-point/model/qbb-net-device.h
+@@ -32,0 +33 @@
++#include <functional>
+@@ -50,0 +52 @@
++    std::function<long double(Ptr<RdmaQueuePair>)> serviceTag;
+--- a/src/point-to-point/model/switch-node.h
++++ b/src/point-to-point/model/switch-node.h
+@@ -43,0 +44 @@
++	int LookupDataPort(CustomHeader& ch) { return GetOutDev(nullptr, ch); }

@@ -209,6 +209,12 @@ typedef struct fs_ns3_config {
   uint32_t reserved;              // must be 0
 } fs_ns3_config;
 
+// Path arrays are engine-owned and valid until destroy. KV reserve claims the next source port.
+FS_API fs_status fs_ns3_flow_path(fs_engine* engine, uint64_t id, const uint32_t** nodes,
+                           size_t* count, uint64_t* start_ns);
+FS_API fs_status fs_ns3_kv_path(fs_engine* engine, uint32_t src, uint32_t dst, uint8_t reserve,
+                         const uint32_t** nodes, size_t* count);
+
 FS_API fs_status fs_engine_set_ns3_config(fs_engine* engine, const fs_ns3_config* config);
 
 #ifdef __cplusplus

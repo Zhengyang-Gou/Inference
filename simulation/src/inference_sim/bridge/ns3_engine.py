@@ -9,7 +9,7 @@ from typing import Callable, Mapping, Sequence
 
 from ..contracts import Diagnostic, ErrorCode, SimulationError
 from .bandwidth import BandwidthPolicy
-from .engine import FS_OK, UINT32_MAX, BridgeError, FlowBatchError, FlowEngine, _FlowCompletion, _FlowSpec, _integer
+from .engine import FS_OK, UINT32_MAX, BridgeError, FlowBatchError, FlowEngine, _FlowCompletion, _FlowSpec, _integer, _link_obs_to_dict
 
 
 NS3_CC_MODES: Mapping[str, int] = {
@@ -91,7 +91,7 @@ class Ns3PacketEngine(FlowEngine):
         completion_sink: Callable[[int, int], None] | None = None,
         bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
         kv_isolated_plane: bool = False,
-        ns3_config: Ns3Config = Ns3Config(),
+        ns3_config: Ns3Config | None = None,
         fast_step: bool = True,
     ) -> None:
         super().__init__(
@@ -100,6 +100,8 @@ class Ns3PacketEngine(FlowEngine):
             bandwidth_policy=_PacketBandwidthPolicy(**bandwidth_policy.to_document()),
             kv_isolated_plane=kv_isolated_plane,
         )
+        if ns3_config is None:
+            ns3_config = Ns3Config(ep_priority_group=1 if bandwidth_policy.mode == "ep_priority" else 3)
         self.ns3_config = ns3_config
         self.fast_step = fast_step
         try:
@@ -120,10 +122,59 @@ class Ns3PacketEngine(FlowEngine):
                     ctypes.POINTER(ctypes.POINTER(_FlowCompletion)), ctypes.POINTER(ctypes.c_size_t),
                     ctypes.POINTER(ctypes.c_uint64), ctypes.POINTER(ctypes.c_uint8),
                 ]
+            self._path_nodes = ctypes.POINTER(ctypes.c_uint32)()
+            self._path_count = ctypes.c_size_t()
+            self._start_ns = ctypes.c_uint64()
+            path_out = [ctypes.POINTER(type(self._path_nodes)), ctypes.POINTER(ctypes.c_size_t)]
+            try:
+                self._flow_path = self._lib.fs_ns3_flow_path
+                self._kv_path = self._lib.fs_ns3_kv_path
+            except AttributeError as error:
+                raise BridgeError("fs_ns3_flow_path", 2, f"rebuild the ns-3 bridge at {library_path}") from error
+            self._flow_path.argtypes = [ctypes.c_void_p, ctypes.c_uint64, *path_out,
+                                        ctypes.POINTER(ctypes.c_uint64)]
+            self._kv_path.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+                                      ctypes.c_uint8, *path_out]
+            self._logical_device = tuple(range(device_count))
+            if self._ep_map is not None:
+                logical = [0] * (device_count * 2)
+                for mapping in (self._ep_map, self._kv_map):
+                    for device, native in enumerate(mapping):
+                        logical[native] = device
+                self._logical_device = tuple(logical)
             self._reached_raw = ctypes.c_uint64()
         except Exception:
             self.destroy()
             raise
+
+    def _route(self) -> tuple[int, ...]:
+        return tuple(self._logical_device[node] for node in self._path_nodes[:self._path_count.value])
+
+    def flow_path(self, flow_id: int) -> tuple[tuple[int, ...], int]:
+        self._require_alive("fs_ns3_flow_path")
+        _integer(flow_id, 1, (1 << 64) - 1, "fs_ns3_flow_path", "flow_id")
+        self._check("fs_ns3_flow_path", self._flow_path(
+            self._handle, flow_id, ctypes.byref(self._path_nodes), ctypes.byref(self._path_count),
+            ctypes.byref(self._start_ns)))
+        return self._route(), self._start_ns.value
+
+    def kv_path(self, src: int, dst: int, *, reserve: bool = False) -> tuple[int, ...]:
+        self._require_alive("fs_ns3_kv_path")
+        _integer(src, 0, self.npu_count - 1, "fs_ns3_kv_path", "src")
+        _integer(dst, 0, self.npu_count - 1, "fs_ns3_kv_path", "dst")
+        if self._kv_map is not None:
+            src, dst = self._kv_map[src], self._kv_map[dst]
+        self._check("fs_ns3_kv_path", self._kv_path(self._handle, src, dst, reserve,
+                    ctypes.byref(self._path_nodes), ctypes.byref(self._path_count)))
+        return self._route()
+
+    def observe_plane(self, src: int, dst: int, *, kv: bool) -> dict:
+        if not kv or self._kv_map is None:
+            return self.observe_link(src, dst)
+        self._require_alive("fs_engine_observe_link")
+        self._check("fs_engine_observe_link", self._lib.fs_engine_observe_link(
+            self._handle, self._kv_map[src], self._kv_map[dst], ctypes.byref(self._obs_raw)))
+        return _link_obs_to_dict(self._obs_raw)
 
     def step_until_ns_batch(self, limit_ns: int) -> int:
         """Stop at the first completion tick at or before the supplied limit."""

@@ -67,14 +67,12 @@ def _ns3_overrides(args: argparse.Namespace) -> dict:
     return overrides
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = None):
     network_backend = getattr(args, "network_backend", "flowsim")
     predict = getattr(args, "predict", False)
     ns3_overrides = _ns3_overrides(args)
     if network_backend == "flowsim" and ns3_overrides:
         raise SystemExit("--ns3-* options require --network-backend ns3")
-    if network_backend == "ns3" and predict:
-        raise SystemExit("--predict uses the flowSim shadow engine and is not supported with --network-backend ns3")
 
     scenario_path = Path(args.scenario).resolve()
     run_dir = Path(args.run_dir).resolve()
@@ -109,8 +107,20 @@ def run(args: argparse.Namespace) -> int:
         profile_path = (scenario_path.parent / bundle.scenario.compute_profile).resolve()
     profile = _profile(profile_path)
 
-    bridge_lib = load_ns3_library(build_dir) if network_backend == "ns3" else load_default_library(build_dir)
-    planner_lib = load_planner_library(build_dir)
+    planner_root = build_dir
+    if network_backend == "ns3":
+        bridge_lib = load_ns3_library(build_dir)
+    else:
+        # The flow loader already accepts both layouts of an individual build.
+        # Also accept a parent holding the two independently built backends.
+        flow_root = build_dir
+        direct = ("libflowsim_bridge.so", "simai_flowsim/libflowsim_bridge.so")
+        if (build_dir / "flowsim").is_dir() and not any((build_dir / path).is_file() for path in direct):
+            flow_root = build_dir / "flowsim"
+        bridge_lib = load_default_library(flow_root)
+        if flow_root != build_dir and (bridge_lib.parent / "libsimccl_plan.so").is_file():
+            planner_root = bridge_lib.parent
+    planner_lib = load_planner_library(planner_root)
 
     try:
         bandwidth_policy = BandwidthPolicy(
@@ -137,6 +147,7 @@ def run(args: argparse.Namespace) -> int:
             raise SystemExit(str(error)) from error
         engine = Ns3PacketEngine(bridge_lib, ns3_config=ns3_config, **engine_args)
         backend_fields["ns3_config"] = ns3_config.to_document()
+        backend_fields["kv_isolated_plane"] = engine.kv_isolated_plane
     else:
         engine = FlowEngine(bridge_lib, **engine_args)
     if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
@@ -217,7 +228,11 @@ def run(args: argparse.Namespace) -> int:
     gate_policy = None
     observer = NetworkObserver(engine, layout)
     if summary_only:
-        compact_traffic = CompactTraffic(manager, observer, run_dir / "progress.json")
+        traffic_type = CompactTraffic
+        if network_backend == "ns3":
+            from .metrics.ns3_traffic import CompactPacketTraffic
+            traffic_type = CompactPacketTraffic
+        compact_traffic = traffic_type(manager, observer, run_dir / "progress.json")
     if gate_window:
         explicit_gate = bool(getattr(args, "gate_window_ns", None))
         gate_policy = GatePolicy(
@@ -226,8 +241,12 @@ def run(args: argparse.Namespace) -> int:
             collective_reserve_milli=args.gate_reserve_milli,
             max_concurrent_flows=args.gate_concurrency if explicit_gate else policy.kv_concurrency,
         )
-        gate = KvStartGate(observer, gate_policy, on_start=lambda block: None,
-                           collect_details=collect_kv_details)
+        gate_type, gate_observer = KvStartGate, observer
+        if network_backend == "ns3" and gate_mode == "fifo":
+            from .network.ns3_gate import PacketFifoGate, PacketGateObserver
+            gate_type, gate_observer = PacketFifoGate, PacketGateObserver(engine, layout)
+        gate = gate_type(gate_observer, gate_policy, on_start=lambda block: None,
+                         collect_details=collect_kv_details)
 
     pipeline = FixedBindingPipeline(
         clock=clock,
@@ -261,7 +280,7 @@ def run(args: argparse.Namespace) -> int:
     def make_predictor() -> LatencyPredictor:
         return LatencyPredictor(
             layout=layout, model=model, profile=profile,
-            prefill=prefill_instance, decode=decode_instance, build_dir=build_dir,
+            prefill=prefill_instance, decode=decode_instance, build_dir=planner_root,
             gate_policy=gate_policy, instances=instances if current_stage else None,
             kv_after_prefill=kv_after_prefill,
             kv_block_bytes=policy.kv_block_bytes,
@@ -363,7 +382,25 @@ def run(args: argparse.Namespace) -> int:
             pipeline.submit(spec)
 
     prediction = None
-    if predict:
+    if predict and network_backend == "ns3":
+        from .prediction import ns3_replay
+        snapshot = build_snapshot(clock, pipeline, observer, gate)
+        identity = snapshot["digest"], bundle.digest, profile.to_document()
+        if packet_forecast_identity is not None:
+            try:
+                if identity != packet_forecast_identity:
+                    raise RuntimeError("packet forecast initial state differs from the live run")
+                forecast = pipeline.run(max_clock_steps=max_clock_steps)
+                return ns3_replay.collect(snapshot, forecast, clock, geometry)
+            finally:
+                manager.close()
+                engine.destroy()
+        prediction, steps = ns3_replay.predict(args, identity)
+        write_json(run_dir / "predictions.json", {
+            "network_backend": "ns3", "snapshot": snapshot, "prediction": prediction.to_document(),
+            "shadow_runs": 1, "shadow_python_events": steps,
+        })
+    elif predict:
         predictor = make_predictor()
         candidates = [
             RequestPlan(
@@ -456,6 +493,9 @@ def run(args: argparse.Namespace) -> int:
             write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
     if summary_only:
         write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(clock.now_ns()))
+    elif stage_m and network_backend == "ns3":
+        from .metrics.ns3_traffic import PacketTraffic
+        PacketTraffic(engine, fabric).write_stage_m_details(run_dir / "results", manager.operations, runtimes)
     elif stage_m:
         write_stage_m_details(run_dir / "results", manager.operations, runtimes, fabric)
     if joint_binder is not None:

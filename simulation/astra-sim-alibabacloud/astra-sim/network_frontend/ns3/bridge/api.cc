@@ -1,4 +1,7 @@
 #include "api.h"
+#include "fair_queue.h"
+#include <array>
+#include <set>
 
 #include "ns3/boolean.h"
 #include "ns3/callback.h"
@@ -310,6 +313,21 @@ bool IsKvPacket(Ptr<const Packet> packet) {
   return packet->PeekPacketTag(tag);
 }
 
+class DataFlowTag final : public Tag {
+ public:
+  static TypeId GetTypeId() {
+    static TypeId type = TypeId("ns3::SimAiDataFlowTag").SetParent<Tag>();
+    return type;
+  }
+  TypeId GetInstanceTypeId() const override { return GetTypeId(); }
+  uint32_t GetSerializedSize() const override { return 8; }
+  void Serialize(TagBuffer b) const override { b.WriteU64(id); }
+  void Deserialize(TagBuffer b) override { id = b.ReadU64(); }
+  void Print(std::ostream& os) const override { os << id; }
+  uint64_t id = 0;
+};
+
+using packet_bridge::Group;
 using LinkKey = std::pair<uint32_t, uint32_t>;
 
 struct LinkSpec {
@@ -323,6 +341,11 @@ struct Port {
   uint64_t delay_ns;
   uint64_t kv_queued = 0;
   uint64_t kv_submitted = 0;
+  unsigned active_kv = 0;
+  struct Account { long double served; unsigned members; };
+  std::map<std::pair<uint16_t, Group>, Account> senders;
+  std::array<long double, 8> virtual_time{};
+  std::array<packet_bridge::FairQueue, 8> queues;
   bool transmitting = false;
   bool transmitting_kv = false;
 };
@@ -365,24 +388,37 @@ struct ActiveFlow {
   uint16_t sport = 0;
   uint32_t interface = 0;
   Ptr<RdmaQueuePair> qp;
+  Group group;
+  double weight;
+  uint16_t pg;
+  Port* first = nullptr;
+  uint64_t unscheduled = 0;  // bytes beyond the current 32-bit RDMA sequence space
+  uint64_t rtt = 0;
+  uint32_t window = 0;
 };
 
 struct SourcePorts {
   uint32_t next = 0;
   std::unordered_set<uint16_t> used;
 
-  uint16_t Acquire() {
+  uint16_t Peek() const {
+    uint32_t cursor = next;
     if (used.size() == kSourcePortCount) {
       throw BridgeError{FS_ERR_OVERFLOW, "all RDMA source ports are in use for this GPU pair"};
     }
     for (;;) {
-      const auto sport = static_cast<uint16_t>(kFirstSourcePort + next);
-      next = (next + 1) % kSourcePortCount;
-      if (used.insert(sport).second) {
+      const auto sport = static_cast<uint16_t>(kFirstSourcePort + cursor);
+      cursor = (cursor + 1) % kSourcePortCount;
+      if (!used.count(sport)) {
         return sport;
       }
     }
   }
+};
+
+struct RouteRecord {
+  const std::vector<uint32_t>* nodes;
+  uint64_t start_ns;
 };
 
 struct Snapshot {
@@ -413,12 +449,25 @@ struct fs_engine {
                 valid_pg(value.kv_low_priority_group),
             FS_ERR_ARGUMENT, "RDMA data priority groups must be in 1..7");
     settings = value;
+    explicit_groups_ = true;
   }
 
   void AddLink(const fs_link_spec& link);
   void Start();
   void Advance(uint64_t target, bool batch, bool stop_at_completion = false);
-  void Submit(const fs_flow_spec& flow, uint32_t traffic_class);
+  void Submit(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation = 0);
+  void SetPolicy(const fs_bandwidth_policy& value) {
+    policy = value;
+    if (!explicit_groups_) {
+      settings.ep_priority_group = value.mode == FS_BANDWIDTH_EP_PRIORITY ? 1 : settings.kv_priority_group;
+    }
+  }
+  const RouteRecord& Record(uint64_t id) const {
+    auto it = submitted_.find(id);
+    Require(it != submitted_.end(), FS_ERR_ARGUMENT, "unknown flow ID");
+    return it->second;
+  }
+  const std::vector<uint32_t>& KvPath(uint32_t src, uint32_t dst, bool reserve);
   Snapshot Observe(int32_t src, int32_t dst) const;
   fs_engine_stats Stats() const;
   void Shutdown();
@@ -443,9 +492,14 @@ struct fs_engine {
   void TagPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp);
   void OnQpComplete(Ptr<RdmaQueuePair> qp);
   void OnFlowFinished(uint64_t flow_id);
-  void SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class);
+  void SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation);
+  std::vector<uint32_t> DataPath(uint32_t src, uint32_t dst, uint16_t pg, uint16_t sport);
+  void StartSegment(uint64_t flow_id);
+  void OnSegmentFinished(uint64_t flow_id);
 
+  fs_bandwidth_policy policy{FS_BANDWIDTH_PER_FLOW, 0, 1, 1, 0};
   fs_ns3_config settings = kDefaultConfig;
+  bool explicit_groups_ = false;
   std::map<LinkKey, LinkSpec> pending_directed_links_;
   std::map<LinkKey, Port> ports_;
   std::vector<Ptr<Node>> nodes_;
@@ -453,7 +507,10 @@ struct fs_engine {
   std::vector<Ipv4Address> addresses_;
   std::vector<std::unordered_map<uint32_t, RouteMetrics>> routes_;
   std::map<LinkKey, SourcePorts> source_ports_;
-  std::unordered_set<uint64_t> submitted_ids_;
+  std::map<LinkKey, std::deque<uint16_t>> reserved_kv_ports_;
+  std::map<LinkKey, uint32_t> neighbor_;  // (node, output interface) -> peer
+  std::set<std::vector<uint32_t>> paths_;
+  std::unordered_map<uint64_t, RouteRecord> submitted_;
   std::unordered_map<uint64_t, ActiveFlow> active_;
   fs_engine_stats stats_{};
   bool batch_ = false;
@@ -518,12 +575,24 @@ void fs_engine::RegisterPort(uint32_t src, uint32_t dst, Ptr<QbbNetDevice> dev,
                              const LinkSpec& spec) {
   auto& port = ports_.emplace(LinkKey{src, dst},
                               Port{dev, spec.rate_bps / 8'000'000, spec.delay_ns}).first->second;
+  neighbor_[{src, dev->GetIfIndex()}] = dst;
   dev->TraceConnectWithoutContext("PhyTxBegin", MakeBoundCallback(&TxBegin, &port));
   dev->TraceConnectWithoutContext("PhyTxEnd", MakeBoundCallback(&TxEnd, &port));
   if (src >= config.npu_count) {
+    dev->GetQueue()->enqueueData = [this, &port](Ptr<Packet> packet, uint32_t pg) {
+      DataFlowTag tag;
+      Require(packet->PeekPacketTag(tag), FS_ERR_INTERNAL, "missing RDMA data classification");
+      const auto& flow = active_.at(tag.id);
+      port.queues[pg].Push(packet, flow.group, flow.weight);
+    };
+    dev->GetQueue()->dequeueData = [&port](uint32_t pg) { return port.queues[pg].Pop(); };
     dev->GetQueue()->TraceConnectWithoutContext("BeqEnqueue", MakeBoundCallback(&SwitchEnqueue, &port));
     dev->GetQueue()->TraceConnectWithoutContext("BeqDequeue", MakeBoundCallback(&SwitchDequeue, &port));
   } else {
+    dev->m_rdmaEQ->serviceTag = [this, &port](Ptr<RdmaQueuePair> qp) {
+      const auto& flow = active_.at(qp->GetTag());
+      return std::max(port.virtual_time[flow.pg], port.senders.at({flow.pg, flow.group}).served);
+    };
     dev->TraceConnectWithoutContext("RdmaQpDequeue", MakeCallback(&fs_engine::TagPacket, this));
   }
 }
@@ -733,22 +802,60 @@ uint16_t fs_engine::PriorityGroup(uint32_t traffic_class) const {
   return 3;
 }
 
-void fs_engine::Submit(const fs_flow_spec& flow, uint32_t traffic_class) {
+// Ask the installed RDMA and switch tables for the very same tuple the wire uses.
+std::vector<uint32_t> fs_engine::DataPath(uint32_t src, uint32_t dst, uint16_t pg, uint16_t sport) {
+  std::vector<uint32_t> nodes{src};
+  if (src == dst) return nodes;
+  auto probe = CreateObject<RdmaQueuePair>(pg, addresses_[src], addresses_[dst], sport, kDestinationPort);
+  probe->SetSrc(src);
+  probe->SetDest(dst);
+  auto port = hosts_[src]->m_rdma->GetNicIdxOfQp(probe);
+  CustomHeader header;
+  header.l3Prot = 0x11;
+  header.sip = addresses_[src].Get();
+  header.dip = addresses_[dst].Get();
+  header.udp.sport = sport;
+  header.udp.dport = kDestinationPort;
+  header.udp.pg = pg;
+  for (;;) {
+    uint32_t next = neighbor_.at({nodes.back(), port});
+    nodes.push_back(next);
+    if (next == dst) return nodes;
+    port = StaticCast<SwitchNode>(nodes_[next])->LookupDataPort(header);
+  }
+}
+
+const std::vector<uint32_t>& fs_engine::KvPath(uint32_t src, uint32_t dst, bool reserve) {
+  Require(src < config.npu_count && dst < config.npu_count &&
+              (src == dst || (routes_[src].count(dst) && routes_[dst].count(src))),
+          FS_ERR_ROUTE, "no RDMA path for KV admission");
+  auto& ports = source_ports_[{src, dst}];
+  const auto sport = ports.Peek();
+  const auto& path = *paths_.insert(DataPath(src, dst, settings.kv_priority_group, sport)).first;
+  if (reserve && src != dst) {
+    reserved_kv_ports_[{src, dst}].push_back(sport);
+    ports.used.insert(sport);
+    ports.next = (sport - kFirstSourcePort + 1) % kSourcePortCount;
+  }
+  return path;
+}
+
+void fs_engine::Submit(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation) {
   try {
-    SubmitOne(flow, traffic_class);
+    SubmitOne(flow, traffic_class, operation);
   } catch (...) {
     ++stats_.failed_submits;
     throw;
   }
 }
 
-void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
+void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation) {
   const auto [flow_id, src, dst, bytes, tag, reserved] = flow;
   Require(flow_id != 0 && src < config.npu_count && dst < config.npu_count &&
-              bytes > 0 && reserved == 0,
+              reserved == 0,
           FS_ERR_ARGUMENT, "invalid flow ID, endpoints, byte count, or reserved field");
   Require(bytes <= kMaxFlowBytes, FS_ERR_OVERFLOW, "flow exceeds the ABI v1 byte limit");
-  if (submitted_ids_.count(flow_id)) {
+  if (submitted_.count(flow_id)) {
     ++stats_.duplicate_flow_attempts;
     throw BridgeError{FS_ERR_DUPLICATE_FLOW, "flow ID has already been submitted"};
   }
@@ -770,41 +877,73 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
     const auto bdp = static_cast<WideUInt>(rtt) * forward->second.bottleneck_bps / kBitsPerByteTimesGiga;
     window = static_cast<uint32_t>(std::clamp<WideUInt>(bdp, settings.packet_payload_bytes, UINT32_MAX));
     source_ports = &source_ports_[{src, dst}];
-    sport = source_ports->Acquire();
+    auto reserved_port = reserved_kv_ports_.find({src, dst});
+    if (traffic_class == FS_TRAFFIC_KV && reserved_port != reserved_kv_ports_.end()) {
+      sport = reserved_port->second.front();
+      reserved_port->second.pop_front();
+      if (reserved_port->second.empty()) reserved_kv_ports_.erase(reserved_port);
+    } else {
+      sport = source_ports->Peek();
+      source_ports->used.insert(sport);
+      source_ports->next = (sport - kFirstSourcePort + 1) % kSourcePortCount;
+    }
   }
 
   bool touched_native = false;
   try {
-    submitted_ids_.insert(flow_id);
-    auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, bytes, is_kv, sport, 0, nullptr})
-                     .first->second;
-    if (src == dst) {
-      Simulator::ScheduleNow(&fs_engine::OnFlowFinished, this, flow_id);
-    } else {
-      auto hw = hosts_[src]->m_rdma;
-      const auto finish = MakeBoundCallback(
-          +[](fs_engine* engine, uint64_t id) { engine->OnFlowFinished(id); }, this, flow_id);
-      touched_native = true;
-      hw->AddQueuePair(src, dst, flow_id, bytes, pg, addresses_[src], addresses_[dst],
-                       sport, kDestinationPort, window, rtt, finish, MakeNullCallback<void>());
-      info.qp = hw->GetQp(addresses_[dst].Get(), sport, pg);
-      Require(info.qp != nullptr, FS_ERR_INTERNAL, "RDMA did not register the queue pair");
-      info.interface = hw->GetNicIdxOfQp(info.qp);
-      if (is_kv) {
-        for (auto it = ports_.lower_bound({src, 0}); it != ports_.end() && it->first.first == src; ++it) {
-          if (it->second.device->GetIfIndex() == info.interface) {
-            it->second.kv_submitted += bytes;
-            break;
-          }
+    const auto& path = *paths_.insert(DataPath(src, dst, pg, sport)).first;
+    uint64_t delay = 0;
+    if (bytes && operation && policy.kv_queue_delay_ns) {
+      for (size_t i = 1; i < path.size(); ++i) {
+        if (ports_.at({path[i - 1], path[i]}).active_kv) {
+          delay = policy.kv_queue_delay_ns;
+          break;
         }
       }
+    }
+    submitted_.emplace(flow_id, RouteRecord{&path, AddTime(Now(), delay)});
+    Group group{FS_TRAFFIC_DEFAULT, flow_id};
+    double weight = 1;
+    if (policy.mode == FS_BANDWIDTH_CLASS_FAIR) {
+      if (is_kv) {
+        group = {FS_TRAFFIC_KV, (uint64_t{src} << 32) | dst};
+        weight = policy.kv_weight;
+      } else if (operation) {
+        group = {FS_TRAFFIC_EP, operation};
+        weight = policy.ep_weight;
+      }
+    }
+    auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, bytes, is_kv, sport, 0,
+                                nullptr, group, weight, pg}).first->second;
+    if (src == dst || !bytes) {
+      uint64_t latency = 0;
+      for (size_t i = 1; i < path.size(); ++i) {
+        latency = AddTime(latency, ports_.at({path[i - 1], path[i]}).delay_ns);
+      }
+      AddTime(Now(), latency);
+      Simulator::Schedule(TimeStep(latency), &fs_engine::OnFlowFinished, this, flow_id);
+    } else {
+      touched_native = true;
+      auto& first = ports_.at({src, path[1]});
+      info.first = &first;
+      info.interface = first.device->GetIfIndex();
+      ++first.senders.try_emplace({pg, group}, Port::Account{first.virtual_time[pg], 0}).first->second.members;
+      info.unscheduled = bytes;
+      info.rtt = rtt;
+      info.window = window;
+      if (is_kv) {
+        first.kv_submitted += bytes;
+        for (size_t i = 1; i < path.size(); ++i) ++ports_.at({path[i - 1], path[i]}).active_kv;
+      }
+      if (delay) Simulator::Schedule(TimeStep(delay), &fs_engine::StartSegment, this, flow_id);
+      else StartSegment(flow_id);
     }
   } catch (...) {
     if (source_ports) {
       source_ports->used.erase(sport);
     }
     active_.erase(flow_id);
-    submitted_ids_.erase(flow_id);
+    submitted_.erase(flow_id);
     failed = touched_native;
     throw;
   }
@@ -812,8 +951,42 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
   stats_.bytes_submitted += bytes;
 }
 
+// Keep 32-bit wire sequence/ACK numbers within one QP. The application sees
+// one submission, one route and one completion even for a multi-GiB transfer.
+void fs_engine::StartSegment(uint64_t flow_id) {
+  auto& f = active_.at(flow_id);
+  const auto bytes = std::min<uint64_t>(f.unscheduled, uint64_t{1} << 30);
+  f.unscheduled -= bytes;
+  auto hw = hosts_[f.src]->m_rdma;
+  auto done = MakeBoundCallback(+[](fs_engine* e, uint64_t id) { e->OnSegmentFinished(id); }, this, flow_id);
+  hw->AddQueuePair(f.src, f.dst, flow_id, bytes, f.pg, addresses_[f.src], addresses_[f.dst],
+                   f.sport, kDestinationPort, f.window, f.rtt, done, MakeNullCallback<void>());
+  f.qp = hw->GetQp(addresses_[f.dst].Get(), f.sport, f.pg);
+  Require(f.qp != nullptr, FS_ERR_INTERNAL, "RDMA did not register the queue pair");
+}
+
+void fs_engine::OnSegmentFinished(uint64_t flow_id) {
+  auto& flow = active_.at(flow_id);
+  if (flow.unscheduled) {
+    // The old sender QP is removed after this callback returns.
+    flow.qp = nullptr;
+    Simulator::ScheduleNow(&fs_engine::StartSegment, this, flow_id);
+  } else {
+    OnFlowFinished(flow_id);
+  }
+}
+
 void fs_engine::TagPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp) {
-  if (const auto flow = active_.find(qp->GetTag()); flow != active_.end() && flow->second.is_kv) {
+  DataFlowTag tag;
+  tag.id = qp->GetTag();
+  packet->AddPacketTag(tag);
+  const auto& flow = active_.at(tag.id);
+  auto& port = *flow.first;
+  auto& served = port.senders.at({flow.pg, flow.group}).served;
+  auto& time = port.virtual_time[flow.pg];
+  time = std::max(time, served);
+  served = time + static_cast<long double>(packet->GetSize()) / flow.weight;
+  if (flow.is_kv) {
     packet->AddPacketTag(KvPacketTag());
   }
 }
@@ -828,6 +1001,16 @@ void fs_engine::OnFlowFinished(uint64_t flow_id) {
   Require(flow != active_.end(), FS_ERR_INTERNAL, "unexpected RDMA completion");
   if (flow->second.src != flow->second.dst) {
     source_ports_.at({flow->second.src, flow->second.dst}).used.erase(flow->second.sport);
+  }
+  const auto& f = flow->second;
+  if (f.first) {
+    auto& accounts = f.first->senders;
+    auto it = accounts.find({f.pg, f.group});
+    if (--it->second.members == 0) accounts.erase(it);
+    if (f.is_kv) {
+      const auto& path = *Record(flow_id).nodes;
+      for (size_t i = 1; i < path.size(); ++i) --ports_.at({path[i - 1], path[i]}).active_kv;
+    }
   }
   active_.erase(flow);
   ++stats_.completed;
@@ -893,8 +1076,8 @@ Snapshot fs_engine::Observe(int32_t src, int32_t dst) const {
     kv.pending_non_kv_bytes = link.in_flight_bytes - port.kv_queued;
   } else {
     for (const auto& [id, flow] : active_) {
-      if (flow.src == static_cast<uint32_t>(src) && flow.qp && flow.interface == interface) {
-        const uint64_t remaining = flow.qp->GetBytesLeft();
+      if (flow.src == static_cast<uint32_t>(src) && flow.first && flow.interface == interface) {
+        const uint64_t remaining = flow.unscheduled + (flow.qp ? flow.qp->GetBytesLeft() : 0);
         ++link.active_flows;
         link.in_flight_bytes += remaining;
         (flow.is_kv ? kv.remaining_kv_bytes : kv.pending_non_kv_bytes) += remaining;
@@ -964,14 +1147,18 @@ fs_engine& Engine(fs_engine* engine, EngineState state) {
 }
 
 fs_status SubmitBatch(fs_engine* engine, const fs_flow_spec* flows, size_t count,
-                      uint32_t traffic_class, size_t* accepted) {
+                      uint32_t traffic_class, size_t* accepted, uint64_t operation = 0) {
   return Api([&] {
     Require(accepted, FS_ERR_ARGUMENT, "accepted count is required");
     *accepted = 0;
     Require(count == 0 || flows, FS_ERR_ARGUMENT, "flow array is required");
     auto& target = Engine(engine, EngineState::Running);
+    Require(traffic_class <= FS_TRAFFIC_EP || (traffic_class >= 10 && traffic_class <= 17),
+            FS_ERR_ARGUMENT, "unknown packet traffic class");
+    Require((traffic_class == FS_TRAFFIC_EP) == (operation != 0),
+            FS_ERR_ARGUMENT, "invalid EP operation ID");
     while (*accepted < count) {
-      target.Submit(flows[*accepted], traffic_class);
+      target.Submit(flows[*accepted], traffic_class, operation);
       ++*accepted;
     }
   });
@@ -1061,13 +1248,33 @@ fs_status fs_engine_add_link(fs_engine* engine, const fs_link_spec* link) {
 
 fs_status fs_engine_set_bandwidth_policy(fs_engine* engine, const fs_bandwidth_policy* policy) {
   return Api([&] {
-    Engine(engine, EngineState::Setup);
+    auto& target = Engine(engine, EngineState::Setup);
     Require(policy && policy->mode <= FS_BANDWIDTH_EP_PRIORITY && policy->reserved == 0 &&
                 std::isfinite(policy->ep_weight) && policy->ep_weight > 0 &&
                 std::isfinite(policy->kv_weight) && policy->kv_weight > 0,
             FS_ERR_ARGUMENT, "invalid bandwidth policy");
-    // All modes use hardware PGs; flow-level weights and startup delays
-    // do not affect the Qbb packet scheduler.
+    target.SetPolicy(*policy);
+  });
+}
+
+fs_status fs_ns3_flow_path(fs_engine* engine, uint64_t id, const uint32_t** nodes,
+                           size_t* count, uint64_t* start_ns) {
+  return Api([&] {
+    Require(nodes && count && start_ns, FS_ERR_ARGUMENT, "path outputs are required");
+    const auto& route = Engine(engine, EngineState::Running).Record(id);
+    *nodes = route.nodes->data();
+    *count = route.nodes->size();
+    *start_ns = route.start_ns;
+  });
+}
+
+fs_status fs_ns3_kv_path(fs_engine* engine, uint32_t src, uint32_t dst, uint8_t reserve,
+                         const uint32_t** nodes, size_t* count) {
+  return Api([&] {
+    Require(nodes && count && reserve <= 1, FS_ERR_ARGUMENT, "invalid KV path request");
+    const auto& route = Engine(engine, EngineState::Running).KvPath(src, dst, reserve);
+    *nodes = route.data();
+    *count = route.size();
   });
 }
 
@@ -1135,8 +1342,8 @@ fs_status fs_flow_submit_batch(fs_engine* engine, const fs_flow_spec* flows,
 
 fs_status fs_flow_submit_classified_batch(fs_engine* engine, const fs_flow_spec* flows,
                                            size_t count, uint32_t traffic_class,
-                                           uint64_t, size_t* accepted) {
-  return SubmitBatch(engine, flows, count, traffic_class, accepted);
+                                           uint64_t operation, size_t* accepted) {
+  return SubmitBatch(engine, flows, count, traffic_class, accepted, operation);
 }
 
 fs_status fs_engine_observe_link(fs_engine* engine, int32_t src, int32_t dst,
