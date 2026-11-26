@@ -41,6 +41,33 @@
       "includes_communication": false,
       "raw_measurements": "simulation/tests/2026-11-24_14-44-56/results/measurements_deepseek_v3.json",
       "note": "20 clock-stabilized CUDA-graph CUDA-event samples per shape; full archive includes EP4..EP256, shared expert, dense first-3-layer MLP, router, LM head, 2D batched decode, and TP2/4/8 MLA."
+    },
+    {
+      "id": "qwen3-235b-h800-bf16",
+      "path": "compute/qwen3-235b-h800-bf16.json",
+      "kind": "compute",
+      "source": "measured",
+      "model": "Qwen3-235B-A22B",
+      "hardware": "single NVIDIA H800 PCIe (SM90, 80GB HBM2e, 350W)",
+      "unit": "nanosecond",
+      "scope": "BF16 TP1 per-layer Attention (1D + 2D chunked/batched), multi-EP routed experts (EP2..EP128), post-norm+router, EP combine post, embedding and LM head",
+      "includes_communication": false,
+      "raw_measurements": "simulation/tests/2026-11-26_23-06-51/qwen3_ultrafine/measurements_ultrafine.json",
+      "raw_measurements_full": "simulation/tests/2026-11-26_23-06-51/qwen3_full/measurements_full.json",
+      "note": "Clock-stabilized CUDA-graph CUDA-event medians (25 samples/shape for core 1D + batched tables, 20 samples/shape for chunked prefill, multi-EP and aux ops). Measured peaks: 548.51 TFLOP/s BF16, 1.676 TB/s HBM."
+    },
+    {
+      "id": "deepseek-v3-h800-bf16",
+      "path": "compute/deepseek-v3-h800-bf16.json",
+      "kind": "compute",
+      "source": "measured",
+      "model": "DeepSeek-V3-671B",
+      "hardware": "single NVIDIA H800 PCIe (SM90, 80GB HBM2e, 350W)",
+      "unit": "nanosecond",
+      "scope": "BF16 TP1 MLA (unabsorbed prefill, matrix-absorbed decode), 2D batched decode, multi-EP routed experts (EP4..EP256), and auxiliary ops",
+      "includes_communication": false,
+      "raw_measurements": "simulation/tests/2026-11-26_23-06-51/deepseek_v3/measurements_deepseek_v3.json",
+      "note": "20 clock-stabilized CUDA-graph CUDA-event samples per shape; full archive also includes shared expert, dense first-3-layer MLP, and TP2/4/8 MLA."
     }
   ],
   "description": "Pure compute profiles exclude communication, which flowSim simulates separately."
