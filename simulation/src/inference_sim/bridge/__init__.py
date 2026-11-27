@@ -20,7 +20,7 @@ from .engine import (
     load_default_library,
 )
 
-from .ns3_engine import NS3_CC_MODES, Ns3Config, Ns3PacketEngine, load_ns3_library
+from .ns3_engine import NS3_CC_MODES, NS3_PG_SCHEDULERS, Ns3Config, Ns3PacketEngine, load_ns3_library
 
 __all__ = [
     "FS_BRIDGE_ABI_VERSION",
@@ -35,6 +35,7 @@ __all__ = [
     "UnifiedClock",
     "load_default_library",
     "NS3_CC_MODES",
+    "NS3_PG_SCHEDULERS",
     "Ns3Config",
     "Ns3PacketEngine",
     "load_ns3_library",

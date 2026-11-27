@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import ctypes
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from math import isfinite
 from pathlib import Path
 from typing import Callable, Mapping, Sequence
 
@@ -19,6 +20,8 @@ NS3_CC_MODES: Mapping[str, int] = {
     "timely": 7,
     "dctcp": 8,
 }
+NS3_PG_SCHEDULERS: Mapping[str, int] = {"sp": 0, "dwrr": 1}
+_DEFAULT_PG_WEIGHTS = (0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
 _MAX_TIME_NS = (1 << 63) - 1
 
 
@@ -30,9 +33,11 @@ class Ns3Config:
     packet_payload_bytes: int = 1000
     switch_buffer_mib: int = 32
     ecmp_seed: int = 0x13572468
-    ep_priority_group: int = 1
+    ep_priority_group: int | None = None
     kv_priority_group: int = 3
     kv_low_priority_group: int = 4
+    pg_scheduler: str | None = None
+    pg_weights: tuple[float, ...] = _DEFAULT_PG_WEIGHTS
 
     def __post_init__(self) -> None:
         if type(self.cc_mode) is not str or self.cc_mode not in NS3_CC_MODES:
@@ -43,13 +48,57 @@ class Ns3Config:
             ("packet_payload_bytes", 1, 4096),
             ("switch_buffer_mib", 1, UINT32_MAX // (1024 * 1024)),
             ("ecmp_seed", 0, UINT32_MAX),
-            ("ep_priority_group", 1, 7),
             ("kv_priority_group", 1, 7),
             ("kv_low_priority_group", 1, 7),
         ):
             value = getattr(self, name)
             if type(value) is not int or not low <= value <= high:
                 raise ValueError(f"ns-3 {name} must be an integer in [{low}, {high}]")
+
+        if self.ep_priority_group is not None and (
+            type(self.ep_priority_group) is not int or not 1 <= self.ep_priority_group <= 7
+        ):
+            raise ValueError("ns-3 ep_priority_group must be an integer in [1, 7]")
+        if self.pg_scheduler is not None and (
+            type(self.pg_scheduler) is not str or self.pg_scheduler not in NS3_PG_SCHEDULERS
+        ):
+            raise ValueError(f"ns-3 pg_scheduler must be one of {', '.join(NS3_PG_SCHEDULERS)}")
+        try:
+            weights = tuple(self.pg_weights)
+            valid = (
+                len(weights) == 8 and weights[0] == 0
+                and all(type(weight) in (int, float) and isfinite(weight) and weight > 0
+                        for weight in weights[1:])
+            )
+        except (TypeError, OverflowError):
+            valid = False
+        if not valid:
+            raise ValueError("ns-3 needs eight PG weights with PG 0 zero and PG 1–7 finite and positive")
+        object.__setattr__(self, "pg_weights", weights)
+
+    def for_policy(self, policy: BandwidthPolicy) -> Ns3Config:
+        ep_pg = self.ep_priority_group
+        kv_pg = self.kv_priority_group
+        class_fair = policy.mode == "class_fair"
+        if ep_pg is None:
+            if policy.mode == "per_flow":
+                ep_pg = kv_pg
+            elif class_fair and kv_pg == 1:
+                ep_pg = 2
+            else:
+                ep_pg = 1
+        scheduler = self.pg_scheduler or ("dwrr" if class_fair else "sp")
+        weights = list(self.pg_weights)
+        if class_fair:
+            if scheduler != "dwrr":
+                raise ValueError("ns-3 class_fair requires --ns3-pg-scheduler dwrr")
+            if ep_pg == kv_pg and policy.ep_weight != policy.kv_weight:
+                raise ValueError("ns-3 class_fair requires distinct EP and KV priority groups for unequal weights")
+            weights[ep_pg] = policy.ep_weight
+            weights[kv_pg] = policy.kv_weight
+        if policy.mode == "ep_priority" and scheduler == "sp" and ep_pg >= kv_pg:
+            raise ValueError("ns-3 ep_priority with SP requires ep_priority_group < kv_priority_group")
+        return replace(self, ep_priority_group=ep_pg, pg_scheduler=scheduler, pg_weights=tuple(weights))
 
     def to_document(self) -> dict:
         return asdict(self)
@@ -67,6 +116,14 @@ class _Ns3Config(ctypes.Structure):
         ("kv_priority_group", ctypes.c_uint32),
         ("kv_low_priority_group", ctypes.c_uint32),
         ("reserved", ctypes.c_uint32),
+    ]
+
+
+class _Ns3PgConfig(ctypes.Structure):
+    _fields_ = [
+        ("pg_scheduler", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
+        ("pg_weights", ctypes.c_double * 8),
     ]
 
 
@@ -94,26 +151,34 @@ class Ns3PacketEngine(FlowEngine):
         ns3_config: Ns3Config | None = None,
         fast_step: bool = True,
     ) -> None:
+        self.ns3_config = (ns3_config if ns3_config is not None else Ns3Config()).for_policy(bandwidth_policy)
         super().__init__(
             library_path, device_count=device_count, npu_count=npu_count,
             completion_sink=completion_sink,
             bandwidth_policy=_PacketBandwidthPolicy(**bandwidth_policy.to_document()),
             kv_isolated_plane=kv_isolated_plane,
         )
-        if ns3_config is None:
-            ns3_config = Ns3Config(ep_priority_group=1 if bandwidth_policy.mode == "ep_priority" else 3)
-        self.ns3_config = ns3_config
         self.fast_step = fast_step
         try:
-            configure = getattr(self._lib, "fs_engine_set_ns3_config", None)
-            if configure is None:
-                raise BridgeError("fs_engine_set_ns3_config", 2, "ns-3 configuration symbol is unavailable")
+            try:
+                configure = self._lib.fs_engine_set_ns3_config
+                configure_pg = self._lib.fs_engine_set_ns3_pg_config
+            except AttributeError as error:
+                raise BridgeError("ns-3 configuration", 2, f"rebuild the ns-3 bridge at {library_path}") from error
             configure.restype = ctypes.c_int
             configure.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Ns3Config)]
+            configure_pg.restype = ctypes.c_int
+            configure_pg.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Ns3PgConfig)]
+            cfg = self.ns3_config
             raw = _Ns3Config(
-                **(ns3_config.to_document() | {"cc_mode": NS3_CC_MODES[ns3_config.cc_mode]})
+                cc_mode=NS3_CC_MODES[cfg.cc_mode], enable_pfc=cfg.enable_pfc, enable_ecn=cfg.enable_ecn,
+                packet_payload_bytes=cfg.packet_payload_bytes, switch_buffer_mib=cfg.switch_buffer_mib,
+                ecmp_seed=cfg.ecmp_seed, ep_priority_group=cfg.ep_priority_group,
+                kv_priority_group=cfg.kv_priority_group, kv_low_priority_group=cfg.kv_low_priority_group,
             )
+            raw_pg = _Ns3PgConfig(NS3_PG_SCHEDULERS[cfg.pg_scheduler], 0, (ctypes.c_double * 8)(*cfg.pg_weights))
             self._check("fs_engine_set_ns3_config", configure(self._handle, ctypes.byref(raw)))
+            self._check("fs_engine_set_ns3_pg_config", configure_pg(self._handle, ctypes.byref(raw_pg)))
             self._step_batch = getattr(self._lib, "fs_engine_step_until_ns_batch", None)
             if self._step_batch is not None:
                 self._step_batch.restype = ctypes.c_int

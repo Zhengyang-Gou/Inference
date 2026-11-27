@@ -1,12 +1,10 @@
 #include "api.h"
-#include "fair_queue.h"
-#include <array>
-#include <set>
 
 #include "ns3/boolean.h"
 #include "ns3/callback.h"
 #include "ns3/custom-header.h"
 #include "ns3/data-rate.h"
+#include "ns3/double.h"
 #include "ns3/event-id.h"
 #include "ns3/int-header.h"
 #include "ns3/internet-stack-helper.h"
@@ -34,6 +32,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
+#include <set>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -51,7 +51,9 @@ constexpr uint32_t kMiB = 1024 * 1024;
 constexpr uint16_t kFirstSourcePort = 10000;
 constexpr uint32_t kSourcePortCount = 50000;
 constexpr uint16_t kDestinationPort = 100;
-constexpr fs_ns3_config kDefaultConfig{1, 1, 1, 1000, 32, 0x13572468, 1, 3, 4, 0};
+constexpr uint32_t kIpv4HeaderBytes = 20;
+constexpr fs_ns3_config kDefaultConfig{1, 1, 1, 1000, 32, 0x13572468, 3, 3, 4, 0};
+constexpr fs_ns3_pg_config kDefaultPgConfig{FS_NS3_PG_SCHED_SP, 0, {0, 1, 1, 1, 1, 1, 1, 1}};
 
 struct BridgeError {
   fs_status status;
@@ -313,21 +315,6 @@ bool IsKvPacket(Ptr<const Packet> packet) {
   return packet->PeekPacketTag(tag);
 }
 
-class DataFlowTag final : public Tag {
- public:
-  static TypeId GetTypeId() {
-    static TypeId type = TypeId("ns3::SimAiDataFlowTag").SetParent<Tag>();
-    return type;
-  }
-  TypeId GetInstanceTypeId() const override { return GetTypeId(); }
-  uint32_t GetSerializedSize() const override { return 8; }
-  void Serialize(TagBuffer b) const override { b.WriteU64(id); }
-  void Deserialize(TagBuffer b) override { id = b.ReadU64(); }
-  void Print(std::ostream& os) const override { os << id; }
-  uint64_t id = 0;
-};
-
-using packet_bridge::Group;
 using LinkKey = std::pair<uint32_t, uint32_t>;
 
 struct LinkSpec {
@@ -341,11 +328,6 @@ struct Port {
   uint64_t delay_ns;
   uint64_t kv_queued = 0;
   uint64_t kv_submitted = 0;
-  unsigned active_kv = 0;
-  struct Account { long double served; unsigned members; };
-  std::map<std::pair<uint16_t, Group>, Account> senders;
-  std::array<long double, 8> virtual_time{};
-  std::array<packet_bridge::FairQueue, 8> queues;
   bool transmitting = false;
   bool transmitting_kv = false;
 };
@@ -383,13 +365,10 @@ struct RouteMetrics {
 struct ActiveFlow {
   uint32_t src;
   uint32_t dst;
-  uint64_t total_bytes;
   bool is_kv;
   uint16_t sport = 0;
   uint32_t interface = 0;
   Ptr<RdmaQueuePair> qp;
-  Group group;
-  double weight;
   uint16_t pg;
   Port* first = nullptr;
   uint64_t unscheduled = 0;  // bytes beyond the current 32-bit RDMA sequence space
@@ -455,12 +434,16 @@ struct fs_engine {
   void AddLink(const fs_link_spec& link);
   void Start();
   void Advance(uint64_t target, bool batch, bool stop_at_completion = false);
-  void Submit(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation = 0);
-  void SetPolicy(const fs_bandwidth_policy& value) {
-    policy = value;
-    if (!explicit_groups_) {
-      settings.ep_priority_group = value.mode == FS_BANDWIDTH_EP_PRIORITY ? 1 : settings.kv_priority_group;
-    }
+  void Submit(const fs_flow_spec& flow, uint32_t traffic_class);
+  void SetPolicy(const fs_bandwidth_policy& value) { policy = value; }
+  void ConfigurePg(const fs_ns3_pg_config& value) {
+    Require(value.pg_scheduler <= FS_NS3_PG_SCHED_DWRR && value.reserved == 0,
+            FS_ERR_ARGUMENT, "invalid ns-3 PG scheduler or reserved field");
+    Require(value.pg_weights[0] == 0 &&
+                std::all_of(value.pg_weights + 1, value.pg_weights + PgArbiter::kCount,
+                            [](double weight) { return std::isfinite(weight) && weight > 0; }),
+            FS_ERR_ARGUMENT, "PG 0 weight must be zero and data PG weights must be finite and positive");
+    pg_override_ = value;
   }
   const RouteRecord& Record(uint64_t id) const {
     auto it = submitted_.find(id);
@@ -485,14 +468,15 @@ struct fs_engine {
   void InstallLink(QbbHelper& qbb, uint32_t src, uint32_t dst,
                    const LinkSpec& forward, const LinkSpec& reverse);
   void RegisterPort(uint32_t src, uint32_t dst, Ptr<QbbNetDevice> dev, const LinkSpec& spec);
+  void ResolvePgScheduler();
   void ConfigureSwitch(uint32_t id);
   void ConfigureHost(uint32_t id);
   void CalculateRoutes();
   uint16_t PriorityGroup(uint32_t traffic_class) const;
-  void TagPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp);
+  void TagKvPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp);
   void OnQpComplete(Ptr<RdmaQueuePair> qp);
   void OnFlowFinished(uint64_t flow_id);
-  void SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation);
+  void SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class);
   std::vector<uint32_t> DataPath(uint32_t src, uint32_t dst, uint16_t pg, uint16_t sport);
   void StartSegment(uint64_t flow_id);
   void OnSegmentFinished(uint64_t flow_id);
@@ -500,6 +484,10 @@ struct fs_engine {
   fs_bandwidth_policy policy{FS_BANDWIDTH_PER_FLOW, 0, 1, 1, 0};
   fs_ns3_config settings = kDefaultConfig;
   bool explicit_groups_ = false;
+  std::optional<fs_ns3_pg_config> pg_override_;
+  PgArbiter::Quanta pg_quanta_{};
+  bool pg_dwrr_ = false;
+  uint32_t data_header_bytes_ = 0;
   std::map<LinkKey, LinkSpec> pending_directed_links_;
   std::map<LinkKey, Port> ports_;
   std::vector<Ptr<Node>> nodes_;
@@ -579,21 +567,16 @@ void fs_engine::RegisterPort(uint32_t src, uint32_t dst, Ptr<QbbNetDevice> dev,
   dev->TraceConnectWithoutContext("PhyTxBegin", MakeBoundCallback(&TxBegin, &port));
   dev->TraceConnectWithoutContext("PhyTxEnd", MakeBoundCallback(&TxEnd, &port));
   if (src >= config.npu_count) {
-    dev->GetQueue()->enqueueData = [this, &port](Ptr<Packet> packet, uint32_t pg) {
-      DataFlowTag tag;
-      Require(packet->PeekPacketTag(tag), FS_ERR_INTERNAL, "missing RDMA data classification");
-      const auto& flow = active_.at(tag.id);
-      port.queues[pg].Push(packet, flow.group, flow.weight);
-    };
-    dev->GetQueue()->dequeueData = [&port](uint32_t pg) { return port.queues[pg].Pop(); };
-    dev->GetQueue()->TraceConnectWithoutContext("BeqEnqueue", MakeBoundCallback(&SwitchEnqueue, &port));
-    dev->GetQueue()->TraceConnectWithoutContext("BeqDequeue", MakeBoundCallback(&SwitchDequeue, &port));
+    auto queue = dev->GetQueue();
+    // The switch MMU applies the configured buffer and PFC limits.
+    queue->SetAttribute("MaxBytes", DoubleValue(UINT32_MAX));
+    queue->ConfigurePgScheduler(pg_dwrr_, pg_quanta_);
+    queue->TraceConnectWithoutContext("BeqEnqueue", MakeBoundCallback(&SwitchEnqueue, &port));
+    queue->TraceConnectWithoutContext("BeqDequeue", MakeBoundCallback(&SwitchDequeue, &port));
   } else {
-    dev->m_rdmaEQ->serviceTag = [this, &port](Ptr<RdmaQueuePair> qp) {
-      const auto& flow = active_.at(qp->GetTag());
-      return std::max(port.virtual_time[flow.pg], port.senders.at({flow.pg, flow.group}).served);
-    };
-    dev->TraceConnectWithoutContext("RdmaQpDequeue", MakeCallback(&fs_engine::TagPacket, this));
+    dev->GetRdmaQueue()->ConfigurePgScheduler(pg_dwrr_, pg_quanta_, settings.packet_payload_bytes,
+                                              data_header_bytes_);
+    dev->TraceConnectWithoutContext("RdmaQpDequeue", MakeCallback(&fs_engine::TagKvPacket, this));
   }
 }
 
@@ -672,14 +655,54 @@ void fs_engine::ConfigureHost(uint32_t id) {
   driver->TraceConnectWithoutContext("QpComplete", MakeCallback(&fs_engine::OnQpComplete, this));
 }
 
+void fs_engine::ResolvePgScheduler() {
+  const auto kv = settings.kv_priority_group;
+  const bool class_fair = policy.mode == FS_BANDWIDTH_CLASS_FAIR;
+  const auto ep = explicit_groups_
+                      ? settings.ep_priority_group
+                      : (policy.mode == FS_BANDWIDTH_PER_FLOW
+                             ? kv
+                             : (class_fair && kv == 1u ? 2u : 1u));
+  auto pg = pg_override_.value_or(kDefaultPgConfig);
+  if (class_fair) {
+    if (!pg_override_) pg.pg_scheduler = FS_NS3_PG_SCHED_DWRR;
+    Require(pg.pg_scheduler == FS_NS3_PG_SCHED_DWRR, FS_ERR_ARGUMENT,
+            "ns-3 class_fair requires DWRR");
+    Require(ep != kv || policy.ep_weight == policy.kv_weight, FS_ERR_ARGUMENT,
+            "ns-3 class_fair requires distinct EP and KV priority groups for unequal weights");
+    pg.pg_weights[ep] = policy.ep_weight;
+    pg.pg_weights[kv] = policy.kv_weight;
+  }
+  if (policy.mode == FS_BANDWIDTH_EP_PRIORITY && pg.pg_scheduler == FS_NS3_PG_SCHED_SP) {
+    Require(ep < kv, FS_ERR_ARGUMENT,
+            "ns-3 ep_priority with SP requires ep_priority_group < kv_priority_group");
+  }
+  settings.ep_priority_group = ep;
+  pg_dwrr_ = pg.pg_scheduler == FS_NS3_PG_SCHED_DWRR;
+  if (!pg_dwrr_) return;
+
+  // Give the smallest weight one wire MTU when possible. Scale the port's
+  // quanta together to fit, then round to bytes. Deficits debit exact wire bytes.
+  const auto [smallest, largest] = std::minmax_element(pg.pg_weights + 1,
+                                                       pg.pg_weights + PgArbiter::kCount);
+  const long double max_quantum = std::min<long double>(
+      UINT32_MAX, (static_cast<long double>(*largest) / *smallest) *
+                      (settings.packet_payload_bytes + data_header_bytes_));
+  for (uint32_t i = 1; i < PgArbiter::kCount; ++i) {
+    const auto share = static_cast<long double>(pg.pg_weights[i]) / *largest;
+    pg_quanta_[i] = static_cast<uint64_t>(std::max(1.0L, std::round(share * max_quantum)));
+  }
+}
+
 void fs_engine::Start() {
-  failed = true;
   switch (settings.cc_mode) {
     case 3: IntHeader::mode = IntHeader::NORMAL; break;
     case 7: IntHeader::mode = IntHeader::TS; break;
     default: IntHeader::mode = IntHeader::NONE; break;
   }
-  RdmaEgressQueue::ack_q_idx = 0;
+  data_header_bytes_ = CustomHeader::GetStaticWholeHeaderSize();
+  ResolvePgScheduler();
+  failed = true;
 
   nodes_.reserve(config.device_count);
   hosts_.resize(config.npu_count);
@@ -731,9 +754,8 @@ void fs_engine::CalculateRoutes() {
   }
   routes_.resize(config.npu_count);
 
-  const uint32_t data_wire_bytes = PppHeader::GetStaticSize() + 20 + CustomHeader::GetUdpHeaderSize() +
-                                   settings.packet_payload_bytes;
-  const uint32_t ack_wire_bytes = PppHeader::GetStaticSize() + 20 +
+  const uint32_t data_wire_bytes = data_header_bytes_ + settings.packet_payload_bytes;
+  const uint32_t ack_wire_bytes = PppHeader::GetStaticSize() + kIpv4HeaderBytes +
                                   std::max(26u, qbbHeader::GetBaseSize() + IntHeader::GetStaticSize());
   constexpr uint32_t unreachable = UINT32_MAX;
   for (uint32_t dst = 0; dst < config.npu_count; ++dst) {
@@ -840,16 +862,16 @@ const std::vector<uint32_t>& fs_engine::KvPath(uint32_t src, uint32_t dst, bool 
   return path;
 }
 
-void fs_engine::Submit(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation) {
+void fs_engine::Submit(const fs_flow_spec& flow, uint32_t traffic_class) {
   try {
-    SubmitOne(flow, traffic_class, operation);
+    SubmitOne(flow, traffic_class);
   } catch (...) {
     ++stats_.failed_submits;
     throw;
   }
 }
 
-void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class, uint64_t operation) {
+void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
   const auto [flow_id, src, dst, bytes, tag, reserved] = flow;
   Require(flow_id != 0 && src < config.npu_count && dst < config.npu_count &&
               reserved == 0,
@@ -892,29 +914,8 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class, uint
   bool touched_native = false;
   try {
     const auto& path = *paths_.insert(DataPath(src, dst, pg, sport)).first;
-    uint64_t delay = 0;
-    if (bytes && operation && policy.kv_queue_delay_ns) {
-      for (size_t i = 1; i < path.size(); ++i) {
-        if (ports_.at({path[i - 1], path[i]}).active_kv) {
-          delay = policy.kv_queue_delay_ns;
-          break;
-        }
-      }
-    }
-    submitted_.emplace(flow_id, RouteRecord{&path, AddTime(Now(), delay)});
-    Group group{FS_TRAFFIC_DEFAULT, flow_id};
-    double weight = 1;
-    if (policy.mode == FS_BANDWIDTH_CLASS_FAIR) {
-      if (is_kv) {
-        group = {FS_TRAFFIC_KV, (uint64_t{src} << 32) | dst};
-        weight = policy.kv_weight;
-      } else if (operation) {
-        group = {FS_TRAFFIC_EP, operation};
-        weight = policy.ep_weight;
-      }
-    }
-    auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, bytes, is_kv, sport, 0,
-                                nullptr, group, weight, pg}).first->second;
+    submitted_.emplace(flow_id, RouteRecord{&path, Now()});
+    auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, is_kv, sport, 0, nullptr, pg}).first->second;
     if (src == dst || !bytes) {
       uint64_t latency = 0;
       for (size_t i = 1; i < path.size(); ++i) {
@@ -927,16 +928,11 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class, uint
       auto& first = ports_.at({src, path[1]});
       info.first = &first;
       info.interface = first.device->GetIfIndex();
-      ++first.senders.try_emplace({pg, group}, Port::Account{first.virtual_time[pg], 0}).first->second.members;
       info.unscheduled = bytes;
       info.rtt = rtt;
       info.window = window;
-      if (is_kv) {
-        first.kv_submitted += bytes;
-        for (size_t i = 1; i < path.size(); ++i) ++ports_.at({path[i - 1], path[i]}).active_kv;
-      }
-      if (delay) Simulator::Schedule(TimeStep(delay), &fs_engine::StartSegment, this, flow_id);
-      else StartSegment(flow_id);
+      if (is_kv) first.kv_submitted += bytes;
+      StartSegment(flow_id);
     }
   } catch (...) {
     if (source_ports) {
@@ -976,17 +972,8 @@ void fs_engine::OnSegmentFinished(uint64_t flow_id) {
   }
 }
 
-void fs_engine::TagPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp) {
-  DataFlowTag tag;
-  tag.id = qp->GetTag();
-  packet->AddPacketTag(tag);
-  const auto& flow = active_.at(tag.id);
-  auto& port = *flow.first;
-  auto& served = port.senders.at({flow.pg, flow.group}).served;
-  auto& time = port.virtual_time[flow.pg];
-  time = std::max(time, served);
-  served = time + static_cast<long double>(packet->GetSize()) / flow.weight;
-  if (flow.is_kv) {
+void fs_engine::TagKvPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp) {
+  if (active_.at(qp->GetTag()).is_kv) {
     packet->AddPacketTag(KvPacketTag());
   }
 }
@@ -1001,16 +988,6 @@ void fs_engine::OnFlowFinished(uint64_t flow_id) {
   Require(flow != active_.end(), FS_ERR_INTERNAL, "unexpected RDMA completion");
   if (flow->second.src != flow->second.dst) {
     source_ports_.at({flow->second.src, flow->second.dst}).used.erase(flow->second.sport);
-  }
-  const auto& f = flow->second;
-  if (f.first) {
-    auto& accounts = f.first->senders;
-    auto it = accounts.find({f.pg, f.group});
-    if (--it->second.members == 0) accounts.erase(it);
-    if (f.is_kv) {
-      const auto& path = *Record(flow_id).nodes;
-      for (size_t i = 1; i < path.size(); ++i) --ports_.at({path[i - 1], path[i]}).active_kv;
-    }
   }
   active_.erase(flow);
   ++stats_.completed;
@@ -1158,7 +1135,7 @@ fs_status SubmitBatch(fs_engine* engine, const fs_flow_spec* flows, size_t count
     Require((traffic_class == FS_TRAFFIC_EP) == (operation != 0),
             FS_ERR_ARGUMENT, "invalid EP operation ID");
     while (*accepted < count) {
-      target.Submit(flows[*accepted], traffic_class, operation);
+      target.Submit(flows[*accepted], traffic_class);
       ++*accepted;
     }
   });
@@ -1253,6 +1230,8 @@ fs_status fs_engine_set_bandwidth_policy(fs_engine* engine, const fs_bandwidth_p
                 std::isfinite(policy->ep_weight) && policy->ep_weight > 0 &&
                 std::isfinite(policy->kv_weight) && policy->kv_weight > 0,
             FS_ERR_ARGUMENT, "invalid bandwidth policy");
+    Require(policy->kv_queue_delay_ns == 0, FS_ERR_ARGUMENT,
+            "kv_queue_delay_ns is flowSim-only because the ns-3 packet backend models queueing delay natively");
     target.SetPolicy(*policy);
   });
 }
@@ -1282,6 +1261,13 @@ fs_status fs_engine_set_ns3_config(fs_engine* engine, const fs_ns3_config* confi
   return Api([&] {
     Require(config, FS_ERR_ARGUMENT, "ns-3 configuration is required");
     Engine(engine, EngineState::Setup).Configure(*config);
+  });
+}
+
+fs_status fs_engine_set_ns3_pg_config(fs_engine* engine, const fs_ns3_pg_config* config) {
+  return Api([&] {
+    Require(config, FS_ERR_ARGUMENT, "ns-3 PG configuration is required");
+    Engine(engine, EngineState::Setup).ConfigurePg(*config);
   });
 }
 

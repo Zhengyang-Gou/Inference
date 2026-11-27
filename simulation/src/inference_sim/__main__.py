@@ -19,7 +19,7 @@ from pathlib import Path
 from random import Random
 
 from .bridge import (
-    BANDWIDTH_MODES, NS3_CC_MODES, BandwidthPolicy, FlowEngine, Ns3Config, Ns3PacketEngine,
+    BANDWIDTH_MODES, NS3_CC_MODES, NS3_PG_SCHEDULERS, BandwidthPolicy, FlowEngine, Ns3Config, Ns3PacketEngine,
     UnifiedClock, load_default_library, load_ns3_library,
 )
 from .cluster import build_layout
@@ -56,6 +56,7 @@ def _ns3_overrides(args: argparse.Namespace) -> dict:
         ("ns3_ep_pg", "ep_priority_group"),
         ("ns3_kv_pg", "kv_priority_group"),
         ("ns3_kv_low_pg", "kv_low_priority_group"),
+        ("ns3_pg_scheduler", "pg_scheduler"),
     ):
         value = getattr(args, option, None)
         if value is not None:
@@ -73,6 +74,8 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     ns3_overrides = _ns3_overrides(args)
     if network_backend == "flowsim" and ns3_overrides:
         raise SystemExit("--ns3-* options require --network-backend ns3")
+    if network_backend == "ns3" and getattr(args, "kv_queue_delay_ns", 0) != 0:
+        raise SystemExit("--kv-queue-delay-ns is flowSim-only because ns-3 models queueing delay natively")
 
     scenario_path = Path(args.scenario).resolve()
     run_dir = Path(args.run_dir).resolve()
@@ -107,6 +110,18 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         profile_path = (scenario_path.parent / bundle.scenario.compute_profile).resolve()
     profile = _profile(profile_path)
 
+    try:
+        default_mode = "class_fair" if stage_m and network_backend == "flowsim" else "per_flow"
+        bandwidth_policy = BandwidthPolicy(
+            getattr(args, "bandwidth_mode", None) or default_mode,
+            ep_weight=getattr(args, "ep_weight", 1.0), kv_weight=getattr(args, "kv_weight", 1.0),
+            kv_queue_delay_ns=getattr(args, "kv_queue_delay_ns", 0),
+        )
+        if network_backend == "ns3":
+            ns3_config = Ns3Config(**ns3_overrides).for_policy(bandwidth_policy)
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+
     planner_root = build_dir
     if network_backend == "ns3":
         bridge_lib = load_ns3_library(build_dir)
@@ -122,15 +137,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             planner_root = bridge_lib.parent
     planner_lib = load_planner_library(planner_root)
 
-    try:
-        bandwidth_policy = BandwidthPolicy(
-            getattr(args, "bandwidth_mode", None) or ("class_fair" if stage_m else "per_flow"),
-            ep_weight=getattr(args, "ep_weight", 1.0), kv_weight=getattr(args, "kv_weight", 1.0),
-            kv_queue_delay_ns=getattr(args, "kv_queue_delay_ns", 0),
-        )
-    except ValueError as error:
-        raise SystemExit(str(error)) from error
-
     backend_fields = {"network_backend": network_backend}
     fabric = layout.fabric
     engine_args = {
@@ -139,14 +145,8 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         "kv_isolated_plane": bool(getattr(args, "kv_isolated_plane", False)),
     }
     if network_backend == "ns3":
-        kv_pg = ns3_overrides.get("kv_priority_group", 3)
-        ns3_overrides.setdefault("ep_priority_group", 1 if bandwidth_policy.mode == "ep_priority" else kv_pg)
-        try:
-            ns3_config = Ns3Config(**ns3_overrides)
-        except ValueError as error:
-            raise SystemExit(str(error)) from error
         engine = Ns3PacketEngine(bridge_lib, ns3_config=ns3_config, **engine_args)
-        backend_fields["ns3_config"] = ns3_config.to_document()
+        backend_fields["ns3_config"] = engine.ns3_config.to_document()
         backend_fields["kv_isolated_plane"] = engine.kv_isolated_plane
     else:
         engine = FlowEngine(bridge_lib, **engine_args)
@@ -555,6 +555,8 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--ns3-ep-pg", type=int)
     run_parser.add_argument("--ns3-kv-pg", type=int)
     run_parser.add_argument("--ns3-kv-low-pg", type=int)
+    run_parser.add_argument("--ns3-pg-scheduler", choices=tuple(NS3_PG_SCHEDULERS),
+                            help="ns-3 data PG arbitration (derived from --bandwidth-mode by default)")
     run_parser.add_argument("--stage", help="capability stage (default: stage declared by the scenario)")
     run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
     run_parser.add_argument("--max-clock-steps", type=int,
@@ -572,13 +574,13 @@ def build_parser() -> argparse.ArgumentParser:
                               help="retain every KV gate decision and ranking")
     run_parser.set_defaults(compact_kv_telemetry=None)
     run_parser.add_argument("--bandwidth-mode", choices=BANDWIDTH_MODES,
-                            help="link arbitration (default: class_fair for Stage M, per_flow otherwise)")
+                            help="link arbitration (class_fair by default for flowSim Stage M, per_flow for other runs)")
     run_parser.add_argument("--ep-weight", type=float, default=1.0,
-                            help="class_fair weight of one EP operation at a shared link")
+                            help="class_fair weight of a flowsim EP operation or the ns-3 EP priority group")
     run_parser.add_argument("--kv-weight", type=float, default=1.0,
-                            help="class_fair weight of one directed KV connection")
+                            help="class_fair weight of a flowsim KV connection or the ns-3 KV priority group")
     run_parser.add_argument("--kv-queue-delay-ns", type=int, default=0,
-                            help="extra EP startup time when its path already carries active KV")
+                            help="flowSim-only EP startup delay when its path already carries active KV")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill (ready mode)")
     run_parser.add_argument("--kv-isolated-plane", action="store_true",

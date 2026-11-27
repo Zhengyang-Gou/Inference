@@ -15,23 +15,23 @@ file(COPY "${upstream}/" DESTINATION "${vendor}"
      PATTERN "build" EXCLUDE PATTERN ".lock-ns3*" EXCLUDE PATTERN ".ns3rc" EXCLUDE
      PATTERN "__pycache__" EXCLUDE)
 
-foreach(source IN ITEMS CMakeLists.txt src/network/utils/broadcom-egress-queue.cc
+foreach(source IN ITEMS CMakeLists.txt src/network/CMakeLists.txt
+        src/network/utils/broadcom-egress-queue.cc
         src/point-to-point/model/qbb-channel.cc src/point-to-point/model/qbb-channel.h
         src/point-to-point/model/qbb-net-device.cc src/point-to-point/model/switch-node.cc
         src/point-to-point/model/rdma-hw.cc src/network/utils/broadcom-egress-queue.h
         src/point-to-point/model/qbb-net-device.h src/point-to-point/model/switch-node.h)
   configure_file("${upstream}/${source}" "${vendor}/${source}" COPYONLY)
 endforeach()
+configure_file(pg-arbiter.h "${vendor}/src/network/utils/pg-arbiter.h" COPYONLY)
 find_program(PATCH_COMMAND patch REQUIRED)
-foreach(adaptation IN ITEMS ns3-bridge.patch packet-policy.patch)
-  set(patch_file "${CMAKE_CURRENT_SOURCE_DIR}/${adaptation}")
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch_file}")
-  execute_process(COMMAND "${PATCH_COMMAND}" --batch --forward --silent --fuzz=0 -p1 -i "${patch_file}"
-                  WORKING_DIRECTORY "${vendor}" RESULT_VARIABLE patch_status)
-  if(NOT patch_status EQUAL 0)
-    message(FATAL_ERROR "Cannot apply ${adaptation} to the pinned ns-3 sources")
-  endif()
-endforeach()
+set(patch_file "${CMAKE_CURRENT_SOURCE_DIR}/ns3-bridge.patch")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${patch_file}")
+execute_process(COMMAND "${PATCH_COMMAND}" --batch --forward --silent --fuzz=0 -p1 -i "${patch_file}"
+                WORKING_DIRECTORY "${vendor}" RESULT_VARIABLE patch_status)
+if(NOT patch_status EQUAL 0)
+  message(FATAL_ERROR "Cannot apply ns3-bridge.patch to the pinned ns-3 sources")
+endif()
 
 set(NS3_OUTPUT_DIRECTORY "${vendor}/build" CACHE PATH "Isolated ns-3 outputs" FORCE)
 set(NS3_ENABLED_MODULES "core;network;internet;point-to-point;applications" CACHE STRING "Bridge modules" FORCE)

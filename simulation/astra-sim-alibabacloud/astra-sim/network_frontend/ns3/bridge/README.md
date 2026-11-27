@@ -1,6 +1,6 @@
 # ns-3 包级在线桥接
 
-`libns3_bridge.so` 在进程内运行锁定版本的 ns-3 Qbb/RDMA 栈。`api.h` 提供 ABI v1 的 20 个核心符号、`fs_engine_set_ns3_config`、`fs_engine_step_until_ns_batch` 以及读取实际路径的 `fs_ns3_flow_path`、`fs_ns3_kv_path`。一个进程同时持有一个引擎，调用由同一线程串行执行。
+`libns3_bridge.so` 在进程内运行锁定版本的 ns-3 Qbb/RDMA 栈。`api.h` 提供 ABI v1 的核心符号、包级配置入口 `fs_engine_set_ns3_config` 和 `fs_engine_set_ns3_pg_config`、`fs_engine_step_until_ns_batch` 以及读取实际路径的 `fs_ns3_flow_path`、`fs_ns3_kv_path`。一个进程同时持有一个引擎，调用由同一线程串行执行。
 
 ## 构建
 
@@ -11,7 +11,7 @@
   bash scripts/build_ns3_bridge.sh --build-dir "$RUN/build/ns3" --jobs 8
 ```
 
-`bash scripts/build.sh -c ns3_bridge --build-dir "$RUN/build/ns3" --jobs 8` 转发同一构建入口。产物为 `$RUN/build/ns3/libns3_bridge.so` 与 `$RUN/build/ns3/libsimccl_plan.so`。构建工程在 `--build-dir` 内复制 ns-3 源码、生成头文件，并应用 [桥接构建补丁](../../../../build/simai_ns3_bridge/ns3-bridge.patch)。补丁在原生交换机出队处执行严格 PG 优先级，在原生 ECMP 哈希中加入 PG，并适配单个 QbbChannel 的双向时延、PFC 开关、INT 头偏移和 RDMA 完成清理。共享库内置所需的 ns-3 对象，动态导出表仅含 C ABI。
+`bash scripts/build.sh -c ns3_bridge --build-dir "$RUN/build/ns3" --jobs 8` 转发同一构建入口。产物为 `$RUN/build/ns3/libns3_bridge.so` 与 `$RUN/build/ns3/libsimccl_plan.so`。构建工程在 `--build-dir` 内复制 ns-3 源码、生成头文件，并应用 [桥接构建补丁](../../../../build/simai_ns3_bridge/ns3-bridge.patch)。补丁在交换机和 NIC 出口执行 PG 仲裁，在原生 ECMP 哈希中加入 PG，并适配单个 QbbChannel 的双向时延、PFC 开关、INT 头偏移和 RDMA 完成清理。共享库内置所需的 ns-3 对象，动态导出表仅含 C ABI。
 
 ## 时钟与流
 
@@ -22,16 +22,21 @@
 
 ## 拥塞控制与优先级
 
-默认使用 DCQCN、PFC 和 ECN，交换机共享 MMU 为 32 MiB，RDMA payload 为 1000 B。`fs_engine_set_ns3_config` 在启动前也支持关闭 CC 或配置 HPCC、TIMELY、DCTCP。ECN 水位按端口速率缩放。ACK、NACK 和拥塞控制报文使用 PG 0，交换机在每次出队时优先选择编号较小且未暂停的数据 PG。
+默认使用 DCQCN、PFC 和 ECN，交换机共享 MMU 为 32 MiB，RDMA payload 为 1000 B。通过 `fs_engine_set_ns3_config` 可在启动前关闭 CC 或选择 HPCC、TIMELY、DCTCP。ECN 水位按端口速率缩放。
+
+交换机数据 PG 的包按到达顺序进入原生 FIFO。NIC 在每个数据 PG 内按 QP 轮询，发送资格取决于窗口、拥塞控制的 pacing 和 PFC。PG 0 传输 ACK、NACK、CNP 与 PFC 等控制帧，于下一次端口出队时优先发送，线上正在发送的帧先发完。数据 PG 1–7 支持以下两种仲裁。
+
+- SP 选择编号最小且可发送的 PG。
+- DWRR 在可发送的 PG 间按权重分配字节额度。最小权重对应一个最大线上帧，量程受限时按共同因子缩放量子并取整为字节。每次按实际线上帧长扣减额度，未用完的额度留到下轮。空队列或不可发送的 PG 跳过并清除剩余额度。
 
 | 分类提交编号 | 数据 PG |
 | --- | --- |
 | `0` 普通流 | 3 |
 | `1` KV，或 `fs_kv_flow_submit` | `kv_priority_group`，默认 3 |
-| `2` EP | `ep_priority_group`，默认 1 |
+| `2` EP | `ep_priority_group`，由带宽模式推导 |
 | `10`–`17` KV 指定队列 | 类别编号减 10 后夹紧至 1–7 |
 
-分类入口与 flowSim 一致，KV=1、EP=2。ABI 核心符号和结构体布局一致。`fs_engine_set_bandwidth_policy` 配置 NIC 与交换机出口的数据包仲裁。相同 PG 内，`per_flow` 按流分配服务，`class_fair` 按 EP 操作和有向 KV 连接聚合，以线上包长除以各自权重累计服务量。显式配置了不同 PG 时，严格优先级先于组内权重生效。`kv_queue_delay_ns` 只在 EP 所选数据路径与在途 KV 共享有向链路时延迟 EP 启动。`kv_low_priority_group` 保留给后续策略，Step 1 可用显式类别选择低优队列。
+C 调用方在启动前可用 `fs_engine_set_ns3_pg_config` 设置 `FS_NS3_PG_SCHED_SP`（0）或 `FS_NS3_PG_SCHED_DWRR`（1）。`pg_weights[0]` 为 0，`pg_weights[1..7]` 为有限正数，默认均为 1。ABI v1 核心接口和 `fs_ns3_config` 的结构布局保持兼容。分类入口沿用 ABI 的 EP 操作 ID 参数，队列仲裁只使用 PG、发送资格和线上字节数。传入非零 `kv_queue_delay_ns` 会返回 `FS_ERR_ARGUMENT`，排队时延由包级链路和队列产生。`kv_low_priority_group` 保留给调用方的低优先级策略，可通过显式类别选择对应 PG。
 
 ## 链路观测
 
@@ -39,7 +44,15 @@
 
 ## Python 入口
 
-`python -m inference_sim run --network-backend ns3 --scenario <场景> --run-dir "$RUN/results/ns3" --build-dir "$RUN/build/ns3"` 使用包级后端。Stage M 的 `class_fair` 与 `per_flow` 默认使用同一 EP/KV PG，`ep_priority` 默认使用 EP PG1 与 KV PG3。显式 `--ns3-ep-pg` 与 `--ns3-kv-pg` 可覆盖默认映射。配置与结果快照记录实际后端和生效 PG。
+`python -m inference_sim run --network-backend ns3 --scenario <场景> --run-dir "$RUN/results/ns3" --build-dir "$RUN/build/ns3"` 使用包级后端。
+
+| `--bandwidth-mode` | EP PG | KV PG | 默认仲裁 |
+| --- | ---: | ---: | --- |
+| `per_flow`（ns-3 默认） | 3 | 3 | SP |
+| `ep_priority` | 1 | 3 | SP |
+| `class_fair` | 1 | 3 | DWRR，EP 与 KV PG 权重分别取 `--ep-weight` 和 `--kv-weight` |
+
+`--ns3-ep-pg` 和 `--ns3-kv-pg` 可覆盖队列映射。`per_flow` 只指定 KV PG 时，EP 沿用该 PG；`class_fair` 只指定 `--ns3-kv-pg 1` 时，EP 默认取 PG 2；`ep_priority` 在 SP 下要求 EP PG 编号小于 KV PG。`--ns3-pg-scheduler {sp,dwrr}` 可显式设置仲裁，`class_fair` 要求 DWRR。同 PG 的 EP 与 KV 只能使用相同权重。启动时传入非零 `--kv-queue-delay-ns` 会报错。`config_snapshot.json` 和 `run_summary.json` 均在 `ns3_config` 中记录生效的 `pg_scheduler`、`ep_priority_group`、`kv_priority_group` 和按 PG 编号排列的 `pg_weights`。SP 模式按编号仲裁，记录的权重仅供配置查阅。
 
 ### 同一场景切换后端
 

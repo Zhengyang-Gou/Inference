@@ -139,7 +139,7 @@ FS_API fs_status fs_engine_create(const fs_engine_config* config,
 // Add a directed link (or both directions). Only valid before fs_engine_start.
 FS_API fs_status fs_engine_add_link(fs_engine* engine, const fs_link_spec* link);
 
-// Accept the ABI v1 policy before start. Scheduling is by hardware PG.
+// Map the ABI v1 bandwidth modes to hardware PGs before start.
 FS_API fs_status fs_engine_set_bandwidth_policy(fs_engine* engine, const fs_bandwidth_policy* policy);
 
 // Build the topology and initialise the RDMA stack. Exactly once per engine.
@@ -203,7 +203,7 @@ typedef struct fs_ns3_config {
   uint32_t packet_payload_bytes;  // default 1000; maximum 4096
   uint32_t switch_buffer_mib;     // default 32, in MiB
   uint32_t ecmp_seed;             // default 0x13572468
-  uint32_t ep_priority_group;     // default 1, range 1..7
+  uint32_t ep_priority_group;     // default 3 (per_flow) or 1 (class_fair / ep_priority), range 1..7
   uint32_t kv_priority_group;     // default 3, range 1..7
   uint32_t kv_low_priority_group; // default 4, range 1..7; explicit class selects the PG
   uint32_t reserved;              // must be 0
@@ -216,6 +216,21 @@ FS_API fs_status fs_ns3_kv_path(fs_engine* engine, uint32_t src, uint32_t dst, u
                          const uint32_t** nodes, size_t* count);
 
 FS_API fs_status fs_engine_set_ns3_config(fs_engine* engine, const fs_ns3_config* config);
+
+typedef enum fs_ns3_pg_scheduler {
+  FS_NS3_PG_SCHED_SP = 0,
+  FS_NS3_PG_SCHED_DWRR = 1
+} fs_ns3_pg_scheduler;
+
+typedef struct fs_ns3_pg_config {
+  uint32_t pg_scheduler;
+  uint32_t reserved;    // must be 0
+  double pg_weights[8]; // PG 0 must be 0; PG 1..7 default to 1 and must be finite and positive
+} fs_ns3_pg_config;
+
+// Set before start. With class_fair, DWRR is required and the bandwidth policy
+// supplies the weights of the EP and KV PGs. This extension preserves ABI v1.
+FS_API fs_status fs_engine_set_ns3_pg_config(fs_engine* engine, const fs_ns3_pg_config* config);
 
 #ifdef __cplusplus
 } // extern "C"

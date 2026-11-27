@@ -13,21 +13,43 @@
  
  # Before filtering, we need to load settings from .ns3rc
  parse_ns3rc(ns3rc_enabled_modules ns3rc_examples_enabled ns3rc_tests_enabled)
+--- a/src/network/CMakeLists.txt
++++ b/src/network/CMakeLists.txt
+@@ -155,0 +156 @@
++    utils/pg-arbiter.h
 --- a/src/network/utils/broadcom-egress-queue.cc
 +++ b/src/network/utils/broadcom-egress-queue.cc
-@@ -91,7 +91,7 @@
- 	}
- 
- 	Ptr<Packet>
+@@ -61 +60,0 @@
+-		m_rrlast = 0;
+@@ -65 +64,3 @@
+-			m_queues.push_back(CreateObject<SimpleDropTailQueue>());
++			auto fifo = CreateObject<SimpleDropTailQueue>();
++			fifo->SetAttribute("MaxBytes", UintegerValue(UINT32_MAX));
++			m_queues.push_back(fifo);
+@@ -80,8 +81,2 @@
+-		if (m_bytesInQueueTotal + p->GetSize() < m_maxBytes)  //infinite queue
+-		{
+-			m_queues[qIndex]->Enqueue(p);
+-			m_bytesInQueueTotal += p->GetSize();
+-			m_bytesInQueue[qIndex] += p->GetSize();
+-		}
+-		else
+-		{
++		if (uint64_t{m_bytesInQueueTotal} + p->GetSize() >= m_maxBytes ||
++		    !m_queues[qIndex]->Enqueue(p))
+@@ -89 +84,2 @@
+-		}
++		m_bytesInQueueTotal += p->GetSize();
++		m_bytesInQueue[qIndex] += p->GetSize();
+@@ -94 +90 @@
 -		BEgressQueue::DoDequeueRR(bool paused[]) //this is for switch only
-+		BEgressQueue::DoDequeueRR(bool paused[]) // strict priority in the bridge build
- 	{
- 		NS_LOG_FUNCTION(this);
- 
-@@ -100,46 +100,25 @@
- 			NS_LOG_LOGIC("Queue empty");
- 			return 0;
- 		}
++		BEgressQueue::DoDequeueRR(bool paused[])
+@@ -98,45 +94,20 @@
+-		if (m_bytesInQueueTotal == 0)
+-		{
+-			NS_LOG_LOGIC("Queue empty");
+-			return 0;
+-		}
 -		bool found = false;
 -		uint32_t qIndex;
 -
@@ -39,13 +61,7 @@
 -		else
 -		{
 -			if (!found)
-+		// Queue zero carries control packets. Data PGs obey PFC and strict
-+		// priority; a packet already on the wire finishes before the next dequeue.
-+		uint32_t qIndex = 0;
-+		if (m_queues[0]->GetNPackets() == 0)
-+		{
-+			for (qIndex = 1; qIndex < qCnt; ++qIndex)
- 			{
+-			{
 -				for (qIndex = 1; qIndex <= qCnt; qIndex++)
 -				{
 -					if (!paused[(qIndex + m_rrlast) % qCnt] && m_queues[(qIndex + m_rrlast) % qCnt]->GetNPackets() > 0)  //round robin
@@ -55,9 +71,7 @@
 -					}
 -				}
 -				qIndex = (qIndex + m_rrlast) % qCnt;
-+				if (!paused[qIndex] && m_queues[qIndex]->GetNPackets() > 0)
-+					break;
- 			}
+-			}
 -		}
 -		if (found)
 -		{
@@ -76,18 +90,41 @@
 -		}
 -		NS_LOG_LOGIC("Nothing can be sent");
 -		return 0;
++		// Control packets bypass data-PG arbitration and PFC.
++		uint32_t qIndex = 0;
++		if (m_queues[0]->GetNPackets() == 0)
++		{
++			qIndex = m_pgArbiter.Select([&](uint32_t pg) -> uint32_t {
++				if (paused[pg] || m_queues[pg]->GetNPackets() == 0)
++					return 0;
++				return m_queues[pg]->Peek()->GetSize();
++			});
 +			if (qIndex == qCnt)
-+				return 0;
++				return nullptr;
 +		}
 +		Ptr<Packet> p = m_queues[qIndex]->Dequeue();
++		if (m_queues[qIndex]->GetNPackets() == 0)
++			m_pgArbiter.ResetCredit(qIndex);
 +		m_traceBeqDequeue(p, qIndex);
 +		m_bytesInQueueTotal -= p->GetSize();
 +		m_bytesInQueue[qIndex] -= p->GetSize();
 +		m_qlast = qIndex;
 +		return p;
- 	}
- 
- 	bool
+--- a/src/network/utils/broadcom-egress-queue.h
++++ b/src/network/utils/broadcom-egress-queue.h
+@@ -30,0 +31 @@
++#include "pg-arbiter.h"
+@@ -41 +42 @@
+-		static const unsigned qCnt = 8; //max number of queues, 8 for switches
++		static const unsigned qCnt = PgArbiter::kCount; //max number of queues, 8 for switches
+@@ -45,0 +47,4 @@
++		void ConfigurePgScheduler(bool dwrr, const PgArbiter::Quanta& quanta)
++		{
++			m_pgArbiter.Configure(dwrr, quanta);
++		}
+@@ -79 +84 @@
+-		uint32_t m_rrlast;
++		PgArbiter m_pgArbiter;
 --- a/src/point-to-point/model/qbb-channel.h
 +++ b/src/point-to-point/model/qbb-channel.h
 @@ -98,6 +98,7 @@
@@ -141,20 +178,168 @@
  Ptr<QbbNetDevice>
  QbbChannel::GetSource (uint32_t i) const
  {
+--- a/src/point-to-point/model/qbb-net-device.h
++++ b/src/point-to-point/model/qbb-net-device.h
+@@ -40 +40 @@
+-	static const uint32_t qCnt = 8;
++	static const uint32_t qCnt = PgArbiter::kCount;
+@@ -43 +42,0 @@
+-	uint32_t m_rrlast;
+@@ -55,0 +55,8 @@
++	Time NextDataReady(const bool paused[]);
++	void ConfigurePgScheduler(bool dwrr, const PgArbiter::Quanta& quanta,
++	                          uint32_t payloadBytes, uint32_t headerBytes)
++	{
++		m_pgArbiter.Configure(dwrr, quanta);
++		m_payloadBytes = payloadBytes;
++		m_headerBytes = headerBytes;
++	}
+@@ -65,0 +73,7 @@
++
++private:
++	PgArbiter m_pgArbiter;
++	std::array<uint32_t, qCnt> m_nextQp{};
++	std::array<uint32_t, qCnt> m_pendingQps{};
++	uint32_t m_payloadBytes = 1000;
++	uint32_t m_headerBytes = 0;
 --- a/src/point-to-point/model/qbb-net-device.cc
 +++ b/src/point-to-point/model/qbb-net-device.cc
-@@ -261,6 +261,7 @@
- 
- 		// std::cout << "Do QbbNetDevice::DoDispose() function " << std::endl;
- 
+@@ -72 +71,0 @@
+-		m_rrlast = 0;
+@@ -87,2 +86,6 @@
+-			Ptr<Packet> p = m_rdmaGetNxtPkt(m_qpGrp->Get(qIndex));
+-			m_rrlast = qIndex;
++			auto qp = m_qpGrp->Get(qIndex);
++			const auto pg = qp->m_pg;
++			Ptr<Packet> p = m_rdmaGetNxtPkt(qp);
++			m_nextQp[pg] = qIndex + 1;
++			if (qp->GetBytesLeft() == 0 && m_pendingQps[pg] == 1)
++				m_pgArbiter.ResetCredit(pg);
+@@ -90 +93 @@
+-			m_traceRdmaDequeue(p, m_qpGrp->Get(qIndex)->m_pg);
++			m_traceRdmaDequeue(p, pg);
+@@ -96,3 +99 @@
+-		bool found = false;
+-		uint32_t qIndex;
+-		if (!paused[ack_q_idx] && m_ackQ->GetNPackets() > 0)
++		if (m_ackQ->GetNPackets() > 0)
+@@ -101,38 +102,53 @@
+-		// no pkt in highest priority queue, do rr for each qp
+-		int res = -1024;
+-		uint32_t fcount = m_qpGrp->GetN();
+-		uint32_t min_finish_id = 0xffffffff;
+-		for (qIndex = 1; qIndex <= fcount; qIndex++){
+-			// iterate start behind the m_rrlast qp
+-			uint32_t idx = (qIndex + m_rrlast) % fcount;
+-			Ptr<RdmaQueuePair> qp = m_qpGrp->Get(idx);
+-			if(qp->GetBytesLeft()<=0){
+-				int sender_node = qp->GetSrc();
+-				int receiver_node = qp->GetDest();
+-				int tag = qp->GetTag();
+-				int t_count = qp->GetInitialSize();
+-				// qp transmission finished
+-			}
+-			if (!paused[qp->m_pg] && qp->GetBytesLeft() > 0 && !qp->IsWinBound()){
+-				if (m_qpGrp->Get(idx)->m_nextAvail.GetTimeStep() > Simulator::Now().GetTimeStep()) //not available now
+-					continue;
+-				res = idx;
+-				break;
+-			}else if (qp->IsFinished()){
+-				min_finish_id = idx < min_finish_id ? idx : min_finish_id;
+-			}
+-		}
+-
+-		// clear the finished qp
+-		if (min_finish_id < 0xffffffff){
+-			int nxt = min_finish_id;
+-			auto &qps = m_qpGrp->m_qps;
+-			for (int i = min_finish_id + 1; i < fcount; i++) if (!qps[i]->IsFinished()){
+-				if (i == res) // update res to the idx after removing finished qp
+-					res = nxt;
+-				qps[nxt] = qps[i];
+-				nxt++;
+-			}
+-			qps.resize(nxt);
+-		}
+-		return res;
++		// Find the next ready QP in each PG's circular order. Keep that order
++		// when removing completed QPs from the native QP vector.
++		std::array<int, qCnt> first, next;
++		first.fill(-1);
++		next.fill(-1);
++		m_pendingQps.fill(0);
++		auto& qps = m_qpGrp->m_qps;
++		const auto now = Simulator::Now();
++		uint32_t kept = 0;
++		for (uint32_t i = 0; i < qps.size(); ++i) {
++			const auto& qp = qps[i];
++			if (qp->IsFinished()) {
++				for (auto& cursor : m_nextQp) {
++					if (cursor > kept)
++						--cursor;
++				}
++				continue;
++			}
++			const auto idx = kept++;
++			if (idx != i)
++				qps[idx] = qp;
++			const auto pg = qp->m_pg;
++			if (qp->GetBytesLeft() == 0)
++				continue;
++			++m_pendingQps[pg];
++			if (paused[pg] || qp->IsWinBound() || qp->m_nextAvail > now)
++				continue;
++			if (first[pg] < 0)
++				first[pg] = idx;
++			if (next[pg] < 0 && idx >= m_nextQp[pg])
++				next[pg] = idx;
++		}
++		qps.resize(kept);
++
++		for (uint32_t pg = 1; pg < qCnt; ++pg) {
++			if (next[pg] < 0)
++				next[pg] = first[pg];
++		}
++		const auto pg = m_pgArbiter.Select([&](uint32_t group) -> uint32_t {
++			if (next[group] < 0)
++				return 0;
++			return m_headerBytes + std::min<uint64_t>(m_payloadBytes, qps[next[group]]->GetBytesLeft());
++		});
++		return pg == qCnt ? -1024 : next[pg];
++	}
++
++	Time RdmaEgressQueue::NextDataReady(const bool paused[]){
++		Time next = Simulator::GetMaximumSimulationTime();
++		for (const auto& qp : m_qpGrp->m_qps) {
++			if (!paused[qp->m_pg] && qp->GetBytesLeft() > 0 && !qp->IsWinBound())
++				next = Min(next, qp->m_nextAvail);
++		}
++		return next;
+@@ -263,0 +280 @@
 +		m_channel = nullptr;
- 		PointToPointNetDevice::DoDispose();
- 	}
- 
-@@ -460,9 +461,11 @@
- 		m_paused[qIndex] = false;
- 		NS_LOG_INFO("Node " << m_node->GetId() << " dev " << m_ifIndex << " queue " << qIndex <<
- 			" resumed at " << Simulator::Now().GetSeconds());
+@@ -323,6 +340,4 @@
+-				Time t = Simulator::GetMaximumSimulationTime();
+-				for (uint32_t i = 0; i < m_rdmaEQ->GetFlowCount(); i++){
+-					Ptr<RdmaQueuePair> qp = m_rdmaEQ->GetQp(i);
+-					t = Min(qp->m_nextAvail, t);
+-				}
+-				if (m_nextSend.IsExpired() && t < Simulator::GetMaximumSimulationTime() && t > Simulator::Now()){
++				const Time t = m_rdmaEQ->NextDataReady(m_paused);
++				if (t < Simulator::GetMaximumSimulationTime() && t > Simulator::Now() &&
++				    (m_nextSend.IsExpired() || t < Time(m_nextSend.GetTs()))){
++					m_nextSend.Cancel();
+@@ -401,6 +416,4 @@
+-			Time t = Simulator::GetMaximumSimulationTime();
+-			for (uint32_t i = 0; i < m_rdmaEQ->GetFlowCount(); i++){
+-				Ptr<RdmaQueuePair> qp = m_rdmaEQ->GetQp(i);
+-				t = Min(qp->m_nextAvail, t);
+-			}
+-			if (m_nextSend.IsExpired() && t < Simulator::GetMaximumSimulationTime() && t > Simulator::Now()){
++			const Time t = m_rdmaEQ->NextDataReady(m_paused);
++			if (t < Simulator::GetMaximumSimulationTime() && t > Simulator::Now() &&
++			    (m_nextSend.IsExpired() || t < Time(m_nextSend.GetTs()))){
++				m_nextSend.Cancel();
+@@ -463,3 +476,5 @@
 -		Ptr<RdmaQueuePair> lastQp = m_rdmaEQ->GetQp(qIndex);
 -		if(lastQp->nvls_enable == 1 && m_node->GetNodeType() == 2) SwitchAsHostSend(); 
 -		else DequeueAndTransmit();
@@ -163,17 +348,12 @@
 +			SwitchAsHostSend();
 +		else
 +			DequeueAndTransmit();
- 	}
- 
- 	void
-@@ -535,6 +538,7 @@
- 	}
- 
- 	void QbbNetDevice::SendPfc(uint32_t qIndex, uint32_t type){
+@@ -537,0 +553 @@
 +		if (!m_qbbEnabled) return;
- 		Ptr<Packet> p = Create<Packet>(0);
- 		PauseHeader pauseh((type == 0 ? m_pausetime : 0), m_queue->GetNBytes(qIndex), qIndex);
- 		p->AddHeader(pauseh);
+--- a/src/point-to-point/model/switch-node.h
++++ b/src/point-to-point/model/switch-node.h
+@@ -46,0 +47 @@
++	int LookupDataPort(CustomHeader& ch) { return GetOutDev(nullptr, ch); }
 --- a/src/point-to-point/model/switch-node.cc
 +++ b/src/point-to-point/model/switch-node.cc
 @@ -73,19 +73,22 @@
