@@ -21,11 +21,8 @@ simulation/
 │   ├── requests/                     # P/D 队列、组批与请求生命周期
 │   ├── kv/                           # KV 目录、预算与 1 MiB 分块传输
 │   ├── resources/                    # 内存域容量账本
-│   ├── network/                      # 链路观测、软预算与 KV 启动门控
+│   ├── network/                      # 只读链路观测
 │   ├── prediction/                   # 影子仿真器与时延预测
-│   ├── scheduling/
-│   │   ├── kv/                       # SLO 余量 KV 排序
-│   │   └── binding/                  # 窗口 P/D 联合绑定与增量投影
 │   └── metrics/                      # 流量汇总、产物序列化（run_artifacts.py）与清单
 ├── configs/
 │   ├── models/

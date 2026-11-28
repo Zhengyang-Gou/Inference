@@ -111,8 +111,8 @@ SUPPORTED_KINDS = (
 )
 _SOURCE_TYPES = ("synthetic", "public_model_card", "measured", "derived", "assumed")
 _DTYPES = ("fp32", "fp16", "bf16", "fp8_e4m3", "fp8_e5m2", "int8")
-_GATE_MODES = ("ready", "fifo", "slo")
-_BINDING_MODES = ("fixed", "window", "rank_round_robin")
+_GATE_MODES = ("ready",)
+_BINDING_MODES = ("fixed", "rank_round_robin")
 
 _MISSING = object()
 
@@ -1647,6 +1647,7 @@ def parse_policy(doc: Mapping[str, Any], ctx: _Ctx) -> PolicyConfig | None:
     before = len(ctx.diagnostics)
     source = _parse_source(doc, ctx, required=False)
 
+    # Legacy timing and budget fields still round-trip in ready-mode policy snapshots.
     binding_raw = _required(doc, "binding", ctx)
     binding_mode = None
     binding_window = None
@@ -2125,57 +2126,49 @@ STAGE_CAPABILITIES: Mapping[str, Capabilities] = MappingProxyType(
             max_ep=1,
             max_dp=1,
             prediction=False,
-            note="stage G runs one fixed P/D pair with pp=1; windowed binding and EP are later stages",
+            note="stage G runs one fixed P/D pair with pp=1",
         ),
         "H": Capabilities(
             stage="H",
             binding_modes=("fixed",),
-            kv_gate_modes=("ready", "fifo"),
             max_pp=1,
             max_ep=1,
             max_dp=1,
             prediction=False,
-            note="stage H adds read-only network observation and FIFO KV start gating on a fixed binding",
+            note="stage H provides read-only network observation for fixed P/D",
         ),
         "I": Capabilities(
             stage="I",
             binding_modes=("fixed",),
-            kv_gate_modes=("ready", "fifo"),
             max_pp=1,
             max_ep=1,
             max_dp=1,
             prediction=True,
             note=(
                 "stage I adds request F/H/I prediction on an isolated shadow engine; "
-                "the shadow never advances the real engine and SLO-ordered gating is stage J"
+                "the shadow maintains its own simulation clock"
             ),
         ),
         "J": Capabilities(
             stage="J",
             binding_modes=("fixed",),
-            kv_gate_modes=("ready", "fifo", "slo"),
             max_pp=1,
             max_ep=1,
             max_dp=1,
             prediction=True,
-            note=(
-                "stage J ranks pending KV blocks by predicted SLO margin; admission, "
-                "budget and concurrency accounting stay with the stage H gate"
-            ),
+            note="stage J supports fixed-binding execution and prediction",
         ),
         "K": Capabilities(
-            stage="K", binding_modes=("fixed", "window"),
-            kv_gate_modes=("ready", "fifo", "slo"), prediction=True,
-            note="stage K adds versioned window binding for a homogeneous TP deployment",
+            stage="K", prediction=True,
+            note="stage K supports fixed P/D bindings across multiple instances",
         ),
         "L": Capabilities(
-            stage="L", binding_modes=("fixed", "window"),
-            kv_gate_modes=("ready", "fifo", "slo"), prediction=True,
-            note="stage L evaluates the stage K execution and scheduling paths",
+            stage="L", prediction=True,
+            note="stage L supports the fixed-binding execution and prediction baseline",
         ),
         "M": Capabilities(
-            stage="M", binding_modes=("fixed", "rank_round_robin", "window"),
-            kv_gate_modes=("ready", "fifo", "slo"), max_ep=32, max_dp=32, prediction=True,
+            stage="M", binding_modes=("fixed", "rank_round_robin"),
+            max_ep=32, max_dp=32, prediction=True,
             note="multi-hop fabric and rank binding for TP1 MoE expert groups",
         ),
         "E": Capabilities(
@@ -2265,7 +2258,7 @@ def validate_capabilities(
                 code=ErrorCode.CONFIG_UNSUPPORTED_FEATURE,
                 path="policy.binding.mode",
                 message="binding mode is not supported at this stage",
-                detail=f"got {policy.binding_mode!r}; allowed {list(caps.binding_modes)}; window binding requires stage K",
+                detail=f"got {policy.binding_mode!r}; allowed {list(caps.binding_modes)}; rank_round_robin requires stage M",
             )
         )
     if policy.kv_gate_mode not in caps.kv_gate_modes:
@@ -2274,7 +2267,7 @@ def validate_capabilities(
                 code=ErrorCode.CONFIG_UNSUPPORTED_FEATURE,
                 path="policy.kv_gate.mode",
                 message="KV gate mode is not supported at this stage",
-                detail=f"got {policy.kv_gate_mode!r}; allowed {list(caps.kv_gate_modes)}; fifo requires stage H, slo requires stage J",
+                detail=f"got {policy.kv_gate_mode!r}; allowed {list(caps.kv_gate_modes)}",
             )
         )
     if policy.prediction_enabled and not caps.prediction:
@@ -2482,9 +2475,7 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
                 )
 
     workload = bundle.active_workload
-    slo_optional = (bundle.stage == "M" and bundle.active_policy.kv_gate_mode == "ready"
-                    and bundle.active_policy.binding_mode != "window")
-    if workload.slo is None and not slo_optional:
+    if workload.slo is None and bundle.stage != "M":
         ctx.error(
             ErrorCode.CONFIG_MISSING_FIELD,
             f"workload.{workload.id}.slo",
@@ -2580,7 +2571,7 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
             )
     elif bundle.stage == "M" and bound:
         ctx.error(ErrorCode.CONFIG_INVALID_DOCUMENT, "scenario.bindings",
-                  "dynamic rank binding requires an empty bindings list")
+                  "rank_round_robin requires an empty bindings list")
 
     # 3. Duplicate request ids across loaded workloads are allowed (one active
     #    workload per run), but ids within a workload were already checked.
@@ -2594,7 +2585,7 @@ def _validate_moe_run(bundle: ScenarioBundle, ctx: _Ctx) -> None:
         not item.parallel.shared_attention_ep for item in instances
     ):
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "policy.binding.mode",
-                  "dynamic rank binding requires shared Attention/EP in Stage M")
+                  "rank_round_robin requires shared Attention/EP in Stage M")
     roles = {item.role for item in instances}
     if roles != {"decode", "prefill"}:
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "deployment", "stage M requires at least one P and one D group")

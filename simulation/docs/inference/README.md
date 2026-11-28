@@ -1,8 +1,8 @@
 # 请求级推理仿真开发文档
 
-当前主线通过 `python -m inference_sim run` 运行请求级场景，支持固定、轮询和窗口式 P/D 绑定，Stage M 连接逐层 MoE 执行、KV 传输与 flowSim 多跳网络。源码入口和模块边界见 [架构](architecture.md)，构建与运行方式见 [flowSim 后端](../flowsim_backend.md)。
+当前主线通过 `python -m inference_sim run` 运行请求级场景，支持固定和轮询 P/D 绑定。Stage M 连接逐层 MoE 执行、KV 传输与多跳网络。源码入口和模块边界见 [架构](architecture.md)，构建与运行方式见 [flowSim 后端](../flowsim_backend.md)。
 
-阶段证据与范围见 [验收记录](acceptance_log.md)。TP 执行与 Vidur 批次接入的历史复验见 [A–E 修复报告](ae_repair.md)，64 GPU 的 Stage M 证据见 [MoE 验收](moe64_acceptance.md)。
+各阶段的历史实现和运行证据见 [验收记录](acceptance_log.md)。当前入口与配置见 [接口约定](interfaces.md)。TP 执行与 Vidur 批次接入的历史复验见 [A–E 修复报告](ae_repair.md)，64 GPU 的 Stage M 证据见 [MoE 验收](moe64_acceptance.md)。
 
 | 建议阅读顺序 | 文档 | 内容 |
 | --- | --- | --- |

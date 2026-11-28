@@ -1,7 +1,7 @@
 """Request-level F/H/I prediction on an isolated shadow world.
 
 The predictor does not approximate the pipeline: it *re-runs* it.  A second
-``FixedBindingPipeline`` stack (real executor, communication manager, gate and
+``FixedBindingPipeline`` stack (real executor, communication manager and
 request logic) is built on a pure-Python :class:`ShadowFlowEngine` that ports
 the native flowSim semantics.  The shadow run replays every request the real
 run has already accepted, up to the decision instant, then cross-checks its
@@ -25,25 +25,22 @@ Isolation rules enforced here:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from ..bridge.bandwidth import BandwidthPolicy
 from ..bridge.clock import UnifiedClock
 from ..cluster import ClusterLayout
 from ..communication import CommunicationManager, load_planner_library
 from ..config import EpBatchingConfig, InstanceConfig, ModelConfig
-from ..contracts import EventClass, Diagnostic, ErrorCode, SimulationError
+from ..contracts import Diagnostic, ErrorCode, SimulationError
 from ..execution import ComputeProfile
 from ..kv import KvGeometry
-from ..network import GatePolicy, KvStartGate, NetworkObserver
+from ..network import NetworkObserver
 from ..requests import FixedBindingPipeline, RequestSpec, build_instance_runtimes
 from ..resources import MemoryLedger
 from .shadow_engine import ShadowFlowEngine
-
-if TYPE_CHECKING:
-    from ..scheduling.kv.slo import SloOrderPolicy
 
 __all__ = [
     "RequestPlan",
@@ -200,14 +197,11 @@ class _ShadowWorld:
         prefill: InstanceConfig,
         decode: InstanceConfig,
         planner_library: str | Path,
-        gate_policy: GatePolicy | None,
         overlap: str = "across_batches",
-        priority_request: str | None = None,
         instances: Sequence[InstanceConfig] | None = None,
         kv_after_prefill: bool = False,
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
-        slo_policy: SloOrderPolicy | None = None,
         bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
     ) -> None:
         fabric = layout.fabric
@@ -227,23 +221,6 @@ class _ShadowWorld:
             model=model, profile=profile, overlap=overlap,
         )
         self.observer = NetworkObserver(self.engine, layout)
-        self.gate: KvStartGate | None = None
-        if gate_policy is not None:
-            self.gate = KvStartGate(
-                self.observer, gate_policy, on_start=lambda block: None
-            )
-            if priority_request is not None:
-                # Static priority used only inside the shadow: rank the named
-                # request's pending blocks first, everything else FIFO.
-                self.gate.set_orderer(
-                    lambda blocks, now: sorted(
-                        blocks,
-                        key=lambda block: (
-                            0 if block.request == priority_request else 1,
-                            block.request, block.layer, block.shard,
-                        ),
-                    )
-                )
         self.pipeline = FixedBindingPipeline(
             clock=self.clock,
             layout=layout,
@@ -252,16 +229,11 @@ class _ShadowWorld:
             prefill=runtimes[prefill.id],
             decode=runtimes[decode.id],
             log=None,
-            gate=self.gate,
             runtimes=runtimes,
             kv_after_prefill=kv_after_prefill,
             kv_block_bytes=kv_block_bytes,
             ep_batching=ep_batching,
         )
-        if slo_policy is not None and self.gate is not None and priority_request is None:
-            from ..scheduling.kv.slo import SloKvOrderer
-
-            SloKvOrderer(policy=slo_policy, clock=self.clock, pipeline=self.pipeline, gate=self.gate)
 
     def submit(self, plan: RequestPlan) -> None:
         self.pipeline.submit(plan.spec())
@@ -293,13 +265,11 @@ class LatencyPredictor:
         prefill: InstanceConfig,
         decode: InstanceConfig,
         build_dir: str | Path,
-        gate_policy: GatePolicy | None = None,
         overlap: str = "across_batches",
         instances: Sequence[InstanceConfig] | None = None,
         kv_after_prefill: bool = False,
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
-        slo_policy: SloOrderPolicy | None = None,
         bandwidth_policy: BandwidthPolicy = BandwidthPolicy(),
     ) -> None:
         if prefill.model != decode.model or prefill.model != model.id:
@@ -335,11 +305,9 @@ class LatencyPredictor:
             if self._instances is not None else {prefill.id: "prefill", decode.id: "decode"}
         )
         self._planner_library = load_planner_library(build_dir)
-        self._gate_policy = gate_policy
         self._kv_after_prefill = kv_after_prefill
         self._kv_block_bytes = kv_block_bytes
         self._ep_batching = ep_batching
-        self._slo_policy = slo_policy
         self._bandwidth_policy = bandwidth_policy
         self._overlap = overlap
         self.shadow_runs = 0
@@ -356,24 +324,13 @@ class LatencyPredictor:
         candidates: Sequence[RequestPlan],
         snapshot: Mapping[str, Any],
         strict_agreement: bool = True,
-        priority_request: str | None = None,
-        admissions: Sequence[tuple[int, int, tuple[RequestSpec, ...]]] = (),
-        upcoming: tuple[int, tuple[RequestSpec, ...]] | None = None,
     ) -> PlanPrediction:
-        """Replay accepted requests, verify agreement, then extend with candidates.
-
-        ``priority_request`` asks the shadow gate to put one request's pending
-        blocks first (a static priority).  Stage J uses it to ask "if we
-        prioritised this request now, would it still meet its SLO?" - a
-        question a neutral FIFO replay cannot answer.
-        """
+        """Replay accepted requests, verify agreement, then extend with candidates."""
 
         now_ns = int(snapshot["now_ns"])
         digest = str(snapshot.get("digest", ""))
         seen: set[str] = set()
-        scheduled = tuple(spec for _, _, group in admissions for spec in group)
-        prospective = upcoming[1] if upcoming is not None else ()
-        for plan in (*replay, *candidates, *scheduled, *prospective):
+        for plan in (*replay, *candidates):
             if plan.id in seen:
                 raise SimulationError(
                     [
@@ -405,25 +362,17 @@ class LatencyPredictor:
             prefill=self._prefill,
             decode=self._decode,
             planner_library=self._planner_library,
-            gate_policy=self._gate_policy,
             overlap=self._overlap,
-            priority_request=priority_request,
             instances=self._instances,
             kv_after_prefill=self._kv_after_prefill,
             kv_block_bytes=self._kv_block_bytes,
             ep_batching=self._ep_batching,
-            slo_policy=self._slo_policy,
             bandwidth_policy=self._bandwidth_policy,
         )
         self.shadow_runs += 1
         try:
             for plan in replay:
                 world.submit(plan)
-            for admitted_ns, dispatch_ns, group in admissions:
-                world.clock.schedule_at(
-                    admitted_ns, event_class=EventClass.DECIDE,
-                    callback=lambda dispatch_ns=dispatch_ns, group=group: self._admit(world, dispatch_ns, group),
-                )
             world.run_until(now_ns)
             agreement = self._agreement(world, snapshot)
             if strict_agreement and not agreement["exact"]:
@@ -439,10 +388,8 @@ class LatencyPredictor:
                 )
             for plan in candidates:
                 world.submit(plan)
-            if upcoming is not None:
-                self._admit(world, *upcoming)
             world.drain()
-            return self._collect(world, digest, agreement, (*candidates, *prospective))
+            return self._collect(world, digest, agreement, candidates)
         finally:
             self.wall_clock_events = len(world.clock.steps)
             world.close()
@@ -450,14 +397,6 @@ class LatencyPredictor:
     # ------------------------------------------------------------------ #
     # Internals
     # ------------------------------------------------------------------ #
-
-    @staticmethod
-    def _admit(world: _ShadowWorld, dispatch_ns: int, group: tuple[RequestSpec, ...]) -> None:
-        if not world.pipeline.reserve_bindings(group, version=world.ledger.version, dispatch_ns=dispatch_ns):
-            raise SimulationError([
-                _diag(ErrorCode.PRED_SNAPSHOT_MISMATCH, "prediction.admission",
-                      "shadow cannot reproduce the recorded reservation at decision time")
-            ])
 
     def _agreement(self, world: _ShadowWorld, snapshot: Mapping[str, Any]) -> dict:
         expected_stats = dict(snapshot.get("engine_stats", {}))
@@ -501,7 +440,7 @@ class LatencyPredictor:
         world: _ShadowWorld,
         digest: str,
         agreement: dict,
-        candidates: Sequence[RequestPlan | RequestSpec],
+        candidates: Sequence[RequestPlan],
     ) -> PlanPrediction:
         candidate_ids = {plan.id for plan in candidates}
         predictions: list[RequestPrediction] = []

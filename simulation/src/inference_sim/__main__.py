@@ -27,7 +27,7 @@ from .communication import CommunicationManager, load_planner_library
 from .config import MOE_ROUTING_MODES, BindingConfig, load_scenario
 from .execution import ComputeProfile, load_compute_profile
 from .kv import KvGeometry
-from .network import GatePolicy, KvStartGate, NetworkObserver
+from .network import NetworkObserver
 from .metrics import EventLog, write_json
 from .metrics.moe_traffic import CompactTraffic, write_stage_m_details
 from .metrics.run_artifacts import prediction_errors, write_request_artifacts
@@ -93,10 +93,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         summary_only = stage_m and not predict
     if summary_only and (not stage_m or predict):
         raise SystemExit("--summary-only requires Stage M without --predict")
-    compact_kv_telemetry = getattr(args, "compact_kv_telemetry", None)
-    if compact_kv_telemetry is None:
-        compact_kv_telemetry = summary_only
-    collect_kv_details = not compact_kv_telemetry
     max_clock_steps = getattr(args, "max_clock_steps", None)
     if max_clock_steps is None:
         max_clock_steps = 100_000_000 if stage_m else 1_000_000
@@ -104,9 +100,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         raise SystemExit("--max-clock-steps requires a positive integer")
 
     kv_after_prefill = getattr(args, "kv_after_prefill", False)
-    if kv_after_prefill and (bundle.active_policy.kv_gate_mode != "ready"
-                             or getattr(args, "gate_window_ns", None)):
-        raise SystemExit("--kv-after-prefill requires ready mode without a KV gate")
     layout = build_layout(bundle)
     profile_path = Path(args.profile).resolve() if args.profile else None
     if profile_path is None and bundle.scenario.compute_profile:
@@ -169,14 +162,13 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
 
     bindings = {item.request: item for item in bundle.scenario.bindings}
     policy = bundle.active_policy
-    joint = policy.binding_mode == "window"
     round_robin = policy.binding_mode == "rank_round_robin"
     decode_shuffle_seed = getattr(args, "decode_shuffle_seed", None)
     if decode_shuffle_seed is not None and not round_robin:
         raise SystemExit("--decode-shuffle-seed requires rank_round_robin binding")
     current_stage = bundle.stage in ("K", "L", "M")
     deploy = tuple(bundle.instance(item.value) for item in layout.instances)
-    if joint or round_robin:
+    if round_robin:
         if bindings:
             raise SystemExit(f"{policy.binding_mode} requires an empty scenario.bindings list")
         prefill_instance = next((item for item in deploy if item.role == "prefill"), None)
@@ -218,17 +210,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     )
     prefill_runtime = runtimes[prefill_id]
     decode_runtime = runtimes[decode_id]
-    gate = None
-    scheduler = None
-    gate_mode = getattr(args, "gate_mode", "fifo") or "fifo"
-    gate_window = getattr(args, "gate_window_ns", None)
-    if current_stage and gate_window is None:
-        from .contracts import time_to_ns
-
-        gate_mode = policy.kv_gate_mode
-        if gate_mode != "ready":
-            gate_window = time_to_ns(policy.kv_budget_window_ms, "ms")
-    gate_policy = None
     observer = NetworkObserver(engine, layout)
     if summary_only:
         traffic_type = CompactTraffic
@@ -236,20 +217,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             from .metrics.ns3_traffic import CompactPacketTraffic
             traffic_type = CompactPacketTraffic
         compact_traffic = traffic_type(manager, observer, run_dir / "progress.json")
-    if gate_window:
-        explicit_gate = bool(getattr(args, "gate_window_ns", None))
-        gate_policy = GatePolicy(
-            window_ns=gate_window,
-            safety_margin_milli=args.gate_safety_milli if explicit_gate else round(policy.kv_safety_margin * 1000),
-            collective_reserve_milli=args.gate_reserve_milli,
-            max_concurrent_flows=args.gate_concurrency if explicit_gate else policy.kv_concurrency,
-        )
-        gate_type, gate_observer = KvStartGate, observer
-        if network_backend == "ns3" and gate_mode == "fifo":
-            from .network.ns3_gate import PacketFifoGate, PacketGateObserver
-            gate_type, gate_observer = PacketFifoGate, PacketGateObserver(engine, layout)
-        gate = gate_type(gate_observer, gate_policy, on_start=lambda block: None,
-                         collect_details=collect_kv_details)
 
     pipeline = FixedBindingPipeline(
         clock=clock,
@@ -259,79 +226,15 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         prefill=prefill_runtime,
         decode=decode_runtime,
         log=log,
-        gate=gate,
         runtimes=runtimes,
         kv_after_prefill=kv_after_prefill,
         kv_block_bytes=policy.kv_block_bytes,
         ep_batching=bundle.scenario.ep_batching,
-        fixed_binding_label=policy.binding_mode if round_robin else "fixed",
+        fixed_binding_label=policy.binding_mode,
     )
 
     workload = bundle.active_workload
     timeout_ns = getattr(args, "request_timeout_ns", None)
-    joint_binder = None
-    if joint or (gate is not None and gate_mode == "slo"):
-        default_slo = bundle.slos.get(workload.slo)
-        if default_slo is None:
-            raise SystemExit("window scheduling and SLO ordering require a default workload SLO")
-        request_limits = {
-            request.id: (bundle.slos[request.slo or workload.slo].ttft_ns,
-                         bundle.slos[request.slo or workload.slo].itl_ns)
-            for request in workload.requests
-        }
-
-    def make_predictor() -> LatencyPredictor:
-        return LatencyPredictor(
-            layout=layout, model=model, profile=profile,
-            prefill=prefill_instance, decode=decode_instance, build_dir=planner_root,
-            gate_policy=gate_policy, instances=instances if current_stage else None,
-            kv_after_prefill=kv_after_prefill,
-            kv_block_bytes=policy.kv_block_bytes,
-            ep_batching=bundle.scenario.ep_batching,
-            bandwidth_policy=bandwidth_policy,
-        )
-
-    if gate is not None and gate_mode == "slo":
-        from .scheduling import SloKvOrderer, SloOrderPolicy
-
-        if not engine.supports_kv_observation:
-            raise SystemExit("SLO admission requires a flowSim build with KV link counters")
-        scheduler = SloKvOrderer(
-            policy=SloOrderPolicy(
-                default_ttft_limit_ns=default_slo.ttft_ns,
-                default_itl_limit_ns=default_slo.itl_ns,
-                poll_interval_ns=int(getattr(args, "gate_slo_poll_ms", 1.0) * 1_000_000),
-                request_limits=request_limits,
-            ),
-            clock=clock, pipeline=pipeline, gate=gate, collect_details=collect_kv_details,
-        )
-
-    prefixes = {}
-    if joint:
-        from .contracts import time_to_ns
-        from .scheduling.binding import WindowBinder, WindowPolicy
-
-        if predict:
-            raise SystemExit("window mode writes per-decision predictions to binding_decisions.json")
-        if args.binding_prefixes:
-            prefixes = _read_json(Path(args.binding_prefixes))
-            request_ids = {request.id for request in workload.requests}
-            if not isinstance(prefixes, dict) or not prefixes.keys() <= request_ids or any(
-                not isinstance(value, str) or not value for value in prefixes.values()
-            ):
-                raise SystemExit("binding prefixes must map known request IDs to nonempty identical-prompt labels")
-        joint_binder = WindowBinder(
-            pipeline=pipeline, clock=clock, observer=observer,
-            policy=WindowPolicy(
-                window_ns=time_to_ns(policy.binding_window_ms, "ms"),
-                max_wait_ns=time_to_ns(policy.binding_max_wait_ms, "ms"),
-                early_ns=args.binding_early_ns,
-                dispatch_cost_ns=args.binding_dispatch_ns,
-                evaluation_budget=args.binding_budget,
-                protect_existing=not args.binding_no_protection,
-            ),
-            limits=request_limits,
-        )
 
     if round_robin:
         # Stable sort preserves trace order for simultaneous arrivals.
@@ -366,28 +269,24 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
 
     for request in workload.requests:
         binding = bindings.get(request.id)
-        if not joint and binding is None:
+        if binding is None:
             raise SystemExit(f"request {request.id} has no fixed binding")
         arrival = workload.arrival_ns(request)
         spec = RequestSpec(
             id=request.id, arrival_ns=arrival, prompt_tokens=request.prompt_tokens,
             max_output_tokens=request.max_output_tokens,
-            prefill_instance=binding.prefill_instance if binding else "",
-            decode_instance=binding.decode_instance if binding else "",
+            prefill_instance=binding.prefill_instance,
+            decode_instance=binding.decode_instance,
             deadline_ns=None if timeout_ns is None else arrival + timeout_ns,
-            prefix=prefixes.get(request.id),
-            prefill_rank=binding.prefill_rank if binding else None,
-            decode_rank=binding.decode_rank if binding else None,
+            prefill_rank=binding.prefill_rank,
+            decode_rank=binding.decode_rank,
         )
-        if joint_binder is not None:
-            joint_binder.submit(spec)
-        else:
-            pipeline.submit(spec)
+        pipeline.submit(spec)
 
     prediction = None
     if predict and network_backend == "ns3":
         from .prediction import ns3_replay
-        snapshot = build_snapshot(clock, pipeline, observer, gate)
+        snapshot = build_snapshot(clock, pipeline, observer)
         identity = snapshot["digest"], bundle.digest, profile.to_document()
         if packet_forecast_identity is not None:
             try:
@@ -404,7 +303,15 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             "shadow_runs": 1, "shadow_python_events": steps,
         })
     elif predict:
-        predictor = make_predictor()
+        predictor = LatencyPredictor(
+            layout=layout, model=model, profile=profile,
+            prefill=prefill_instance, decode=decode_instance, build_dir=planner_root,
+            instances=instances if current_stage else None,
+            kv_after_prefill=kv_after_prefill,
+            kv_block_bytes=policy.kv_block_bytes,
+            ep_batching=bundle.scenario.ep_batching,
+            bandwidth_policy=bandwidth_policy,
+        )
         candidates = [
             RequestPlan(
                 id=request.id,
@@ -418,7 +325,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             )
             for request in workload.requests
         ]
-        snapshot = build_snapshot(clock, pipeline, observer, gate)
+        snapshot = build_snapshot(clock, pipeline, observer)
         prediction = predictor.predict(replay=[], candidates=candidates, snapshot=snapshot)
         write_json(
             run_dir / "predictions.json",
@@ -441,7 +348,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             **backend_fields,
             "max_clock_steps": max_clock_steps,
             "summary_only": summary_only,
-            "compact_kv_telemetry": compact_kv_telemetry,
             **({"decode_shuffle_seed": decode_shuffle_seed} if decode_shuffle_seed is not None else {}),
             "layout": layout.snapshot(),
             "profile": profile.to_document(),
@@ -469,8 +375,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     failed = [
         record.id for record in report.requests if record.state.value in ("cancelled", "timed_out")
     ]
-    rejected = sorted(item for item, result in joint_binder.outcomes.items()
-                      if result["state"] == "rejected") if joint_binder is not None else []
     summary = {
         "scenario": scenario_path.name,
         **backend_fields,
@@ -483,7 +387,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         "simulated_time_ns": clock.now_ns(),
         "clock_steps": clock.step_count,
         "max_clock_steps": max_clock_steps,
-        "complete": report.complete and not rejected,
+        "complete": report.complete,
         "violations": violations,
         "ledger": ledger.snapshot(),
         "requests_detail": [record.to_document() for record in report.requests],
@@ -491,7 +395,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     if current_stage:
         summary["engine"] = engine.stats()
         summary["ledger_peaks"] = ledger.peaks()
-        summary["rejected"] = rejected
+        summary["rejected"] = []
         if not summary_only:
             write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
     if summary_only:
@@ -501,16 +405,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         PacketTraffic(engine, fabric).write_stage_m_details(run_dir / "results", manager.operations, runtimes)
     elif stage_m:
         write_stage_m_details(run_dir / "results", manager.operations, runtimes, fabric)
-    if joint_binder is not None:
-        write_json(run_dir / "binding_decisions.json", joint_binder.to_document())
-    if gate is not None:
-        summary["gate"] = gate.to_document()
-        if network_backend == "ns3":
-            write_json(run_dir / "kv_gate.json", summary["gate"])
-    if scheduler is not None:
-        summary["kv_scheduler"] = scheduler.to_document()
-        if network_backend == "ns3":
-            write_json(run_dir / "kv_schedule.json", summary["kv_scheduler"])
     if prediction is not None:
         summary["prediction"] = prediction_errors(report, prediction)
     write_json(run_dir / "run_summary.json", summary)
@@ -533,9 +427,9 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             file=sys.stderr,
         )
         return 2
-    if failed or rejected:
+    if failed:
         print(
-            "inference_sim: run finished with non-completed requests: " + ", ".join(failed + rejected),
+            "inference_sim: run finished with non-completed requests: " + ", ".join(failed),
             file=sys.stderr,
         )
         return 4
@@ -574,12 +468,6 @@ def build_parser() -> argparse.ArgumentParser:
     telemetry.add_argument("--full-telemetry", dest="summary_only", action="store_false",
                            help="retain per-event and per-flow records")
     run_parser.set_defaults(summary_only=None)
-    kv_telemetry = run_parser.add_mutually_exclusive_group()
-    kv_telemetry.add_argument("--compact-kv-telemetry", action="store_true",
-                              help="aggregate KV gate decisions and rankings (default with --summary-only)")
-    kv_telemetry.add_argument("--detailed-kv-telemetry", dest="compact_kv_telemetry", action="store_false",
-                              help="retain every KV gate decision and ranking")
-    run_parser.set_defaults(compact_kv_telemetry=None)
     run_parser.add_argument("--bandwidth-mode", choices=BANDWIDTH_MODES,
                             help="link arbitration (class_fair by default for flowSim Stage M, per_flow for other runs)")
     run_parser.add_argument("--ep-weight", type=float, default=1.0,
@@ -589,25 +477,13 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--kv-queue-delay-ns", type=int, default=0,
                             help="flowSim-only EP startup delay when its path already carries active KV")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
-                            help="send one full-prompt KV flow per shard after prefill (ready mode)")
+                            help="send one full-prompt KV flow per shard after prefill")
     run_parser.add_argument("--kv-isolated-plane", action="store_true",
                             help="route KV flows on a physically isolated duplicate fabric plane (zero EP/KV link sharing)")
     run_parser.add_argument("--moe-routing-mode", choices=MOE_ROUTING_MODES, default=None,
                             help="MoE expert routing mode (default: scattered with GPU dedup)")
     run_parser.add_argument("--moe-skew-alpha", type=float, default=None,
                             help="Zipf hot-expert skew exponent alpha >= 0 (default: 0.3; 0.0 = uniform)")
-    run_parser.add_argument("--gate-window-ns", type=int, default=None,
-                            help="enable KV start gating with this byte window (nanoseconds)")
-    run_parser.add_argument("--gate-safety-milli", type=int, default=200)
-    run_parser.add_argument("--gate-reserve-milli", type=int, default=300)
-    run_parser.add_argument("--gate-concurrency", type=int, default=4, help="FIFO concurrency limit")
-    run_parser.add_argument(
-        "--gate-mode",
-        choices=("fifo", "slo"),
-        default="fifo",
-        help="pending-KV ordering: fifo (stage H) or slo margin ranking (stage J)",
-    )
-    run_parser.add_argument("--gate-slo-poll-ms", type=float, default=1.0)
     run_parser.add_argument(
         "--predict",
         action="store_true",
@@ -621,14 +497,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("--decode-shuffle-seed", type=int,
                             help="shuffle Decode ranks per round under rank_round_robin")
-    run_parser.add_argument("--binding-early-ns", type=int, default=0)
-    run_parser.add_argument("--binding-dispatch-ns", type=int, default=0)
-    run_parser.add_argument(
-        "--binding-budget", type=int, default=64,
-        help="detailed pair estimates per request before falling back to the remaining candidates",
-    )
-    run_parser.add_argument("--binding-no-protection", action="store_true")
-    run_parser.add_argument("--binding-prefixes", help="JSON request-to-identical-prompt labels")
     run_parser.set_defaults(func=run)
     return parser
 

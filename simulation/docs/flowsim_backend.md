@@ -45,7 +45,7 @@ background-0,10000,1,5,2097152,background
 
 ## 在线推理的带宽分配
 
-`inference_sim run` 的 Stage M 默认使用 `class_fair`。其他阶段和 C ABI 的直接调用默认使用 `per_flow`。CLI 在 `config_snapshot.json` 记录生效的 `bandwidth_policy`，窗口和影子预测使用同一配置。
+`inference_sim run` 的 Stage M 默认使用 `class_fair`。其他阶段和 C ABI 的直接调用默认使用 `per_flow`。CLI 在 `config_snapshot.json` 记录生效的 `bandwidth_policy`，影子预测沿用这项配置。
 
 | `--bandwidth-mode` | 分配规则 |
 |---|---|

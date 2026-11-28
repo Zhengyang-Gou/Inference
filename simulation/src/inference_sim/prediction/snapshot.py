@@ -14,7 +14,7 @@ import json
 from typing import Any, Mapping
 
 from ..bridge.clock import UnifiedClock
-from ..network import KvStartGate, NetworkObserver
+from ..network import NetworkObserver
 from ..requests import FixedBindingPipeline
 
 __all__ = ["build_snapshot", "snapshot_digest"]
@@ -40,7 +40,6 @@ def build_snapshot(
     clock: UnifiedClock,
     pipeline: FixedBindingPipeline,
     observer: NetworkObserver,
-    gate: KvStartGate | None = None,
 ) -> dict:
     """Freeze the decision-time world into a JSON-safe document with a digest."""
 
@@ -54,7 +53,7 @@ def build_snapshot(
         },
         "links": _links(observer),
         "requests": [_request_view(record) for record in _sorted_records(pipeline)],
-        "gate": gate.to_document() if gate is not None else None,
+        "gate": None,  # Preserve the snapshot shape for ready-mode predictions.
     }
     document["digest"] = snapshot_digest(document)
     return document

@@ -86,13 +86,6 @@ class RequestRecord:
     history: list[str] = field(default_factory=list)
     prefill_rank: int | None = None
     decode_rank: int | None = None
-    dispatch_ns: int = 0
-    prefill_tokens_done: int = 0
-    prefill_chunk_tokens: int = 0
-    prefill_layers_done: int = 0
-    prefill_layers_written: int = 0
-    decode_layers_done: int = 0
-    decode_step_running: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:

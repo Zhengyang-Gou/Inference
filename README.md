@@ -2,7 +2,7 @@
 
 面向大模型 Prefill–Decode 分离推理的调度研究，重点是 P/D 联合绑定、逐层 KV 传输、集合通信竞争与请求级 SLO 达标完成吞吐。
 
-`Inference/main` 管理 `simulation/` 的仿真源码、配置、依赖、可复用测试及开发文档。当前基于阿里云 SimAI 提交 `a57d765`，使用 flowSim 和轻量 SLO KV 调度。SimCCL 的当前源码及在线计划器改动随仓库维护。
+`Inference/main` 管理 `simulation/` 的仿真源码、配置、依赖、可复用测试及开发文档。当前基于阿里云 SimAI 提交 `a57d765`，支持 flowSim 和 ns-3 网络后端，提供固定与轮询 P/D 绑定以及逐层与整块 KV 传输。SimCCL 的当前源码及在线计划器改动随仓库维护。
 
 ## 源码与实验
 

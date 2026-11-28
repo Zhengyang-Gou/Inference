@@ -429,8 +429,8 @@ arrived → pending_binding → prefill_running → handoff_wait → decode_read
 
 ### 12.2 时间线
 
-1. 到达即固定绑定（`binding_commit`）；
-2. P 侧按层执行，每层完成时提交该层 KV 的 p2p 传输（`kv_transfer_start/complete`，携带 KV 块身份）；
+1. 请求到达时提交配置指定或轮询分配的 P/D 绑定（`binding_commit`）。
+2. P 侧逐层执行并写入 KV。默认按层提交就绪块，`--kv-after-prefill` 在 Prefill 完成时提交整份 prompt KV。
 3. P 最后一层完成 → 产生首 token（`token_emit`，`source=prefill`）；
 4. D 侧在**P 完成、全部必需 KV 到达、交接信息、D 资源已转换**四条同时满足后进入 `decode_ready` 并开始解码，每步一个 token；
 5. token 数达到 `max_output_tokens` → `request_finish`，释放两侧 KV。
@@ -441,21 +441,20 @@ arrived → pending_binding → prefill_running → handoff_wait → decode_read
 
 ```
 python -m inference_sim run --scenario <path> --run-dir <dir> --build-dir <dir> \
-    [--stage G|H] [--profile <json>] [--request-timeout-ns <n>] \
-    [--gate-window-ns <n>] [--gate-safety-milli <n>] \
-    [--gate-reserve-milli <n>] [--gate-concurrency <n>]
+    [--stage <stage>] [--profile <json>] [--request-timeout-ns <n>] \
+    [--kv-after-prefill] [--full-telemetry]
 ```
 
 输出 `config_snapshot.json`、`requests.json`、`tokens.jsonl`、`results/event_log.jsonl`、`run_summary.json`。退出码：0 全部完成；2 有请求未达终态；3 内部违规；4 有取消/超时。
 
 ### 12.4 边界
 
-- 单一固定 P/D 对、`pp=1`；窗口式绑定属 K。
-- 解码每步一个 token，无跨请求连续批处理。
+- 请求执行支持 `pp=1`。Stage M 支持显式固定 rank 和共享 Attention/EP 的轮询分配。
+- Decode 每个批次为每条成员请求生成一个 token。
 - 取消仅在 prefill 开始前支持；超时后已完成层保留、未写入的预留被回滚。
 - 证据：`simulation/tests/2026-11-17_20-21-42/`（18 用例、87 断言、独立复算 47 项）；H 改动后复验 `simulation/tests/2026-11-17_22-17-58-330144944/`（47/47）。
 
-## 13. 网络观测与 FIFO 启动门控（H，已实现并验收）
+## 13. 网络观测与运行遥测
 
 ### 13.1 原生只读观测
 
@@ -472,46 +471,14 @@ python -m inference_sim run --scenario <path> --run-dir <dir> --build-dir <dir> 
 
 Python 适配器校验结构体尺寸并用 `FlowEngine.observe_link()` / `observe_links_batch()` / `observe_kv_links_batch()` 读取链路状态；`NetworkObserver` 负责 GPU 身份到设备号映射，提供 `observe()`、`observe_batch()`、`observe_kv_batch()`、`path()`、`port()`、`snapshot()`。`PathStat.bottleneck` 取剩余速率最小的有向 hop。Stage M 在 GPU、NIC 与交换机组成的路径上核算多跳竞争。
 
-### 13.2 预算与门控
+### 13.2 运行遥测
 
-`GatePolicy(window_ns, safety_margin_milli, collective_reserve_milli, max_concurrent_flows)` 把速率、在途字节与并发分开核算：
+`inference_sim run` 默认读取场景声明的 `stage`。显式 `--stage` 须与场景一致。Stage M 默认时钟步上限为 100,000,000，其他阶段为 1,000,000，可通过 `--max-clock-steps` 覆盖。Stage M 使用支持批量提交和批量完成的网络桥接库。
 
-```text
-usable_milli = free_milli * (1000 - safety - reserve) // 1000
-usable_bytes = usable_milli * window_ns // 1000
-available    = max(0, usable_bytes - max(observed_in_flight, granted))
-```
+Stage M 常规运行写出逐请求、逐 token、账本峰值和聚合链路指标。`--summary-only` 显式选择聚合输出，`--full-telemetry` 写出逐事件、逐流和选定阶段的账本审计。`--predict` 使用详细遥测。
 
-`KvStartGate` 只决定 `KvBlock` 是否可以从 pending 进入 active；`set_start_handler()` 安装真正提交 flowSim 流的回调，完成调用 `complete()`，取消/超时调用 `cancel()`。`GateDecision` 记录时间、瓶颈、额度前后值、并发、请求字节、许可与原因。FIFO 严格按顺序处理：队首不满足预算或并发时停止本轮，不允许后来的块越过。集合通信保护只是软启动余量，flowSim 仍执行 max-min 公平共享，不宣称硬带宽保留或原生优先级。
+## 14. 预测
 
+预测使用已分配的 P/D 绑定。flowSim 在影子引擎上复用请求管线，ns-3 在独立进程中重放同一场景。预测输出 TTFT、首二 token 间隔及后续最大 ITL。覆盖范围和历史验收证据见 [阶段验收记录](acceptance_log.md)。
 
-`inference_sim run` 默认读取场景声明的 `stage`。显式 `--stage` 须与场景一致。Stage M 的时钟步上限默认为 100,000,000，其他阶段默认为 1,000,000，均可用 `--max-clock-steps` 覆盖。Stage M 的 `--build-dir` 需要提供支持批量提交和批量完成的 flowSim 构建。
-
-Stage M 常规运行默认输出请求、token、账本峰值和聚合网络指标，并聚合 KV 门控与排序记录（不写 `ledger_audit.json` 与逐块 `gate.blocks` 明细）。`--full-telemetry` 输出逐事件、逐流与完整账本审计明细，`--detailed-kv-telemetry` 可单独开启逐次 KV 判定、排序与逐块状态。`--summary-only` 与 `--compact-kv-telemetry` 也可显式选择紧凑输出。`--predict` 使用完整事件输出。
-
-SLO 门控在同刻且原生网络版本相同时复用链路预算，KV 放行后失效对应路径的缓存。在聚合模式下，等待队列和排序输入同样保持一致时，跳过上次未放行任何块的检查。`skipped_unchanged_polls` 记录跳过次数，`decision_counts` 统计实际执行的逐块判定。显式明细模式记录每次检查。
-
-配置能力表新增阶段 `H`：固定绑定下允许 `ready` 与 `fifo` KV gate，`slo` gate 仍属 J。证据：`simulation/tests/2026-11-17_22-07-22/`（18 用例、96 断言、独立复算 96 项）。
-
-## 14. 预测与运行时策略
-
-固定绑定预测通过 `prediction/` 在隔离的影子仿真中重放请求。在线 SLO 门控从等待块和当前链路预算计算交接余量。窗口绑定从在线观测建立增量资源投影。覆盖范围和复验记录见 [阶段验收记录](acceptance_log.md)。
-
-预测（I）必须使用只读快照或隔离模型，不得推进、重置真实引擎，也不得读取决策时尚未发生的到达、输出长度或完成时刻。A 阶段的所有契约都是后续模块的输入；改变语义必须先更新本文并重新验证受影响用例。
-
-## K 窗口联合绑定接口
-
-K 阶段以可达 P/D 实例对为候选，M 阶段以可达 Attention rank 对为候选。窗口开始时读取队列、链路和容量状态，接纳候选后立即更新投影。窗口结束时在统一时钟和账本中提交整组预留。候选和已承诺请求使用已知输出预算，分别记录请求到达、绑定和派发时刻。相同派发组在同一 P 实例上的完整相同提示可共用不可变 KV 对象，D 保留每请求独立预留。
-
-正式入口使用 python -m inference_sim run --stage K --scenario configs/scenarios/stage-k-smoke.yaml --run-dir "$RUN" --build-dir "$RUN/build/flowsim"。使用现有测试构建时，build-dir 可指向已登记的原生库目录。
-
-| 字段或参数 | 用途 |
-| --- | --- |
-| binding.mode=window | 启用联合绑定，场景 bindings 为空 |
-| binding.window_ms / binding.max_wait_ms | 相邻窗口及单请求等待上限 |
-| --binding-early-ns | TTFT 截止前提前触发的时间 |
-| --binding-dispatch-ns | 决策提交后、计算派发前注入的模拟耗时 |
-| --binding-budget | 每条请求优先详细评估的候选数 |
-| --binding-prefixes | 请求 ID 到完全相同提示标识的 JSON 映射 |
-| --binding-no-protection | 关闭已有承诺保护，用于对照 |
-| binding_decisions.json | 记录方案、版本、选择、时间、预测与决策结果 |
+预测通过只读快照读取决策时已知的布局、链路和请求状态。影子执行维护自己的时钟、网络和显存账本。

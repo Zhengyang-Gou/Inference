@@ -8,7 +8,7 @@
 | `bridge/`、`cluster/` | 统一时钟、flowSim 在线接口、物理部署及路由 |
 | `execution/`、`communication/` | 计算 profile、层依赖、TP/EP 通信及 P2P 流 |
 | `requests/`、`kv/`、`resources/` | P/D 组批、请求交接、KV 目录、传输和容量账本 |
-| `network/`、`scheduling/` | 网络观测、KV 启动额度、SLO 排序及窗口绑定 |
+| `network/` | 只读链路和端口观测 |
 | `prediction/` | 独立影子仿真和请求时延预测 |
 | `metrics/` | 事件、请求、流量、预测误差和复现记录 |
 

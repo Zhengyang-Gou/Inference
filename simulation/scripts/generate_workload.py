@@ -141,8 +141,8 @@ def generate(args: argparse.Namespace) -> Path:
     template_path = args.template.resolve()
     bundle = load_scenario(template_path, stage="M")
     template = bundle.scenario
-    if bundle.active_policy.binding_mode not in ("window", "rank_round_robin") or template.bindings:
-        raise ValueError("use a Stage M template with rank_round_robin or window and no fixed bindings")
+    if bundle.active_policy.binding_mode != "rank_round_robin" or template.bindings:
+        raise ValueError("use a Stage M rank_round_robin template with an empty bindings list")
     prefill = next(instance for deployment in bundle.deployments.values()
                    for instance in deployment.instances if instance.role == "prefill")
     context_limit = bundle.model(prefill.model).max_context_tokens
@@ -199,7 +199,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trace", type=Path, required=True, help="Bailian JSONL with input_length and output_length")
     parser.add_argument("--out-dir", type=Path, required=True, help="new directory for the generated scenario")
-    parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE, help="Stage M rank-based scenario")
+    parser.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE, help="Stage M rank_round_robin scenario")
     parser.add_argument("--source", help="provenance URL or label for the length trace")
     parser.add_argument("--seed", type=int, default=29, help="workload generation seed")
     parser.add_argument("--duration-s", required=True, help="length of the open-loop injection window in seconds")

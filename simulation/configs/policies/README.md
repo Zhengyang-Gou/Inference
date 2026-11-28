@@ -1,12 +1,8 @@
 # policies 输入模板
 
-用途：绑定方式、KV 门控与预测开关。A 阶段模板为 `fixed-ready.yaml`。
+- `binding.mode: fixed` 从场景的 `bindings` 读取每个请求的 P/D 位置。
+- `binding.mode: rank_round_robin` 按到达顺序和节点、rank 顺序循环分配 P/D worker。Stage M 共享 Attention/EP 场景使用 [轮询模板](rank-round-robin.yaml)，同刻到达保持 trace 顺序。
+- `kv_gate.mode: ready` 使逐层 KV 写完后即可提交。`kv_gate.block_bytes` 控制逐层传输的块大小，默认 1 MiB。
+- `prediction.enabled` 的配置能力从 I 阶段起开放，运行预测使用 `--predict`。
 
-- `binding.mode` 支持 `fixed`、`window`（K/L 和 Stage M 共享 Attention/EP）及 `rank_round_robin`（Stage M 共享 Attention/EP）。
-- `kv_gate.mode`：`ready`（A 阶段唯一支持）、`fifo`（H）、`slo`（J）。
-- `prediction.enabled`：A 阶段必须为 `false`，I 阶段实现后才能开启。
-- `kv_gate` 其余参数（`block_bytes`、`budget_window_ms`、`concurrency`、`safety_margin`）在 A 阶段只做校验与默认值记录，不参与执行；门控语义在 H 阶段实现。
-
-模板故意写全所有字段，使后续阶段每次只改变一个决策变量，而不是重定义 schema。省略字段会使用默认值并记入场景快照的 `defaults_applied`。
-
-Stage M 的 [rank-window](rank-window.yaml) 按节点、rank 和路径负载筛选可达候选，再用窗口调度器的影子预测评价 TTFT、交接和最大 ITL。候选搜索使用 `--binding-budget` 限定评估次数。 [rank-round-robin](rank-round-robin.yaml) 按请求到达顺序和节点、rank 顺序循环分配 P/D worker。同一到达时刻保持 trace 顺序。
+场景快照继续记录 v1 模板中的历史窗口和预算字段，以便对照已有基线。
