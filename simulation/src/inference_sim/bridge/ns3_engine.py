@@ -38,14 +38,19 @@ class Ns3Config:
     kv_low_priority_group: int = 4
     pg_scheduler: str | None = None
     pg_weights: tuple[float, ...] = _DEFAULT_PG_WEIGHTS
+    ack_coalesce_pkts: int = 1
+    fast_intranode: bool = False
 
     def __post_init__(self) -> None:
         if type(self.cc_mode) is not str or self.cc_mode not in NS3_CC_MODES:
             raise ValueError(f"ns-3 cc_mode must be one of {', '.join(NS3_CC_MODES)}")
         if type(self.enable_pfc) is not bool or type(self.enable_ecn) is not bool:
             raise ValueError("ns-3 enable_pfc and enable_ecn must be boolean")
+        if type(self.fast_intranode) is not bool:
+            raise ValueError("ns-3 fast_intranode must be boolean")
         for name, low, high in (
             ("packet_payload_bytes", 1, 4096),
+            ("ack_coalesce_pkts", 1, 64),
             ("switch_buffer_mib", 1, UINT32_MAX // (1024 * 1024)),
             ("ecmp_seed", 0, UINT32_MAX),
             ("kv_priority_group", 1, 7),
@@ -55,6 +60,8 @@ class Ns3Config:
             if type(value) is not int or not low <= value <= high:
                 raise ValueError(f"ns-3 {name} must be an integer in [{low}, {high}]")
 
+        if self.ack_coalesce_pkts > 1 and self.cc_mode not in ("none", "dcqcn"):
+            raise ValueError("ns-3 ack_coalesce_pkts > 1 requires cc_mode none or dcqcn")
         if self.ep_priority_group is not None and (
             type(self.ep_priority_group) is not int or not 1 <= self.ep_priority_group <= 7
         ):
@@ -127,6 +134,13 @@ class _Ns3PgConfig(ctypes.Structure):
     ]
 
 
+class _Ns3AckConfig(ctypes.Structure):
+    _fields_ = [
+        ("ack_coalesce_pkts", ctypes.c_uint32),
+        ("reserved", ctypes.c_uint32),
+    ]
+
+
 class _PacketBandwidthPolicy(BandwidthPolicy):
     @property
     def classifies_ep(self) -> bool:
@@ -179,6 +193,14 @@ class Ns3PacketEngine(FlowEngine):
             raw_pg = _Ns3PgConfig(NS3_PG_SCHEDULERS[cfg.pg_scheduler], 0, (ctypes.c_double * 8)(*cfg.pg_weights))
             self._check("fs_engine_set_ns3_config", configure(self._handle, ctypes.byref(raw)))
             self._check("fs_engine_set_ns3_pg_config", configure_pg(self._handle, ctypes.byref(raw_pg)))
+            configure_ack = getattr(self._lib, "fs_engine_set_ns3_ack_config", None)
+            if configure_ack is not None:
+                configure_ack.restype = ctypes.c_int
+                configure_ack.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Ns3AckConfig)]
+                raw_ack = _Ns3AckConfig(cfg.ack_coalesce_pkts, 0)
+                self._check("fs_engine_set_ns3_ack_config", configure_ack(self._handle, ctypes.byref(raw_ack)))
+            elif cfg.ack_coalesce_pkts != 1:
+                raise BridgeError("fs_engine_set_ns3_ack_config", 2, f"rebuild the ns-3 bridge at {library_path}")
             self._step_batch = getattr(self._lib, "fs_engine_step_until_ns_batch", None)
             if self._step_batch is not None:
                 self._step_batch.restype = ctypes.c_int
@@ -211,6 +233,28 @@ class Ns3PacketEngine(FlowEngine):
         except Exception:
             self.destroy()
             raise
+
+    def set_intranode_switches(self, switch_ids: Sequence[int]) -> None:
+        """Declare logical fabric switches on each physical plane before start."""
+        operation = "fs_engine_set_ns3_intranode_switches"
+        self._require_alive(operation)
+        if self._started:
+            raise BridgeError(operation, 2, "intra-node switches must be set before start")
+        for switch_id in switch_ids:
+            _integer(switch_id, self.npu_count, self.device_count - 1, operation, "switch ID")
+
+        configure = getattr(self._lib, operation, None)
+        if configure is None:
+            if switch_ids:
+                raise BridgeError(operation, 2, f"rebuild the ns-3 bridge at {self.library_path}")
+            return
+        configure.restype = ctypes.c_int
+        configure.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.c_size_t]
+        if self._ep_map is not None:
+            switch_ids = sorted({mapping[idx] for mapping in (self._ep_map, self._kv_map)
+                                 for idx in switch_ids})
+        raw = (ctypes.c_uint32 * len(switch_ids))(*switch_ids) if switch_ids else None
+        self._check(operation, configure(self._handle, raw, len(switch_ids)))
 
     def _route(self) -> tuple[int, ...]:
         return tuple(self._logical_device[node] for node in self._path_nodes[:self._path_count.value])

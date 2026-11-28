@@ -785,7 +785,7 @@ class PolicyConfig:
 @dataclass(frozen=True)
 class EpBatchingConfig:
     prefill_requests_per_rank: int = 16
-    decode_requests_per_rank: int = 16
+    decode_requests_per_rank: int = 32
     prefill_tokens_per_rank: int | None = None
 
     def to_document(self) -> dict:

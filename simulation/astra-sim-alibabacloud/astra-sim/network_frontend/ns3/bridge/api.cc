@@ -9,6 +9,7 @@
 #include "ns3/int-header.h"
 #include "ns3/internet-stack-helper.h"
 #include "ns3/ipv4.h"
+#include "ns3/map-scheduler.h"
 #include "ns3/packet.h"
 #include "ns3/ppp-header.h"
 #include "ns3/qbb-channel.h"
@@ -20,7 +21,6 @@
 #include "ns3/simulator-impl.h"
 #include "ns3/simulator.h"
 #include "ns3/switch-node.h"
-#include "ns3/tag.h"
 #include "ns3/uinteger.h"
 
 #include <algorithm>
@@ -34,8 +34,8 @@
 #include <mutex>
 #include <optional>
 #include <set>
-#include <thread>
 #include <unordered_map>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -47,6 +47,8 @@ using namespace ns3;
 constexpr uint64_t kMaxTimeNs = std::numeric_limits<int64_t>::max();
 constexpr uint64_t kMaxFlowBytes = uint64_t{1} << 53;
 constexpr uint64_t kBitsPerByteTimesGiga = 8'000'000'000;
+constexpr double kCompletionRoundoffNs = 1e-10;
+constexpr double kCompletedBytes = 1e-7;
 constexpr uint32_t kMiB = 1024 * 1024;
 constexpr uint16_t kFirstSourcePort = 10000;
 constexpr uint32_t kSourcePortCount = 50000;
@@ -80,14 +82,20 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
     return type;
   }
 
+  SteppingSimulatorImpl() { heap_.Reserve(4096); }
+
   bool PeekNextNs(uint64_t& ns) {
     ProcessEventsWithContext();
-    while (!events_->IsEmpty() && events_->PeekNext().impl->IsCancelled()) {
-      auto removed = events_->RemoveNext();
-      removed.impl->Unref();
+    while (!Empty()) {
+      const auto next = events_ ? events_->PeekNext() : heap_.PeekNext();
+      if (!next.impl->IsCancelled()) {
+        ns = next.key.m_ts;
+        return true;
+      }
+      RemoveNext().impl->Unref();
     }
-    ns = events_->IsEmpty() ? 0 : events_->PeekNext().key.m_ts;
-    return !events_->IsEmpty();
+    ns = 0;
+    return false;
   }
 
   void AdvanceToNs(uint64_t target) {
@@ -110,11 +118,13 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
                                     const std::vector<fs_flow_completion>& completions) {
     Require(limit_ns >= current_ts_, FS_ERR_ARGUMENT, "time cannot move backwards");
     uint64_t next;
-    while (!stopped_ && PeekNextNs(next) && next <= limit_ns) {
+    bool ready = !stopped_ && PeekNextNs(next);
+    while (ready && next <= limit_ns) {
       const auto tick = next;
       do {
         ProcessOneEvent();
-      } while (!stopped_ && PeekNextNs(next) && next == tick);
+        ready = !stopped_ && PeekNextNs(next);
+      } while (ready && next == tick);
       if (!completions.empty()) {
         current_context_ = Simulator::NO_CONTEXT;
         return current_ts_;
@@ -139,25 +149,26 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
   }
 
   bool IsFinished() const override {
-    return stopped_ || (events_->IsEmpty() && !has_context_events_);
+    return stopped_ || (Empty() && !has_context_events_.load(std::memory_order_relaxed));
   }
 
   void Stop() override { stopped_ = true; }
   void Stop(const Time& delay) override { Simulator::Schedule(delay, &Simulator::Stop); }
 
   EventId Schedule(const Time& delay, EventImpl* impl) override {
-    return Insert(current_context_, delay.GetTimeStep(), impl);
+    const auto key = Insert(current_context_, delay.GetTimeStep(), impl);
+    return EventId(Ptr<EventImpl>(impl), key.m_ts, key.m_context, key.m_uid);
   }
 
   void ScheduleWithContext(uint32_t context, const Time& delay, EventImpl* impl) override {
-    if (owner_ == std::this_thread::get_id()) {
+    if (owner_ == ThreadToken()) {
       Insert(context, delay.GetTimeStep(), impl);
       return;
     }
     Ptr<EventImpl> event(impl, false);
     std::lock_guard<std::mutex> lock(context_mutex_);
     context_events_.push_back({context, delay, event});
-    has_context_events_ = true;
+    has_context_events_.store(true, std::memory_order_relaxed);
   }
 
   EventId ScheduleNow(EventImpl* impl) override { return Schedule(TimeStep(0), impl); }
@@ -176,7 +187,12 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
         destroy_events_.erase(found);
       }
     } else if (!IsExpired(event)) {
-      events_->Remove({event.PeekEventImpl(), {event.GetTs(), event.GetUid(), event.GetContext()}});
+      const Scheduler::Event queued{event.PeekEventImpl(), {event.GetTs(), event.GetUid(), event.GetContext()}};
+      if (events_) {
+        events_->Remove(queued);
+      } else {
+        heap_.Remove(queued);
+      }
       event.PeekEventImpl()->Cancel();
       event.PeekEventImpl()->Unref();
     }
@@ -217,16 +233,111 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
   uint64_t GetEventCount() const override { return event_count_; }
 
   void SetScheduler(ObjectFactory factory) override {
-    auto replacement = factory.Create<Scheduler>();
-    if (events_) {
-      while (!events_->IsEmpty()) {
-        replacement->Insert(events_->RemoveNext());
+    // Simulator::SetImplementation supplies the global default first.
+    // A later call explicitly selecting a scheduler still replaces the queue.
+    if (!scheduler_initialized_) {
+      scheduler_initialized_ = true;
+      if (factory.GetTypeId() == MapScheduler::GetTypeId()) {
+        return;
       }
+    }
+    auto replacement = factory.Create<Scheduler>();
+    while (!Empty()) {
+      replacement->Insert(RemoveNext());
     }
     events_ = replacement;
   }
 
  private:
+  class EventHeap {
+   public:
+    void Reserve(size_t capacity) { events_.reserve(capacity); }
+    bool IsEmpty() const { return events_.empty(); }
+    const Scheduler::Event& PeekNext() const { return events_.front(); }
+
+    void Insert(const Scheduler::Event& event) {
+      events_.push_back(event);
+      SiftUp(events_.size() - 1, event);
+    }
+
+    Scheduler::Event RemoveNext() {
+      const auto next = events_.front();
+      const auto last = events_.back();
+      events_.pop_back();
+      if (!events_.empty()) {
+        SiftDown(0, last);
+      }
+      return next;
+    }
+
+    void Remove(const Scheduler::Event& event) {
+      const auto found = std::find(events_.begin(), events_.end(), event);
+      Require(found != events_.end() && found->impl == event.impl,
+              FS_ERR_INTERNAL, "cannot remove an event missing from the scheduler");
+      const size_t index = found - events_.begin();
+      const auto last = events_.back();
+      events_.pop_back();
+      if (index == events_.size()) {
+        return;
+      }
+      if (index > 0 && last < events_[Parent(index)]) {
+        SiftUp(index, last);
+      } else {
+        SiftDown(index, last);
+      }
+    }
+
+   private:
+    static constexpr size_t kArity = 4;
+    static size_t Parent(size_t index) { return (index - 1) / kArity; }
+
+    // Scheduler::Event orders by timestamp and then UID, independent of context.
+    void SiftUp(size_t index, const Scheduler::Event& event) {
+      while (index > 0) {
+        const auto parent = Parent(index);
+        if (!(event < events_[parent])) {
+          break;
+        }
+        events_[index] = events_[parent];
+        index = parent;
+      }
+      events_[index] = event;
+    }
+
+    void SiftDown(size_t index, const Scheduler::Event& event) {
+      for (size_t child = index * kArity + 1; child < events_.size(); child = index * kArity + 1) {
+        auto least = child;
+        const auto end = std::min(events_.size(), child + kArity);
+        for (auto candidate = child + 1; candidate < end; ++candidate) {
+          if (events_[candidate] < events_[least]) {
+            least = candidate;
+          }
+        }
+        if (!(events_[least] < event)) {
+          break;
+        }
+        events_[index] = events_[least];
+        index = least;
+      }
+      events_[index] = event;
+    }
+
+    std::vector<Scheduler::Event> events_;
+  };
+
+  struct EventUnref {
+    void operator()(EventImpl* impl) const { impl->Unref(); }
+  };
+
+  static const void* ThreadToken() {
+    static thread_local const char token = 0;
+    return &token;
+  }
+
+  bool Empty() const { return events_ ? events_->IsEmpty() : heap_.IsEmpty(); }
+
+  Scheduler::Event RemoveNext() { return events_ ? events_->RemoveNext() : heap_.RemoveNext(); }
+
   struct ContextEvent {
     uint32_t context;
     Time delay;
@@ -234,38 +345,39 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
   };
 
   void DoDispose() override {
-    if (events_) {
-      while (!events_->IsEmpty()) {
-        events_->RemoveNext().impl->Unref();
-      }
-      events_ = nullptr;
+    while (!Empty()) {
+      RemoveNext().impl->Unref();
     }
+    events_ = nullptr;
     context_events_.clear();
     destroy_events_.clear();
     SimulatorImpl::DoDispose();
   }
 
-  EventId Insert(uint32_t context, int64_t delay_ns, EventImpl* impl) {
-    Ptr<EventImpl> event(impl, false);
+  Scheduler::EventKey Insert(uint32_t context, int64_t delay_ns, EventImpl* impl) {
+    std::unique_ptr<EventImpl, EventUnref> owned(impl);
     Require(delay_ns >= 0, FS_ERR_ARGUMENT, "ns-3 scheduled a negative delay");
-    Require(next_uid_ < std::numeric_limits<uint32_t>::max(), FS_ERR_OVERFLOW,
+    Require(next_uid_ < std::numeric_limits<uint64_t>::max(), FS_ERR_OVERFLOW,
             "ns-3 scheduler exhausted event IDs");
-    const auto ts = AddTime(current_ts_, delay_ns);
-    const auto uid = next_uid_++;
-    events_->Insert({impl, {ts, uid, context}});
-    impl->Ref();  // the scheduler owns one reference until removal
-    return EventId(event, ts, context, uid);
+    const Scheduler::Event event{impl, {AddTime(current_ts_, delay_ns), next_uid_++, context}};
+    if (events_) {
+      events_->Insert(event);
+    } else {
+      heap_.Insert(event);
+    }
+    owned.release();  // the scheduler owns this reference until removal
+    return event.key;
   }
 
   void ProcessEventsWithContext() {
-    if (!has_context_events_) {
+    if (!has_context_events_.load(std::memory_order_relaxed)) {
       return;
     }
     std::vector<ContextEvent> pending;
     {
       std::lock_guard<std::mutex> lock(context_mutex_);
       pending.swap(context_events_);
-      has_context_events_ = false;
+      has_context_events_.store(false, std::memory_order_relaxed);
     }
     for (const auto& event : pending) {
       Insert(event.context, event.delay.GetTimeStep(), GetPointer(event.impl));
@@ -273,17 +385,17 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
   }
 
   void ProcessOneEvent() {
-    const auto next = events_->RemoveNext();
+    const auto next = RemoveNext();
     Ptr<EventImpl> event(next.impl, false);
     current_ts_ = next.key.m_ts;
     current_uid_ = next.key.m_uid;
     current_context_ = next.key.m_context;
     ++event_count_;
-    PreEventHook(EventId(event, current_ts_, current_context_, current_uid_));
     event->Invoke();
   }
 
-  const std::thread::id owner_ = std::this_thread::get_id();
+  const void* const owner_ = ThreadToken();
+  EventHeap heap_;
   Ptr<Scheduler> events_;
   std::deque<EventId> destroy_events_;
   std::mutex context_mutex_;
@@ -291,29 +403,16 @@ class SteppingSimulatorImpl final : public SimulatorImpl {
   std::atomic<bool> has_context_events_{false};
   uint64_t current_ts_ = 0;
   uint64_t event_count_ = 0;
-  uint32_t next_uid_ = EventId::UID::VALID;
-  uint32_t current_uid_ = EventId::UID::INVALID;
+  static_assert(std::is_same_v<decltype(Scheduler::EventKey::m_uid), uint64_t>,
+                "ns-3 Scheduler::EventKey::m_uid must be 64-bit");
+  static_assert(std::is_same_v<decltype(std::declval<const EventId&>().GetUid()), uint64_t>,
+                "ns-3 EventId::GetUid() must return uint64_t");
+  uint64_t next_uid_ = EventId::UID::VALID;
+  uint64_t current_uid_ = EventId::UID::INVALID;
   uint32_t current_context_ = Simulator::NO_CONTEXT;
   bool stopped_ = false;
+  bool scheduler_initialized_ = false;
 };
-
-class KvPacketTag final : public Tag {
- public:
-  static TypeId GetTypeId() {
-    static TypeId type = TypeId("ns3::SimAiKvPacketTag").SetParent<Tag>();
-    return type;
-  }
-  TypeId GetInstanceTypeId() const override { return GetTypeId(); }
-  uint32_t GetSerializedSize() const override { return 1; }
-  void Serialize(TagBuffer buffer) const override { buffer.WriteU8(1); }
-  void Deserialize(TagBuffer buffer) override { buffer.ReadU8(); }
-  void Print(std::ostream& stream) const override { stream << "KV"; }
-};
-
-bool IsKvPacket(Ptr<const Packet> packet) {
-  KvPacketTag tag;
-  return packet->PeekPacketTag(tag);
-}
 
 using LinkKey = std::pair<uint32_t, uint32_t>;
 
@@ -322,35 +421,26 @@ struct LinkSpec {
   uint64_t delay_ns;
 };
 
+struct ActiveFlow;
+
 struct Port {
   Ptr<QbbNetDevice> device;
   uint64_t line_rate;
   uint64_t delay_ns;
   uint64_t kv_queued = 0;
   uint64_t kv_submitted = 0;
-  bool transmitting = false;
-  bool transmitting_kv = false;
+  std::vector<ActiveFlow*> active_flows;
 };
 
-void TxBegin(Port* port, Ptr<const Packet> packet) {
-  port->transmitting = true;
-  port->transmitting_kv = IsKvPacket(packet);
-}
-
-void TxEnd(Port* port, Ptr<const Packet>) {
-  port->transmitting = false;
-  port->transmitting_kv = false;
-}
-
 void SwitchEnqueue(Port* port, Ptr<const Packet> packet, uint32_t) {
-  if (IsKvPacket(packet)) {
+  if (packet->GetSimIsKv()) {
     port->kv_queued += packet->GetSize();
     port->kv_submitted += packet->GetSize();
   }
 }
 
 void SwitchDequeue(Port* port, Ptr<const Packet> packet, uint32_t) {
-  if (IsKvPacket(packet)) {
+  if (packet->GetSimIsKv()) {
     port->kv_queued -= packet->GetSize();
   }
 }
@@ -367,13 +457,24 @@ struct ActiveFlow {
   uint32_t dst;
   bool is_kv;
   uint16_t sport = 0;
-  uint32_t interface = 0;
   Ptr<RdmaQueuePair> qp;
   uint16_t pg;
   Port* first = nullptr;
+  size_t port_index = 0;
   uint64_t unscheduled = 0;  // bytes beyond the current 32-bit RDMA sequence space
   uint64_t rtt = 0;
   uint32_t window = 0;
+  bool is_intranode = false;
+
+  void UnlinkPort() {
+    if (first) {
+      auto& flows = first->active_flows;
+      flows[port_index] = flows.back();
+      flows[port_index]->port_index = port_index;
+      flows.pop_back();
+      first = nullptr;
+    }
+  }
 };
 
 struct SourcePorts {
@@ -405,6 +506,166 @@ struct Snapshot {
   fs_kv_link_observation kv{};
 };
 
+struct IntraNodeLink {
+  double rate_bytes_per_ns;
+  uint64_t line_rate;
+  uint64_t delay_ns;
+  uint64_t kv_submitted = 0;
+};
+
+struct IntraNodeRoute {
+  uint32_t switch_id;
+  size_t uplink;
+  size_t downlink;
+  const std::vector<uint32_t>* path;
+};
+
+struct IntraNodeFlow {
+  uint64_t id;
+  size_t uplink;
+  size_t downlink;
+  bool is_kv;
+  double remaining_bytes;
+  double rate_bytes_per_ns = 0;
+
+  double RemainingAfter(double elapsed_ns) const {
+    return std::max(0.0, remaining_bytes - rate_bytes_per_ns * elapsed_ns);
+  }
+
+  bool UsesLink(size_t index) const { return index == uplink || index == downlink; }
+};
+
+struct IntraNodeSwitch {
+  struct LinkShare {
+    double remaining_capacity;
+    size_t unfixed_flows = 0;
+    double share = 0;
+  };
+
+  void Settle(uint64_t now);
+  double SolveRates();
+  Snapshot Observe(const LinkKey& key, uint64_t now) const;
+
+  std::map<LinkKey, size_t> link_indices;
+  std::vector<IntraNodeLink> links;
+  std::vector<IntraNodeFlow> active_flows;
+  std::unordered_map<uint64_t, IntraNodeFlow> pending_flows;
+  uint64_t last_settle_ns = 0;
+  EventId next_done_event;
+
+  // Reuse the solve buffers, and commit rates only after scheduling succeeds.
+  std::vector<LinkShare> link_shares;
+  std::vector<double> flow_rates;
+};
+
+void IntraNodeSwitch::Settle(uint64_t now) {
+  if (now == last_settle_ns) return;
+  const double elapsed = static_cast<double>(now - last_settle_ns);
+  for (auto& flow : active_flows) {
+    const double remaining = flow.RemainingAfter(elapsed);
+    // A quotient that rounds to the completion tick can leave a small
+    // positive product/subtraction residue. Honor the scheduled tick.
+    flow.remaining_bytes = remaining > 0 &&
+                                   flow.remaining_bytes / flow.rate_bytes_per_ns -
+                                           kCompletionRoundoffNs <= elapsed
+                               ? 0 : remaining;
+  }
+  last_settle_ns = now;
+}
+
+double IntraNodeSwitch::SolveRates() {
+  link_shares.clear();
+  for (const auto& link : links) {
+    link_shares.push_back({link.rate_bytes_per_ns});
+  }
+  flow_rates.assign(active_flows.size(), 0);
+  for (const auto& flow : active_flows) {
+    ++link_shares[flow.uplink].unfixed_flows;
+    ++link_shares[flow.downlink].unfixed_flows;
+  }
+
+  size_t unfixed = active_flows.size();
+  while (unfixed > 0) {
+    double minimum = std::numeric_limits<double>::infinity();
+    for (auto& link : link_shares) {
+      link.share = link.unfixed_flows
+                       ? link.remaining_capacity / link.unfixed_flows
+                       : std::numeric_limits<double>::infinity();
+      minimum = std::min(minimum, link.share);
+    }
+    Require(minimum > 0 && std::isfinite(minimum), FS_ERR_INTERNAL,
+            "invalid intra-node max-min bandwidth allocation");
+
+    // Fix flows touching any bottleneck in this round. Each round eliminates
+    // at least one link from the set with unfixed flows.
+    for (size_t i = 0; i < active_flows.size(); ++i) {
+      const auto& flow = active_flows[i];
+      auto& up = link_shares[flow.uplink];
+      auto& down = link_shares[flow.downlink];
+      if (flow_rates[i] == 0 && (up.share == minimum || down.share == minimum)) {
+        flow_rates[i] = minimum;
+        --unfixed;
+        up.remaining_capacity -= minimum;
+        down.remaining_capacity -= minimum;
+        --up.unfixed_flows;
+        --down.unfixed_flows;
+      }
+    }
+  }
+
+  double delay = std::numeric_limits<double>::infinity();
+  for (size_t i = 0; i < active_flows.size(); ++i) {
+    delay = std::min(delay, active_flows[i].remaining_bytes / flow_rates[i]);
+  }
+  return delay;
+}
+
+uint64_t RoundObservation(long double value) {
+  const auto rounded = std::round(value);
+  return rounded >= UINT64_MAX ? UINT64_MAX : static_cast<uint64_t>(rounded);
+}
+
+Snapshot IntraNodeSwitch::Observe(const LinkKey& key, uint64_t now) const {
+  const auto found = link_indices.find(key);
+  Require(found != link_indices.end(), FS_ERR_ARGUMENT, "no such directed link");
+  const auto index = found->second;
+  const auto& wire = links[index];
+
+  Snapshot result;
+  auto& link = result.link;
+  auto& kv = result.kv;
+  link.src = key.first;
+  link.dst = key.second;
+  link.bandwidth_milli_bytes_per_ns = kv.bandwidth_milli_bytes_per_ns = wire.line_rate;
+  link.latency_ns = kv.latency_ns = wire.delay_ns;
+  kv.kv_submitted_bytes = wire.kv_submitted;
+
+  const double elapsed = static_cast<double>(now - last_settle_ns);
+  long double kv_rate = 0, non_kv_rate = 0;
+  long double kv_bytes = 0, non_kv_bytes = 0, pending_bytes = 0;
+  for (const auto& flow : active_flows) {
+    if (flow.UsesLink(index)) {
+      ++link.active_flows;
+      (flow.is_kv ? kv_rate : non_kv_rate) += flow.rate_bytes_per_ns;
+      (flow.is_kv ? kv_bytes : non_kv_bytes) += flow.RemainingAfter(elapsed);
+    }
+  }
+  for (const auto& [id, flow] : pending_flows) {
+    if (flow.UsesLink(index)) {
+      ++link.pending_flows;
+      pending_bytes += flow.remaining_bytes;
+      (flow.is_kv ? kv_bytes : non_kv_bytes) += flow.remaining_bytes;
+    }
+  }
+  link.pending_bytes = RoundObservation(pending_bytes);
+  link.in_flight_bytes = RoundObservation(kv_bytes + non_kv_bytes);
+  link.share_milli_bytes_per_ns = std::min(wire.line_rate, RoundObservation((kv_rate + non_kv_rate) * 1000));
+  kv.non_kv_milli_bytes_per_ns = std::min(wire.line_rate, RoundObservation(non_kv_rate * 1000));
+  kv.remaining_kv_bytes = RoundObservation(kv_bytes);
+  kv.pending_non_kv_bytes = RoundObservation(non_kv_bytes);
+  return result;
+}
+
 }  // namespace
 
 struct fs_engine {
@@ -432,6 +693,7 @@ struct fs_engine {
   }
 
   void AddLink(const fs_link_spec& link);
+  void ConfigureIntranodeSwitches(const uint32_t* switch_ids, size_t count);
   void Start();
   void Advance(uint64_t target, bool batch, bool stop_at_completion = false);
   void Submit(const fs_flow_spec& flow, uint32_t traffic_class);
@@ -444,6 +706,11 @@ struct fs_engine {
                             [](double weight) { return std::isfinite(weight) && weight > 0; }),
             FS_ERR_ARGUMENT, "PG 0 weight must be zero and data PG weights must be finite and positive");
     pg_override_ = value;
+  }
+  void ConfigureAck(const fs_ns3_ack_config& value) {
+    Require(value.reserved == 0 && value.ack_coalesce_pkts >= 1 && value.ack_coalesce_pkts <= 64,
+            FS_ERR_ARGUMENT, "ns-3 ack_coalesce_pkts must be in [1, 64] and reserved must be zero");
+    ack_coalesce_pkts_ = value.ack_coalesce_pkts;
   }
   const RouteRecord& Record(uint64_t id) const {
     auto it = submitted_.find(id);
@@ -471,24 +738,33 @@ struct fs_engine {
   void ResolvePgScheduler();
   void ConfigureSwitch(uint32_t id);
   void ConfigureHost(uint32_t id);
+  void PrepareIntranodeRoutes();
   void CalculateRoutes();
+  void SubmitIntranode(const fs_flow_spec& flow, const IntraNodeRoute& route, bool is_kv);
+  void StartIntranodeFlow(IntraNodeSwitch& domain, const IntraNodeFlow& flow);
+  void ActivateIntranodeFlow(IntraNodeSwitch* domain, uint64_t flow_id);
+  void CompleteIntranodeFlows(IntraNodeSwitch* domain);
+  void RescheduleIntranodeCompletion(IntraNodeSwitch& domain);
   uint16_t PriorityGroup(uint32_t traffic_class) const;
-  void TagKvPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp);
   void OnQpComplete(Ptr<RdmaQueuePair> qp);
   void OnFlowFinished(uint64_t flow_id);
   void SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class);
+  void SubmitPacket(const fs_flow_spec& flow, uint32_t traffic_class, uint16_t pg, bool is_kv);
   std::vector<uint32_t> DataPath(uint32_t src, uint32_t dst, uint16_t pg, uint16_t sport);
   void StartSegment(uint64_t flow_id);
   void OnSegmentFinished(uint64_t flow_id);
 
   fs_bandwidth_policy policy{FS_BANDWIDTH_PER_FLOW, 0, 1, 1, 0};
   fs_ns3_config settings = kDefaultConfig;
+  uint32_t ack_coalesce_pkts_ = 1;
   bool explicit_groups_ = false;
   std::optional<fs_ns3_pg_config> pg_override_;
   PgArbiter::Quanta pg_quanta_{};
   bool pg_dwrr_ = false;
   uint32_t data_header_bytes_ = 0;
   std::map<LinkKey, LinkSpec> pending_directed_links_;
+  std::map<uint32_t, IntraNodeSwitch> intranode_switches_;
+  std::map<LinkKey, IntraNodeRoute> intranode_route_;
   std::map<LinkKey, Port> ports_;
   std::vector<Ptr<Node>> nodes_;
   std::vector<Ptr<RdmaDriver>> hosts_;
@@ -564,8 +840,6 @@ void fs_engine::RegisterPort(uint32_t src, uint32_t dst, Ptr<QbbNetDevice> dev,
   auto& port = ports_.emplace(LinkKey{src, dst},
                               Port{dev, spec.rate_bps / 8'000'000, spec.delay_ns}).first->second;
   neighbor_[{src, dev->GetIfIndex()}] = dst;
-  dev->TraceConnectWithoutContext("PhyTxBegin", MakeBoundCallback(&TxBegin, &port));
-  dev->TraceConnectWithoutContext("PhyTxEnd", MakeBoundCallback(&TxEnd, &port));
   if (src >= config.npu_count) {
     auto queue = dev->GetQueue();
     // The switch MMU applies the configured buffer and PFC limits.
@@ -576,7 +850,6 @@ void fs_engine::RegisterPort(uint32_t src, uint32_t dst, Ptr<QbbNetDevice> dev,
   } else {
     dev->GetRdmaQueue()->ConfigurePgScheduler(pg_dwrr_, pg_quanta_, settings.packet_payload_bytes,
                                               data_header_bytes_);
-    dev->TraceConnectWithoutContext("RdmaQpDequeue", MakeCallback(&fs_engine::TagKvPacket, this));
   }
 }
 
@@ -638,9 +911,10 @@ void fs_engine::ConfigureSwitch(uint32_t id) {
 void fs_engine::ConfigureHost(uint32_t id) {
   auto hw = CreateObject<RdmaHw>();
   hw->SetAttribute("Mtu", UintegerValue(settings.packet_payload_bytes));
-  // The pinned receiver resets its ACK milestone on every Rx. An interval of
-  // one byte ACKs the last segment even if it is shorter than the MTU.
+  // Keep the receiver's byte milestone separate from packet coalescing.
+  // The pinned receiver resets the byte milestone on every Rx.
   hw->SetAttribute("L2AckInterval", UintegerValue(1));
+  hw->SetAttribute("AckCoalescePkts", UintegerValue(ack_coalesce_pkts_));
   hw->SetAttribute("L2ChunkSize", UintegerValue(settings.packet_payload_bytes));
   hw->SetAttribute("CcMode", UintegerValue(settings.cc_mode));
   hw->SetAttribute("GPUsPerServer", UintegerValue(1));
@@ -694,7 +968,59 @@ void fs_engine::ResolvePgScheduler() {
   }
 }
 
+void fs_engine::ConfigureIntranodeSwitches(const uint32_t* switch_ids, size_t count) {
+  Require(count == 0 || switch_ids, FS_ERR_ARGUMENT, "intra-node switch ID array is required");
+  decltype(intranode_switches_) switches;
+  for (size_t i = 0; i < count; ++i) {
+    const auto id = switch_ids[i];
+    Require(id >= config.npu_count && id < config.device_count,
+            FS_ERR_ARGUMENT, "intra-node switch ID must identify a switch");
+    Require(switches.try_emplace(id).second, FS_ERR_ARGUMENT, "duplicate intra-node switch ID");
+  }
+  intranode_switches_.swap(switches);
+}
+
+void fs_engine::PrepareIntranodeRoutes() {
+  if (intranode_switches_.empty()) return;
+
+  auto switches = intranode_switches_;
+  decltype(intranode_route_) routes;
+  for (const auto& [key, spec] : pending_directed_links_) {
+    const auto [src, dst] = key;
+    // Every switch ID is greater than every GPU ID. Check the higher endpoint
+    // first, then the lower one to catch a declared switch linked to a peer.
+    auto sw = switches.find(std::max(src, dst));
+    if (sw == switches.end()) sw = switches.find(std::min(src, dst));
+    if (sw == switches.end()) continue;
+    Require(std::min(src, dst) < config.npu_count, FS_ERR_ARGUMENT,
+            "intra-node switches must connect only to GPUs");
+    auto& domain = sw->second;
+    domain.link_indices.emplace(key, domain.links.size());
+    domain.links.push_back({static_cast<double>(spec.rate_bps) / kBitsPerByteTimesGiga,
+                            spec.rate_bps / 8'000'000, spec.delay_ns});
+  }
+  for (const auto& [sw, domain] : switches) {
+    for (const auto& [in, uplink] : domain.link_indices) {
+      if (in.second != sw) continue;
+      for (const auto& [out, downlink] : domain.link_indices) {
+        if (out.first != sw || in.first == out.second) continue;
+        Require(routes.emplace(LinkKey{in.first, out.second},
+                               IntraNodeRoute{sw, uplink, downlink, nullptr}).second,
+                FS_ERR_ARGUMENT, "two intra-node switches provide the same GPU pair route");
+      }
+    }
+  }
+  for (auto& [pair, route] : routes) {
+    route.path = &*paths_.insert(std::vector<uint32_t>{pair.first, route.switch_id, pair.second}).first;
+  }
+
+  intranode_switches_.swap(switches);
+  intranode_route_.swap(routes);
+}
+
 void fs_engine::Start() {
+  Require(ack_coalesce_pkts_ <= 1 || settings.cc_mode == 0 || settings.cc_mode == 1,
+          FS_ERR_ARGUMENT, "ns-3 ack_coalesce_pkts > 1 requires cc_mode none or dcqcn");
   switch (settings.cc_mode) {
     case 3: IntHeader::mode = IntHeader::NORMAL; break;
     case 7: IntHeader::mode = IntHeader::TS; break;
@@ -702,6 +1028,7 @@ void fs_engine::Start() {
   }
   data_header_bytes_ = CustomHeader::GetStaticWholeHeaderSize();
   ResolvePgScheduler();
+  PrepareIntranodeRoutes();
   failed = true;
 
   nodes_.reserve(config.device_count);
@@ -713,12 +1040,17 @@ void fs_engine::Start() {
     if (id < config.npu_count) {
       nodes_.push_back(CreateObject<Node>());
       addresses_.push_back(GpuAddress(id));
+    } else if (intranode_switches_.count(id)) {
+      // Preserve logical device indices without creating an ns-3 node.
+      nodes_.push_back(nullptr);
+      continue;
     } else {
       auto sw = CreateObject<SwitchNode>();
       sw->SetAttribute("EcnEnabled", BooleanValue(settings.enable_ecn));
       sw->SetAttribute("CcMode", UintegerValue(settings.cc_mode));
       sw->SetAttribute("AckHighPrio", UintegerValue(1));
       sw->SetEcmpSeed(settings.ecmp_seed + id);
+      sw->ConfigureGpuRoutes(config.npu_count);
       nodes_.push_back(sw);
     }
     internet.Install(nodes_.back());
@@ -728,6 +1060,7 @@ void fs_engine::Start() {
   qbb.SetDeviceAttribute("QbbEnabled", BooleanValue(settings.enable_pfc));
   for (const auto& [key, spec] : pending_directed_links_) {
     const auto [src, dst] = key;
+    if (!nodes_[src] || !nodes_[dst]) continue;
     const auto reverse = pending_directed_links_.find({dst, src});
     if (src < dst || reverse == pending_directed_links_.end()) {
       InstallLink(qbb, src, dst, spec,
@@ -737,7 +1070,7 @@ void fs_engine::Start() {
   for (uint32_t id = 0; id < config.device_count; ++id) {
     if (id < config.npu_count) {
       ConfigureHost(id);
-    } else {
+    } else if (nodes_[id]) {
       ConfigureSwitch(id);
     }
   }
@@ -749,7 +1082,7 @@ void fs_engine::Start() {
 
 void fs_engine::CalculateRoutes() {
   std::vector<std::vector<uint32_t>> predecessors(config.device_count);
-  for (const auto& [pair, spec] : pending_directed_links_) {
+  for (const auto& [pair, port] : ports_) {
     predecessors[pair.second].push_back(pair.first);
   }
   routes_.resize(config.npu_count);
@@ -828,10 +1161,8 @@ uint16_t fs_engine::PriorityGroup(uint32_t traffic_class) const {
 std::vector<uint32_t> fs_engine::DataPath(uint32_t src, uint32_t dst, uint16_t pg, uint16_t sport) {
   std::vector<uint32_t> nodes{src};
   if (src == dst) return nodes;
-  auto probe = CreateObject<RdmaQueuePair>(pg, addresses_[src], addresses_[dst], sport, kDestinationPort);
-  probe->SetSrc(src);
-  probe->SetDest(dst);
-  auto port = hosts_[src]->m_rdma->GetNicIdxOfQp(probe);
+  auto port = hosts_[src]->m_rdma->LookupNicIdx(src, dst, addresses_[src], addresses_[dst],
+                                              sport, kDestinationPort);
   CustomHeader header;
   header.l3Prot = 0x11;
   header.sip = addresses_[src].Get();
@@ -848,6 +1179,9 @@ std::vector<uint32_t> fs_engine::DataPath(uint32_t src, uint32_t dst, uint16_t p
 }
 
 const std::vector<uint32_t>& fs_engine::KvPath(uint32_t src, uint32_t dst, bool reserve) {
+  if (const auto local = intranode_route_.find({src, dst}); local != intranode_route_.end()) {
+    return *local->second.path;
+  }
   Require(src < config.npu_count && dst < config.npu_count &&
               (src == dst || (routes_[src].count(dst) && routes_[dst].count(src))),
           FS_ERR_ROUTE, "no RDMA path for KV admission");
@@ -885,6 +1219,110 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
   const uint16_t pg = PriorityGroup(traffic_class);
   const bool is_kv = traffic_class == FS_TRAFFIC_KV || traffic_class >= 10;
 
+  const auto local = intranode_route_.find({src, dst});
+  if (local != intranode_route_.end()) {
+    SubmitIntranode(flow, local->second, is_kv);
+  } else {
+    SubmitPacket(flow, traffic_class, pg, is_kv);
+  }
+  ++stats_.submitted;
+  stats_.bytes_submitted += bytes;
+}
+
+void fs_engine::SubmitIntranode(const fs_flow_spec& flow, const IntraNodeRoute& route, bool is_kv) {
+  auto& domain = intranode_switches_.at(route.switch_id);
+  auto& up = domain.links[route.uplink];
+  auto& down = domain.links[route.downlink];
+  const auto propagation = AddTime(up.delay_ns, down.delay_ns);
+  const auto now = Now();
+  AddTime(now, propagation);
+  const auto id = flow.flow_id;
+
+  submitted_.emplace(id, RouteRecord{route.path, now});
+  try {
+    auto& info = active_.emplace(id, ActiveFlow{flow.src, flow.dst, is_kv, 0, nullptr, 0}).first->second;
+    info.is_intranode = true;
+    if (flow.bytes == 0) {
+      Simulator::Schedule(TimeStep(propagation), &fs_engine::OnFlowFinished, this, id);
+    } else {
+      const IntraNodeFlow local{id, route.uplink, route.downlink, is_kv, static_cast<double>(flow.bytes)};
+      if (propagation == 0) {
+        StartIntranodeFlow(domain, local);
+      } else {
+        domain.pending_flows.emplace(id, local);
+        Simulator::Schedule(TimeStep(propagation), &fs_engine::ActivateIntranodeFlow, this, &domain, id);
+      }
+    }
+  } catch (...) {
+    domain.pending_flows.erase(id);
+    active_.erase(id);
+    submitted_.erase(id);
+    throw;
+  }
+  if (is_kv) {
+    up.kv_submitted += flow.bytes;
+    down.kv_submitted += flow.bytes;
+  }
+}
+
+void fs_engine::StartIntranodeFlow(IntraNodeSwitch& domain, const IntraNodeFlow& flow) {
+  domain.Settle(Now());
+  domain.active_flows.push_back(flow);
+  try {
+    RescheduleIntranodeCompletion(domain);
+  } catch (...) {
+    domain.active_flows.pop_back();
+    throw;
+  }
+}
+
+void fs_engine::ActivateIntranodeFlow(IntraNodeSwitch* domain, uint64_t flow_id) {
+  const auto found = domain->pending_flows.find(flow_id);
+  StartIntranodeFlow(*domain, found->second);
+  domain->pending_flows.erase(found);
+}
+
+void fs_engine::CompleteIntranodeFlows(IntraNodeSwitch* domain) {
+  domain->next_done_event = EventId();
+  domain->Settle(Now());
+  std::vector<uint64_t> finished;
+  auto& flows = domain->active_flows;
+  const auto tail = std::remove_if(flows.begin(), flows.end(), [&](const IntraNodeFlow& flow) {
+    if (flow.remaining_bytes > kCompletedBytes &&
+        flow.remaining_bytes / flow.rate_bytes_per_ns > kCompletionRoundoffNs) {
+      return false;
+    }
+    finished.push_back(flow.id);
+    return true;
+  });
+  Require(!finished.empty(), FS_ERR_INTERNAL, "intra-node completion made no progress");
+  flows.erase(tail, flows.end());
+  std::sort(finished.begin(), finished.end());
+  for (const auto id : finished) {
+    OnFlowFinished(id);
+  }
+  RescheduleIntranodeCompletion(*domain);
+}
+
+void fs_engine::RescheduleIntranodeCompletion(IntraNodeSwitch& domain) {
+  EventId next;
+  if (!domain.active_flows.empty()) {
+    const double delay = domain.SolveRates();
+    const double ticks = std::ceil(std::max(0.0, delay - kCompletionRoundoffNs));
+    Require(ticks < std::ldexp(1.0, std::numeric_limits<int64_t>::digits),
+            FS_ERR_OVERFLOW, "intra-node completion exceeds the ns-3 nanosecond clock");
+    next = Simulator::Schedule(TimeStep(static_cast<uint64_t>(ticks)),
+                               &fs_engine::CompleteIntranodeFlows, this, &domain);
+    for (size_t i = 0; i < domain.active_flows.size(); ++i) {
+      domain.active_flows[i].rate_bytes_per_ns = domain.flow_rates[i];
+    }
+  }
+  Simulator::Cancel(domain.next_done_event);
+  domain.next_done_event = next;
+}
+
+void fs_engine::SubmitPacket(const fs_flow_spec& flow, uint32_t traffic_class, uint16_t pg, bool is_kv) {
+  const auto [flow_id, src, dst, bytes, tag, reserved] = flow;
   SourcePorts* source_ports = nullptr;
   uint16_t sport = 0;
   uint64_t rtt = 0;
@@ -915,7 +1353,7 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
   try {
     const auto& path = *paths_.insert(DataPath(src, dst, pg, sport)).first;
     submitted_.emplace(flow_id, RouteRecord{&path, Now()});
-    auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, is_kv, sport, 0, nullptr, pg}).first->second;
+    auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, is_kv, sport, nullptr, pg}).first->second;
     if (src == dst || !bytes) {
       uint64_t latency = 0;
       for (size_t i = 1; i < path.size(); ++i) {
@@ -924,27 +1362,30 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
       AddTime(Now(), latency);
       Simulator::Schedule(TimeStep(latency), &fs_engine::OnFlowFinished, this, flow_id);
     } else {
-      touched_native = true;
       auto& first = ports_.at({src, path[1]});
+      // Pointers to unordered_map elements survive rehashes.
+      info.port_index = first.active_flows.size();
+      first.active_flows.push_back(&info);
       info.first = &first;
-      info.interface = first.device->GetIfIndex();
       info.unscheduled = bytes;
       info.rtt = rtt;
       info.window = window;
-      if (is_kv) first.kv_submitted += bytes;
+      touched_native = true;
       StartSegment(flow_id);
+      if (is_kv) first.kv_submitted += bytes;
     }
   } catch (...) {
     if (source_ports) {
       source_ports->used.erase(sport);
     }
-    active_.erase(flow_id);
+    if (auto flow = active_.find(flow_id); flow != active_.end()) {
+      flow->second.UnlinkPort();
+      active_.erase(flow);
+    }
     submitted_.erase(flow_id);
     failed = touched_native;
     throw;
   }
-  ++stats_.submitted;
-  stats_.bytes_submitted += bytes;
 }
 
 // Keep 32-bit wire sequence/ACK numbers within one QP. The application sees
@@ -956,7 +1397,7 @@ void fs_engine::StartSegment(uint64_t flow_id) {
   auto hw = hosts_[f.src]->m_rdma;
   auto done = MakeBoundCallback(+[](fs_engine* e, uint64_t id) { e->OnSegmentFinished(id); }, this, flow_id);
   hw->AddQueuePair(f.src, f.dst, flow_id, bytes, f.pg, addresses_[f.src], addresses_[f.dst],
-                   f.sport, kDestinationPort, f.window, f.rtt, done, MakeNullCallback<void>());
+                   f.sport, kDestinationPort, f.window, f.rtt, done, MakeNullCallback<void>(), f.is_kv);
   f.qp = hw->GetQp(addresses_[f.dst].Get(), f.sport, f.pg);
   Require(f.qp != nullptr, FS_ERR_INTERNAL, "RDMA did not register the queue pair");
 }
@@ -972,12 +1413,6 @@ void fs_engine::OnSegmentFinished(uint64_t flow_id) {
   }
 }
 
-void fs_engine::TagKvPacket(Ptr<const Packet> packet, Ptr<RdmaQueuePair> qp) {
-  if (active_.at(qp->GetTag()).is_kv) {
-    packet->AddPacketTag(KvPacketTag());
-  }
-}
-
 void fs_engine::OnQpComplete(Ptr<RdmaQueuePair> qp) {
   // The pinned Rx QP key uses the data sender's IP and source port.
   hosts_[qp->m_dest]->m_rdma->DeleteRxQp(qp->sip.Get(), qp->m_pg, qp->sport);
@@ -985,10 +1420,11 @@ void fs_engine::OnQpComplete(Ptr<RdmaQueuePair> qp) {
 
 void fs_engine::OnFlowFinished(uint64_t flow_id) {
   auto flow = active_.find(flow_id);
-  Require(flow != active_.end(), FS_ERR_INTERNAL, "unexpected RDMA completion");
-  if (flow->second.src != flow->second.dst) {
+  Require(flow != active_.end(), FS_ERR_INTERNAL, "unexpected flow completion");
+  if (!flow->second.is_intranode && flow->second.src != flow->second.dst) {
     source_ports_.at({flow->second.src, flow->second.dst}).used.erase(flow->second.sport);
   }
+  flow->second.UnlinkPort();
   active_.erase(flow);
   ++stats_.completed;
   if (batch_) {
@@ -1029,7 +1465,12 @@ void fs_engine::Advance(uint64_t target, bool batch, bool stop_at_completion) {
 
 Snapshot fs_engine::Observe(int32_t src, int32_t dst) const {
   Require(src >= 0 && dst >= 0, FS_ERR_ARGUMENT, "invalid link endpoints");
-  const auto found = ports_.find({static_cast<uint32_t>(src), static_cast<uint32_t>(dst)});
+  const LinkKey key{static_cast<uint32_t>(src), static_cast<uint32_t>(dst)};
+  const auto local = intranode_switches_.find(std::max(key.first, key.second));
+  if (local != intranode_switches_.end()) {
+    return local->second.Observe(key, Now());
+  }
+  const auto found = ports_.find(key);
   Require(found != ports_.end(), FS_ERR_ARGUMENT, "no such directed link");
   const auto& port = found->second;
   Snapshot result;
@@ -1039,8 +1480,8 @@ Snapshot fs_engine::Observe(int32_t src, int32_t dst) const {
   link.dst = dst;
   link.bandwidth_milli_bytes_per_ns = kv.bandwidth_milli_bytes_per_ns = port.line_rate;
   link.latency_ns = kv.latency_ns = port.delay_ns;
-  link.share_milli_bytes_per_ns = port.transmitting ? port.line_rate : 0;
-  kv.non_kv_milli_bytes_per_ns = port.transmitting_kv ? 0 : link.share_milli_bytes_per_ns;
+  link.share_milli_bytes_per_ns = port.device->IsTransmitting() ? port.line_rate : 0;
+  kv.non_kv_milli_bytes_per_ns = port.device->IsTransmittingKv() ? 0 : link.share_milli_bytes_per_ns;
   kv.kv_submitted_bytes = port.kv_submitted;
 
   const auto interface = port.device->GetIfIndex();
@@ -1052,13 +1493,11 @@ Snapshot fs_engine::Observe(int32_t src, int32_t dst) const {
     kv.remaining_kv_bytes = port.kv_queued;
     kv.pending_non_kv_bytes = link.in_flight_bytes - port.kv_queued;
   } else {
-    for (const auto& [id, flow] : active_) {
-      if (flow.src == static_cast<uint32_t>(src) && flow.first && flow.interface == interface) {
-        const uint64_t remaining = flow.unscheduled + (flow.qp ? flow.qp->GetBytesLeft() : 0);
-        ++link.active_flows;
-        link.in_flight_bytes += remaining;
-        (flow.is_kv ? kv.remaining_kv_bytes : kv.pending_non_kv_bytes) += remaining;
-      }
+    link.active_flows = port.active_flows.size();
+    for (const auto* flow : port.active_flows) {
+      const uint64_t remaining = flow->unscheduled + (flow->qp ? flow->qp->GetBytesLeft() : 0);
+      link.in_flight_bytes += remaining;
+      (flow->is_kv ? kv.remaining_kv_bytes : kv.pending_non_kv_bytes) += remaining;
     }
   }
   return result;
@@ -1271,6 +1710,13 @@ fs_status fs_engine_set_ns3_pg_config(fs_engine* engine, const fs_ns3_pg_config*
   });
 }
 
+fs_status fs_engine_set_ns3_ack_config(fs_engine* engine, const fs_ns3_ack_config* config) {
+  return Api([&] {
+    Require(config, FS_ERR_ARGUMENT, "ns-3 ACK configuration is required");
+    Engine(engine, EngineState::Setup).ConfigureAck(*config);
+  });
+}
+
 fs_status fs_engine_start(fs_engine* engine) {
   return Api([&] { Engine(engine, EngineState::Setup).Start(); });
 }
@@ -1376,6 +1822,13 @@ fs_status fs_engine_destroy(fs_engine* engine, fs_engine_stats* out) {
     std::unique_ptr<fs_engine> owned(engine);
     live_engine = nullptr;
     target.Shutdown();
+  });
+}
+
+fs_status fs_engine_set_ns3_intranode_switches(fs_engine* engine, const uint32_t* switch_ids,
+                                               size_t count) {
+  return Api([&] {
+    Engine(engine, EngineState::Setup).ConfigureIntranodeSwitches(switch_ids, count);
   });
 }
 

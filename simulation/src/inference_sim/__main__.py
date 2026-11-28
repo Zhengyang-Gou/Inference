@@ -51,6 +51,7 @@ def _ns3_overrides(args: argparse.Namespace) -> dict:
     for option, field in (
         ("ns3_cc_mode", "cc_mode"),
         ("ns3_mtu", "packet_payload_bytes"),
+        ("ns3_ack_coalesce_pkts", "ack_coalesce_pkts"),
         ("ns3_buffer_mib", "switch_buffer_mib"),
         ("ns3_ecmp_seed", "ecmp_seed"),
         ("ns3_ep_pg", "ep_priority_group"),
@@ -61,6 +62,8 @@ def _ns3_overrides(args: argparse.Namespace) -> dict:
         value = getattr(args, option, None)
         if value is not None:
             overrides[field] = value
+    if getattr(args, "ns3_fast_intranode", False):
+        overrides["fast_intranode"] = True
     if getattr(args, "ns3_no_pfc", False):
         overrides["enable_pfc"] = False
     if getattr(args, "ns3_no_ecn", False):
@@ -548,6 +551,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--network-backend", choices=("flowsim", "ns3"), default="flowsim")
     run_parser.add_argument("--ns3-cc-mode", choices=tuple(NS3_CC_MODES))
     run_parser.add_argument("--ns3-mtu", type=int)
+    run_parser.add_argument("--ns3-ack-coalesce-pkts", type=int, default=None,
+                            help="maximum data frames per requested cumulative ACK (1–64, default 1)")
+    run_parser.add_argument("--ns3-fast-intranode", action="store_true",
+                            help="use dynamic max-min flows on dedicated intra-node fabric switches")
     run_parser.add_argument("--ns3-buffer-mib", type=int)
     run_parser.add_argument("--ns3-no-pfc", action="store_true")
     run_parser.add_argument("--ns3-no-ecn", action="store_true")

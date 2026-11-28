@@ -232,6 +232,21 @@ typedef struct fs_ns3_pg_config {
 // supplies the weights of the EP and KV PGs. This extension preserves ABI v1.
 FS_API fs_status fs_engine_set_ns3_pg_config(fs_engine* engine, const fs_ns3_pg_config* config);
 
+typedef struct fs_ns3_ack_config {
+  uint32_t ack_coalesce_pkts;  // default 1; range 1..64; >1 requires cc_mode 0 or 1
+  uint32_t reserved;           // must be 0
+} fs_ns3_ack_config;
+
+// Set before start. Coalesces cumulative ACKs on in-order data frames while
+// keeping immediate ACKs on tail frames, window bounds, ECN marks, and NACKs.
+FS_API fs_status fs_engine_set_ns3_ack_config(fs_engine* engine, const fs_ns3_ack_config* config);
+
+// Set before start. Declares edge-disjoint intra-node fabric switches whose
+// 2-hop GPU->switch->GPU flows are settled by an exact dynamic max-min flow
+// domain sharing the simulator clock, while all other flows traverse ns-3.
+FS_API fs_status fs_engine_set_ns3_intranode_switches(
+    fs_engine* engine, const uint32_t* switch_ids, size_t count);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

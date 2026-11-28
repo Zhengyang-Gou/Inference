@@ -41,7 +41,7 @@
     "ep_batching": {
       "prefill_tokens_per_rank": 4096,
       "prefill_requests_per_rank": 16,
-      "decode_requests_per_rank": 16
+      "decode_requests_per_rank": 32
     },
     "compute_profile": "../../profiles/compute/qwen3-235b-h800-bf16.json"
   }

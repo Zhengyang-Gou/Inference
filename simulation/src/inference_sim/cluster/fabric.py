@@ -89,8 +89,28 @@ class NetworkFabric:
         self._hops_cache[key] = hops
         return hops
 
+    def intranode_switches(self) -> tuple[int, ...]:
+        neighbors = defaultdict(set)
+        for src, dst in self.links:
+            a, b = self.devices[src], self.devices[dst]
+            neighbors[a].add(b)
+            neighbors[b].add(a)
+
+        switches = []
+        for idx in range(self.npu_count, len(self.names)):
+            peers = neighbors[idx]
+            if "/nic" in self.names[idx] or len(peers) < 2 or max(peers) >= self.npu_count:
+                continue
+            servers = {self.names[gpu].rsplit("/gpu", 1)[0] for gpu in peers}
+            if len(servers) == 1:
+                switches.append(idx)
+        return tuple(switches)
+
     def start(self, engine):
         for (src, dst), (_, bandwidth, latency) in self.links.items():
             engine.add_link(self.devices[src], self.devices[dst], bandwidth_gbps=bandwidth,
                             latency_us=latency / 1000, bidirectional=False)
+        ns3_config = getattr(engine, "ns3_config", None)
+        if ns3_config is not None and ns3_config.fast_intranode:
+            engine.set_intranode_switches(self.intranode_switches())
         engine.start()

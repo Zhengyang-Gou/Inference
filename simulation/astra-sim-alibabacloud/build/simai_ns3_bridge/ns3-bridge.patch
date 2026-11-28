@@ -420,3 +420,819 @@
  	}
  	uint32_t sip = ch.sip;
  	uint32_t sid = (sip >> 8) & 0xffff;
+--- a/src/point-to-point/model/qbb-net-device.h
++++ b/src/point-to-point/model/qbb-net-device.h
+@@ -138,2 +138,7 @@
+    virtual bool IsQbb(void) const;
++   bool IsTransmitting() const { return m_txMachineState == BUSY; }
++   bool IsTransmittingKv() const
++   {
++     return IsTransmitting() && m_currentPkt && m_currentPkt->GetSimIsKv();
++   }
+    void NewQp(Ptr<RdmaQueuePair> qp);
+@@ -210,6 +215,2 @@
+ 	void RdmaEnqueueHighPrioQ(Ptr<Packet> p);
+-  void SendCallback(Ptr<Packet> Packet);
+-  // callback for send packet finish in RDMA
+-  typedef Callback<int, Ptr<Packet>, CustomHeader &> RdmaSentCb;
+-  RdmaSentCb m_rdmaSentCb;
+   // callback for processing packet in RDMA
+@@ -230,2 +231,12 @@
+ 	TracedCallback<Ptr<const Packet>, Ptr<RdmaQueuePair> > m_traceQpDequeue; // the trace for printing dequeue
++
++private:
++  Time CalculateWireTxTime(uint32_t bytes);
++  struct CachedTxTime
++  {
++    uint64_t bitRate = 0;
++    uint32_t bytes = 0;
++    Time time;
++  };
++  std::array<CachedTxTime, 2> m_wireTxTimes{};
+ };
+--- a/src/point-to-point/model/qbb-net-device.cc
++++ b/src/point-to-point/model/qbb-net-device.cc
+@@ -40,3 +40,2 @@
+ #include "ns3/random-variable.h"
+-#include "ns3/flow-id-tag.h"
+ #include "ns3/qbb-header.h"
+@@ -352,16 +351,5 @@
+ 				m_promiscSnifferTrace(p);
+-				Ipv4Header h;
+-				Ptr<Packet> packet = p->Copy();
+-				uint16_t protocol = 0;
+-				ProcessHeader(packet, protocol);
+-				packet->RemoveHeader(h);
+-				FlowIdTag t;
+-				uint32_t qIndex = m_queue->GetLastQueue();
+-				if (qIndex == 0){//this is a pause or cnp, send it immediately!
+-					m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
+-					p->RemovePacketTag(t);
+-				}else{
+-					m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
+-					p->RemovePacketTag(t);
+-				}
++				const uint32_t qIndex = m_queue->GetLastQueue();
++				m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
++				p->SetSimInDev(0);
+ 				m_traceDequeue(p, qIndex);
+@@ -435,16 +423,5 @@
+ 			m_promiscSnifferTrace(p);
+-			Ipv4Header h;
+-			Ptr<Packet> packet = p->Copy();
+-			uint16_t protocol = 0;
+-			ProcessHeader(packet, protocol);
+-			packet->RemoveHeader(h);
+-			FlowIdTag t;
+-			uint32_t qIndex = m_queue->GetLastQueue();
+-			if (qIndex == 0){//this is a pause or cnp, send it immediately!
+-				m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
+-				p->RemovePacketTag(t);
+-			}else{
+-				m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
+-				p->RemovePacketTag(t);
+-			}
++			const uint32_t qIndex = m_queue->GetLastQueue();
++			m_node->SwitchNotifyDequeue(m_ifIndex, qIndex, p);
++			p->SetSimInDev(0);
+ 			m_traceDequeue(p, qIndex);
+@@ -522,3 +499,3 @@
+ 				// std::cout << "id: " << m_node->GetId() << " switch receive from " << sid << std::endl;
+-				packet->AddPacketTag(FlowIdTag(m_ifIndex));
++				packet->SetSimInDev(m_ifIndex);
+ 				m_node->SwitchReceiveFromDevice(this, packet, ch);
+@@ -599,9 +576,13 @@
+ 	}
+-    void QbbNetDevice::SendCallback(Ptr<Packet> packet) {
+-        CustomHeader ch(
+-                CustomHeader::L2_Header | CustomHeader::L3_Header |
+-                CustomHeader::L4_Header);
+-        packet->PeekHeader(ch);
+-        m_rdmaSentCb(packet, ch);
+-    }
++	Time QbbNetDevice::CalculateWireTxTime(uint32_t bytes)
++	{
++		// Data and short control frames often alternate on the same port.
++		auto& cached = m_wireTxTimes[bytes > 128];
++		const auto bitRate = m_bps.GetBitRate();
++		if (cached.bitRate != bitRate || cached.bytes != bytes)
++		{
++			cached = {bitRate, bytes, m_bps.CalculateBytesTxTime(bytes)};
++		}
++		return cached.time;
++	}
+ 	bool
+@@ -623,24 +604,3 @@
+ 		m_phyTxBeginTrace(m_currentPkt);
+-		Time txTime = m_bps.CalculateBytesTxTime(p->GetSize());
+-        //添加当前qp所要发送的最后一个packet txtime后回调 根据mtu
+-        //根据qpindex
+-        // 添加一个回调
+-		if(m_rdmaEQ!=nullptr&&m_rdmaEQ->m_qpGrp!=nullptr && m_node->GetNodeType() == 0){
+-			// int qIndex = m_rdmaEQ->GetNextQindex(m_paused);
+-			// if(qIndex != -1024) {
+-				// Ptr<RdmaQueuePair> lastQp = m_rdmaEQ->GetQp(qIndex);
+-				// std::cout<<" net: "<<this<<" QPindex: "<<qIndex<<" GetBytesLeft "<<lastQp->GetBytesLeft()<<" p->GetSize() "<<p->GetSize()<<std::endl;
+-				// std::cout<<" net: "<<this<<" p->GetSize() "<<p->GetSize()<<std::endl;
+-				// if(9000>=lastQp->GetBytesLeft()){
+-				if(p->GetSize()<9000&&p->GetSize()>60){	//增加判断当前packet是否是ack报文的逻辑。
+-				// if(lastQp->IsFinished()){s
+-					// Simulator::Schedule(txTime,&sendfinsh,this);
+-					CustomHeader ch(CustomHeader::L2_Header | CustomHeader::L3_Header | CustomHeader::L4_Header);
+-					// ch.getInt = 1; // parse INT header
+-					p->PeekHeader(ch);
+-					// std::cout<<" p->GetSize()>=lastQp->GetBytesLeft() "<<std::endl;
+-					Simulator::Schedule(txTime,&QbbNetDevice::SendCallback,this,p);
+-				}
+-			// }
+-        }
++		const Time txTime = CalculateWireTxTime(p->GetSize());
+ 		Time txCompleteTime = txTime + m_tInterframeGap;
+@@ -673,21 +633,3 @@
+ 		m_phyTxBeginTrace(m_currentPkt);
+-		Time txTime = m_bps.CalculateBytesTxTime(p->GetSize());
+-		if(m_rdmaEQ!=nullptr&&m_rdmaEQ->m_qpGrp!=nullptr && m_node->GetNodeType() == 2){
+-			// int qIndex = m_rdmaEQ->GetNextQindex(m_paused);
+-			// if(qIndex != -1024) {
+-				// Ptr<RdmaQueuePair> lastQp = m_rdmaEQ->GetQp(qIndex);
+-				// std::cout<<" net: "<<this<<" QPindex: "<<qIndex<<" GetBytesLeft "<<lastQp->GetBytesLeft()<<" p->GetSize() "<<p->GetSize()<<std::endl;
+-				// std::cout<<" net: "<<this<<" p->GetSize() "<<p->GetSize()<<std::endl;
+-				// if(9000>=lastQp->GetBytesLeft()){
+-				if(p->GetSize()<9000&&p->GetSize()>60){	//增加判断当前packet是否是ack报文的逻辑。
+-				// if(lastQp->IsFinished()){s
+-					// Simulator::Schedule(txTime,&sendfinsh,this);
+-					CustomHeader ch(CustomHeader::L2_Header | CustomHeader::L3_Header | CustomHeader::L4_Header);
+-					// ch.getInt = 1; // parse INT header
+-					p->PeekHeader(ch);
+-					// std::cout<<" p->GetSize()>=lastQp->GetBytesLeft() "<<std::endl;
+-					Simulator::Schedule(txTime,&QbbNetDevice::SendCallback,this,p);
+-				}
+-			// }
+-        }
++		const Time txTime = CalculateWireTxTime(p->GetSize());
+ 		Time txCompleteTime = txTime + m_tInterframeGap;
+--- a/src/point-to-point/model/switch-node.h
++++ b/src/point-to-point/model/switch-node.h
+@@ -14,3 +14,3 @@
+ class SwitchNode : public Node{
+-	static const uint32_t pCnt = 1025;	// Number of ports used
++	static const uint32_t pCnt = SwitchMmu::pCnt;	// Number of ports used
+ 	static const uint32_t qCnt = 8;	// Number of queues/priorities used
+@@ -18,7 +18,5 @@
+ 	std::unordered_map<uint32_t, std::vector<int> > m_rtTable; // map from ip address (u32) to possible ECMP port (index of dev)
++	std::vector<std::vector<int>> m_gpuRoutes;
+ 	std::set<uint32_t> active_ports;	// record active ports in switch
+ 
+-	// monitor of PFC
+-	uint32_t m_bytes[pCnt][pCnt][qCnt]; // m_bytes[inDev][outDev][qidx] is the bytes from inDev enqueued for outDev at qidx
+-	
+ 	uint64_t m_txBytes[pCnt]; // counter of tx bytes
+@@ -37,3 +35,3 @@
+ private:
+-	int GetOutDev(Ptr<const Packet>, CustomHeader &ch);
++	int GetOutDev(CustomHeader &ch);
+ 	void SendToDev(Ptr<Packet>p, CustomHeader &ch);
+@@ -46,3 +44,4 @@
+ 	static TypeId GetTypeId (void);
+-	int LookupDataPort(CustomHeader& ch) { return GetOutDev(nullptr, ch); }
++	int LookupDataPort(CustomHeader& ch) { return GetOutDev(ch); }
++	void ConfigureGpuRoutes(uint32_t count);
+ 	SwitchNode();
+--- a/src/point-to-point/model/switch-node.cc
++++ b/src/point-to-point/model/switch-node.cc
+@@ -4,3 +4,2 @@
+ #include "ns3/pause-header.h"
+-#include "ns3/flow-id-tag.h"
+ #include "ns3/boolean.h"
+@@ -16,2 +15,7 @@
+ namespace ns3 {
++
++namespace {
++constexpr uint32_t kGpuRouteBase = 0x0b000000u;
++constexpr uint32_t kMaxDenseRoutes = 1024;
++}
+ 
+@@ -51,6 +55,2 @@
+ 	for (uint32_t i = 0; i < pCnt; i++)
+-		for (uint32_t j = 0; j < pCnt; j++)
+-			for (uint32_t k = 0; k < qCnt; k++)
+-				m_bytes[i][j][k] = 0;
+-	for (uint32_t i = 0; i < pCnt; i++)
+ 		m_txBytes[i] = 0;
+@@ -62,12 +62,17 @@
+ 
+-int SwitchNode::GetOutDev(Ptr<const Packet> p, CustomHeader &ch){
+-	// look up entries
+-	auto entry = m_rtTable.find(ch.dip);
+-
+-	// no matching entry
+-	if (entry == m_rtTable.end())
++int SwitchNode::GetOutDev(CustomHeader &ch){
++	const auto gpu = ch.dip - kGpuRouteBase;
++	const std::vector<int>* nexthops;
++	if (gpu < m_gpuRoutes.size()){
++		nexthops = &m_gpuRoutes[gpu];
++	}else{
++		const auto entry = m_rtTable.find(ch.dip);
++		if (entry == m_rtTable.end())
++			return -1;
++		nexthops = &entry->second;
++	}
++	if (nexthops->empty())
+ 		return -1;
+-
+-	// entry found
+-	auto &nexthops = entry->second;
++	if (nexthops->size() == 1)
++		return nexthops->front();
+ 
+@@ -90,4 +95,4 @@
+ 
+-	uint32_t idx = EcmpHash(buf.u8, sizeof(buf.u8), m_ecmpSeed) % nexthops.size();
+-	return nexthops[idx];
++	uint32_t idx = EcmpHash(buf.u8, sizeof(buf.u8), m_ecmpSeed) % nexthops->size();
++	return (*nexthops)[idx];
+ }
+@@ -95,5 +100,5 @@
+ void SwitchNode::CheckAndSendPfc(uint32_t inDev, uint32_t qIndex){
+-	Ptr<QbbNetDevice> device = DynamicCast<QbbNetDevice>(m_devices[inDev]);
+ 	if (m_mmu->CheckShouldPause(inDev, qIndex)){
+-		device->SendPfc(qIndex, 0);
++		// Ingress metadata comes from an installed QbbNetDevice.
++		static_cast<QbbNetDevice*>(PeekPointer(m_devices[inDev]))->SendPfc(qIndex, 0);
+ 		m_mmu->SetPause(inDev, qIndex);
+@@ -102,5 +107,5 @@
+ void SwitchNode::CheckAndSendResume(uint32_t inDev, uint32_t qIndex){
+-	Ptr<QbbNetDevice> device = DynamicCast<QbbNetDevice>(m_devices[inDev]);
+ 	if (m_mmu->CheckShouldResume(inDev, qIndex)){
+-		device->SendPfc(qIndex, 1);
++		// Ingress metadata comes from an installed QbbNetDevice.
++		static_cast<QbbNetDevice*>(PeekPointer(m_devices[inDev]))->SendPfc(qIndex, 1);
+ 		m_mmu->SetResume(inDev, qIndex);
+@@ -110,3 +115,3 @@
+ void SwitchNode::SendToDev(Ptr<Packet>p, CustomHeader &ch){
+-	int idx = GetOutDev(p, ch);
++	int idx = GetOutDev(ch);
+ 	if (idx >= 0){
+@@ -124,5 +129,3 @@
+ 		// admission control
+-		FlowIdTag t;
+-		p->PeekPacketTag(t);
+-		uint32_t inDev = t.GetFlowId();
++		const uint32_t inDev = p->GetSimInDev();
+ 		if (qIndex != 0){ //not highest priority
+@@ -136,3 +139,2 @@
+ 		}
+-		m_bytes[inDev][idx][qIndex] += p->GetSize();
+ 		m_devices[idx]->SwitchSend(qIndex, p, ch);
+@@ -186,5 +188,13 @@
+ 
++void SwitchNode::ConfigureGpuRoutes(uint32_t count){
++	// Keep allocation bounded for large or sparsely connected topologies.
++	if (count <= kMaxDenseRoutes)
++		m_gpuRoutes.resize(count);
++}
++
+ void SwitchNode::AddTableEntry(Ipv4Address &dstAddr, uint32_t intf_idx){
+-	uint32_t dip = dstAddr.Get();
+-	m_rtTable[dip].push_back(intf_idx);
++	const auto dip = dstAddr.Get();
++	const auto gpu = dip - kGpuRouteBase;
++	auto& nexthops = gpu < m_gpuRoutes.size() ? m_gpuRoutes[gpu] : m_rtTable[dip];
++	nexthops.push_back(intf_idx);
+ }
+@@ -193,2 +203,4 @@
+ 	m_rtTable.clear();
++	for (auto& nexthops : m_gpuRoutes)
++		nexthops.clear();
+ }
+@@ -202,9 +214,6 @@
+ void SwitchNode::SwitchNotifyDequeue(uint32_t ifIndex, uint32_t qIndex, Ptr<Packet> p){
+-	FlowIdTag t;
+-	p->PeekPacketTag(t);
+ 	if (qIndex != 0){
+-		uint32_t inDev = t.GetFlowId();
++		const uint32_t inDev = p->GetSimInDev();
+ 		m_mmu->RemoveFromIngressAdmission(inDev, qIndex, p->GetSize());
+ 		m_mmu->RemoveFromEgressAdmission(ifIndex, qIndex, p->GetSize());
+-		m_bytes[inDev][ifIndex][qIndex] -= p->GetSize();
+ 		if (m_ecnEnabled){
+@@ -224,3 +233,3 @@
+ 	}
+-	if (1){
++	if (m_ccMode == 3 || m_ccMode == 10){
+ 		uint8_t* buf = p->GetBuffer();
+@@ -230,3 +239,3 @@
+ 			IntHeader *ih = (IntHeader*)&buf[intOffset];
+-			Ptr<QbbNetDevice> dev = DynamicCast<QbbNetDevice>(m_devices[ifIndex]);
++			auto* dev = static_cast<QbbNetDevice*>(PeekPointer(m_devices[ifIndex]));
+ 			if (m_ccMode == 3){ // HPCC
+--- a/src/point-to-point/model/rdma-hw.cc
++++ b/src/point-to-point/model/rdma-hw.cc
+@@ -11,2 +11,3 @@
+ #include "rdma-hw.h"
++#include "ns3/abort.h"
+ #include "ppp-header.h"
+@@ -230,3 +231,2 @@
+ 		dev->m_rdmaReceiveCb = MakeCallback(&RdmaHw::Receive, this);
+-        dev->m_rdmaSentCb = MakeCallback(&RdmaHw::SendPacketComplete, this);
+         dev->m_rdmaLinkDownCb = MakeCallback(&RdmaHw::SetLinkDown, this);
+@@ -242,20 +242,25 @@
+ uint32_t ip_to_node_id(Ipv4Address ip) { return (ip.Get() >> 8) & 0xffff; }
++uint32_t RdmaHw::LookupNicIdx(uint32_t src, uint32_t dst, Ipv4Address sip, Ipv4Address dip,
++                              uint16_t sport, uint16_t dport) const{
++	const auto nv = m_rtTable_nxthop_nvswitch.find(dip.Get());
++	const std::vector<int>* ports = nullptr;
++	if (src / m_gpus_per_server == dst / m_gpus_per_server || nv != m_rtTable_nxthop_nvswitch.end()){
++		if (nv != m_rtTable_nxthop_nvswitch.end())
++			ports = &nv->second;
++	}else{
++		const auto route = m_rtTable.find(dip.Get());
++		if (route != m_rtTable.end())
++			ports = &route->second;
++	}
++	NS_ABORT_MSG_IF(!ports || ports->empty(), "We assume at least one NIC is alive");
++	if (ports->size() == 1)
++		return ports->front();
++	return (*ports)[RdmaQueuePair::HashTuple(sip.Get(), dip.Get(), sport, dport) % ports->size()];
++}
++
+ uint32_t RdmaHw::GetNicIdxOfQp(Ptr<RdmaQueuePair> qp){
+-	uint32_t src = qp->m_src;
+-	uint32_t dst = qp->m_dest;
+-	if(src / m_gpus_per_server == dst / m_gpus_per_server || m_rtTable_nxthop_nvswitch.count(qp->dip.Get()) != 0){ // src and dst are in the same server, communicate through nvswitch
+-		auto &v = m_rtTable_nxthop_nvswitch[qp->dip.Get()];
+-		if (v.size() > 0){
+-			return v[qp->GetHash() % v.size()];
+-		}else{
+-			NS_ASSERT_MSG(false, "We assume at least one NIC is alive");
+-		}
+-	}else{ // src and dst don't in the same server, communicate through swicth
+-		auto &v = m_rtTable[qp->dip.Get()];
+-		if (v.size() > 0){
+-			return v[qp->GetHash() % v.size()];
+-		}else{
+-			NS_ASSERT_MSG(false, "We assume at least one NIC is alive");
+-		}
+-	}
++	if (qp->m_cachedNicIdx == UINT32_MAX){
++		qp->m_cachedNicIdx = LookupNicIdx(qp->m_src, qp->m_dest, qp->sip, qp->dip, qp->sport, qp->dport);
++	}
++	return qp->m_cachedNicIdx;
+ }
+@@ -271,3 +276,3 @@
+ }
+-void RdmaHw::AddQueuePair(uint32_t src, uint32_t dest, uint64_t tag, uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Address dip, uint16_t sport, uint16_t dport, uint32_t win, uint64_t baseRtt, Callback<void> notifyAppFinish, Callback<void> notifyAppSent){
++void RdmaHw::AddQueuePair(uint32_t src, uint32_t dest, uint64_t tag, uint64_t size, uint16_t pg, Ipv4Address sip, Ipv4Address dip, uint16_t sport, uint16_t dport, uint32_t win, uint64_t baseRtt, Callback<void> notifyAppFinish, Callback<void> notifyAppSent, bool isKv){
+ 	// create qp
+@@ -284,2 +289,4 @@
+ 	qp->SetAppSentCallback(notifyAppSent);
++	// NewQp may send the first frame before AddQueuePair returns.
++	qp->m_simIsKv = isKv;
+ 	// add qp
+@@ -350,2 +357,3 @@
+         q->m_ecn_source.qIndex = pg;
++        q->m_cachedNicIdx = LookupRxNicIdx(*q);
+         // store in map
+@@ -363,23 +371,19 @@
+ 
++uint32_t RdmaHw::LookupRxNicIdx(RdmaRxQueuePair& qp) const{
++	const std::vector<int>* ports = nullptr;
++	if (const auto route = m_rtTable.find(qp.dip); route != m_rtTable.end())
++		ports = &route->second;
++	else if (const auto nv = m_rtTable_nxthop_nvswitch.find(qp.dip); nv != m_rtTable_nxthop_nvswitch.end())
++		ports = &nv->second;
++	if (!ports || ports->empty())
++		return UINT32_MAX;
++	return ports->size() == 1 ? ports->front() : (*ports)[qp.GetHash() % ports->size()];
++}
++
+ uint32_t RdmaHw::GetNicIdxOfRxQp(Ptr<RdmaRxQueuePair> q){
+-	// BUG就出现在这里了，首先要判断m_rtTable[q->dip]是否存在，若不存在就去判断m_rtTable_nxthop_nvswitch是否存在，如果都不存在，那么就输出错误
+-	// auto &v = m_rtTable[q->dip];
+-
+-	if(m_rtTable.count(q->dip) != 0) {
+-		auto &v = m_rtTable[q->dip];
+-		if(v.size() > 0)
+-			return v[q->GetHash() % v.size()];
+-		else 
+-			NS_ASSERT_MSG(false, "We assume at least one NIC is alive");
+-	} else if(m_rtTable_nxthop_nvswitch.count(q->dip) != 0) {
+-		auto &v = m_rtTable_nxthop_nvswitch[q->dip];
+-		if(v.size() > 0)
+-			return v[q->GetHash() % v.size()];
+-		else 
+-			NS_ASSERT_MSG(false, "We assume at least one NIC is alive");
+-	} else {
+-		NS_ASSERT_MSG(false, "We assume at least one NIC is alive");
+-	}
+-	NS_ASSERT_MSG(false, "We assume at least one NIC is alive");
+-	
++	if (q->m_cachedNicIdx == UINT32_MAX){
++		q->m_cachedNicIdx = LookupRxNicIdx(*q);
++		NS_ABORT_MSG_IF(q->m_cachedNicIdx == UINT32_MAX, "We assume at least one NIC is alive");
++	}
++	return q->m_cachedNicIdx;
+ }
+@@ -662,2 +666,10 @@
+ 	}
++	InvalidateNicIndices();
++}
++
++void RdmaHw::InvalidateNicIndices(){
++	for (auto& entry : m_qpMap)
++		entry.second->m_cachedNicIdx = UINT32_MAX;
++	for (auto& entry : m_rxQpMap)
++		entry.second->m_cachedNicIdx = UINT32_MAX;
+ }
+@@ -665,2 +677,3 @@
+ void RdmaHw::ClearTable(){
++	InvalidateNicIndices();
+ 	m_rtTable.clear();
+@@ -670,2 +683,3 @@
+ void RdmaHw::RedistributeQp(){
++	InvalidateNicIndices();
+ 	// clear old qpGrp
+@@ -692,2 +706,3 @@
+ 	Ptr<Packet> p = Create<Packet> ((uint32_t)payload_size);
++	p->SetSimIsKv(qp->m_simIsKv);
+ 	// add SimpleSeqTsHeader
+--- a/src/network/model/packet.cc
++++ b/src/network/model/packet.cc
+@@ -148,3 +148,5 @@
+     m_packetTagList (o.m_packetTagList),
+-    m_metadata (o.m_metadata)
++    m_metadata (o.m_metadata),
++    m_simInDev (o.m_simInDev),
++    m_simIsKv (o.m_simIsKv)
+ {
+@@ -165,2 +167,4 @@
+   m_metadata = o.m_metadata;
++  m_simInDev = o.m_simInDev;
++  m_simIsKv = o.m_simIsKv;
+   o.m_nixVector ? m_nixVector = o.m_nixVector->Copy () 
+@@ -239,2 +243,4 @@
+   ret->SetNixVector (GetNixVector ());
++  ret->SetSimInDev (GetSimInDev ());
++  ret->SetSimIsKv (GetSimIsKv ());
+   return ret;
+--- a/src/network/model/packet.h
++++ b/src/network/model/packet.h
+@@ -403,2 +403,8 @@
+   void AddPaddingAtEnd (uint32_t size);
++
++  // Bridge-local metadata, carried by in-process copies but outside the wire format.
++  uint16_t GetSimInDev () const { return m_simInDev; }
++  void SetSimInDev (uint16_t port) { m_simInDev = port; }
++  bool GetSimIsKv () const { return m_simIsKv != 0; }
++  void SetSimIsKv (bool isKv) { m_simIsKv = isKv; }
+   /** 
+@@ -793,2 +799,5 @@
+   mutable Ptr<NixVector> m_nixVector; //!< the packet's Nix vector
++
++  uint16_t m_simInDev = 0;
++  uint8_t m_simIsKv = 0;
+ 
+--- a/src/point-to-point/model/switch-mmu.cc
++++ b/src/point-to-point/model/switch-mmu.cc
+@@ -7,2 +7,3 @@
+ #include "ns3/log.h"
++#include "ns3/abort.h"
+ #include "ns3/assert.h"
+@@ -30,6 +31,2 @@
+ 		shared_used_bytes = 0;
+-		memset(hdrm_bytes, 0, sizeof(hdrm_bytes));
+-		memset(ingress_bytes, 0, sizeof(ingress_bytes));
+-		memset(paused, 0, sizeof(paused));
+-		memset(egress_bytes, 0, sizeof(egress_bytes));
+ 	}
+@@ -38,4 +35,8 @@
+ 			printf("%lu %u Drop: queue:%u,%u: Headroom full\n", Simulator::Now().GetTimeStep(), node_id, port, qIndex);
+-			for (uint32_t i = 1; i < 64; i++)
+-				printf("(%u,%u)", hdrm_bytes[i][3], ingress_bytes[i][3]);
++			for (uint32_t i = 1; i < 64; i++){
++				if (i < hdrm_bytes.size())
++					printf("(%u,%u)", hdrm_bytes[i][3], ingress_bytes[i][3]);
++				else
++					printf("(0,0)");
++			}
+ 			printf("\n");
+@@ -119,2 +120,11 @@
+ 	void SwitchMmu::ConfigNPort(uint32_t n_port){
++		NS_ABORT_MSG_IF(n_port >= pCnt, "switch exceeds the Qbb MMU port limit");
++		// Index 0 is reserved. Keep existing usage if the port count changes.
++		const auto slots = n_port + 1;
++		if (hdrm_bytes.size() < slots){
++			hdrm_bytes.resize(slots);
++			ingress_bytes.resize(slots);
++			paused.resize(slots);
++			egress_bytes.resize(slots);
++		}
+ 		total_hdrm = 0;
+--- a/src/point-to-point/model/switch-mmu.h
++++ b/src/point-to-point/model/switch-mmu.h
+@@ -3,3 +3,4 @@
+ 
+-#include <unordered_map>
++#include <array>
++#include <vector>
+ #include <ns3/node.h>
+@@ -57,6 +58,6 @@
+ 	uint32_t shared_used_bytes;
+-	uint32_t hdrm_bytes[pCnt][qCnt];
+-	uint32_t ingress_bytes[pCnt][qCnt];
+-	uint32_t paused[pCnt][qCnt];
+-	uint64_t egress_bytes[pCnt][qCnt];
++	std::vector<std::array<uint32_t, qCnt>> hdrm_bytes;
++	std::vector<std::array<uint32_t, qCnt>> ingress_bytes;
++	std::vector<std::array<uint32_t, qCnt>> paused;
++	std::vector<std::array<uint64_t, qCnt>> egress_bytes;
+ };
+--- a/src/point-to-point/model/nvswitch-node.cc
++++ b/src/point-to-point/model/nvswitch-node.cc
+@@ -4,3 +4,2 @@
+ #include "ns3/pause-header.h"
+-#include "ns3/flow-id-tag.h"
+ #include "ns3/boolean.h"
+@@ -94,5 +93,3 @@
+ 		// admission control
+-		FlowIdTag t;
+-		p->PeekPacketTag(t);
+-		uint32_t inDev = t.GetFlowId();
++		const uint32_t inDev = p->GetSimInDev();
+ 		if (qIndex != 0){ //not highest priority
+@@ -171,6 +168,4 @@
+ void NVSwitchNode::SwitchNotifyDequeue(uint32_t ifIndex, uint32_t qIndex, Ptr<Packet> p){
+-	FlowIdTag t;
+-	p->PeekPacketTag(t);
+ 	if (qIndex != 0){
+-		uint32_t inDev = t.GetFlowId();
++		const uint32_t inDev = p->GetSimInDev();
+ 		m_mmu->RemoveFromIngressAdmission(inDev, qIndex, p->GetSize());
+--- a/src/point-to-point/model/rdma-hw.h
++++ b/src/point-to-point/model/rdma-hw.h
+@@ -78,4 +78,6 @@
+ 	Ptr<RdmaQueuePair> GetQp(uint32_t dip, uint16_t sport, uint16_t pg); // get the qp
++	uint32_t LookupNicIdx(uint32_t src, uint32_t dst, Ipv4Address sip, Ipv4Address dip,
++	                      uint16_t sport, uint16_t dport) const;
+ 	uint32_t GetNicIdxOfQp(Ptr<RdmaQueuePair> qp); // get the NIC index of the qp
+-	void AddQueuePair(uint32_t src, uint32_t dest, uint64_t tag, uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt, Callback<void> notifyAppFinish, Callback<void> notifyAppSent); // add a new qp (new send)
++	void AddQueuePair(uint32_t src, uint32_t dest, uint64_t tag, uint64_t size, uint16_t pg, Ipv4Address _sip, Ipv4Address _dip, uint16_t _sport, uint16_t _dport, uint32_t win, uint64_t baseRtt, Callback<void> notifyAppFinish, Callback<void> notifyAppSent, bool isKv = false); // add a new qp (new send)
+ 	void DeleteQueuePair(Ptr<RdmaQueuePair> qp);
+@@ -186,2 +188,6 @@
+ 	void UpdateRateHpPint(Ptr<RdmaQueuePair> qp, Ptr<Packet> p, CustomHeader &ch, bool fast_react);
++private:
++	uint32_t LookupRxNicIdx(RdmaRxQueuePair& qp) const;
++	void InvalidateNicIndices();
++
+ };
+--- a/src/point-to-point/model/rdma-queue-pair.cc
++++ b/src/point-to-point/model/rdma-queue-pair.cc
+@@ -136,15 +136,13 @@
+ 
++uint32_t RdmaQueuePair::HashTuple(uint32_t sip, uint32_t dip, uint16_t sport, uint16_t dport){
++	const struct {
++		uint32_t sip, dip;
++		uint16_t sport, dport;
++	} tuple{sip, dip, sport, dport};
++	static_assert(sizeof(tuple) == 12, "RDMA ECMP hash key layout changed");
++	return Hash32(reinterpret_cast<const char*>(&tuple), sizeof(tuple));
++}
++
+ uint32_t RdmaQueuePair::GetHash(void){
+-	union{
+-		struct {
+-			uint32_t sip, dip;
+-			uint16_t sport, dport;
+-		};
+-		char c[12];
+-	} buf;
+-	buf.sip = sip.Get();
+-	buf.dip = dip.Get();
+-	buf.sport = sport;
+-	buf.dport = dport;
+-	return Hash32(buf.c, 12);
++	return HashTuple(sip.Get(), dip.Get(), sport, dport);
+ }
+@@ -219,14 +217,3 @@
+ uint32_t RdmaRxQueuePair::GetHash(void){
+-	union{
+-		struct {
+-			uint32_t sip, dip;
+-			uint16_t sport, dport;
+-		};
+-		char c[12];
+-	} buf;
+-	buf.sip = sip;
+-	buf.dip = dip;
+-	buf.sport = sport;
+-	buf.dport = dport;
+-	return Hash32(buf.c, 12);
++	return RdmaQueuePair::HashTuple(sip, dip, sport, dport);
+ }
+--- a/src/point-to-point/model/rdma-queue-pair.h
++++ b/src/point-to-point/model/rdma-queue-pair.h
+@@ -33,2 +33,4 @@
+ 	Callback<void> m_notifyAppSent;
++	bool m_simIsKv = false;
++	uint32_t m_cachedNicIdx = UINT32_MAX;
+ 	/******************************
+@@ -103,2 +105,3 @@
+ 	uint32_t GetHash(void);
++	static uint32_t HashTuple(uint32_t sip, uint32_t dip, uint16_t sport, uint16_t dport);
+ 	void Acknowledge(uint64_t ack);
+@@ -129,2 +132,3 @@
+ 	uint32_t m_lastNACK;
++	uint32_t m_cachedNicIdx = UINT32_MAX;
+ 	EventId QcnTimerEvent; // if destroy this rxQp, remember to cancel this timer
+--- a/src/network/model/packet.h
++++ b/src/network/model/packet.h
+@@ -409,2 +409,4 @@
+   void SetSimIsKv (bool isKv) { m_simIsKv = isKv; }
++  bool GetSimAckReq () const { return m_simAckReq != 0; }
++  void SetSimAckReq (bool ackReq) { m_simAckReq = ackReq; }
+   /** 
+@@ -802,2 +804,3 @@
+   uint8_t m_simIsKv = 0;
++  uint8_t m_simAckReq = 0;
+ 
+--- a/src/network/model/packet.cc
++++ b/src/network/model/packet.cc
+@@ -150,3 +150,4 @@
+     m_simInDev (o.m_simInDev),
+-    m_simIsKv (o.m_simIsKv)
++    m_simIsKv (o.m_simIsKv),
++    m_simAckReq (o.m_simAckReq)
+ {
+@@ -169,2 +170,3 @@
+   m_simIsKv = o.m_simIsKv;
++  m_simAckReq = o.m_simAckReq;
+   o.m_nixVector ? m_nixVector = o.m_nixVector->Copy () 
+@@ -245,2 +247,3 @@
+   ret->SetSimIsKv (GetSimIsKv ());
++  ret->SetSimAckReq (GetSimAckReq ());
+   return ret;
+--- a/src/point-to-point/model/rdma-queue-pair.h
++++ b/src/point-to-point/model/rdma-queue-pair.h
+@@ -34,2 +34,3 @@
+ 	bool m_simIsKv = false;
++	uint32_t m_pktsSinceAck = 0;
+ 	uint32_t m_cachedNicIdx = UINT32_MAX;
+--- a/src/point-to-point/model/rdma-hw.h
++++ b/src/point-to-point/model/rdma-hw.h
+@@ -38,2 +38,3 @@
+ 	uint32_t m_ack_interval;
++	uint32_t m_ack_coalesce_pkts = 1;
+ 	bool m_backto0;
+--- a/src/point-to-point/model/rdma-hw.cc
++++ b/src/point-to-point/model/rdma-hw.cc
+@@ -18,2 +18,3 @@
+ #endif
++#include <algorithm>
+ #include <iostream>	// debug
+@@ -56,2 +57,7 @@
+ 				MakeUintegerChecker<uint32_t>())
++		.AddAttribute("AckCoalescePkts",
++				"Maximum number of in-order data frames per requested cumulative ACK.",
++				UintegerValue(1),
++				MakeUintegerAccessor(&RdmaHw::m_ack_coalesce_pkts),
++				MakeUintegerChecker<uint32_t>(1, 64))
+ 		.AddAttribute("L2BackToZero",
+@@ -435,3 +441,5 @@
+ 	int x = ReceiverCheckSeq(ch.udp.seq, rxQp, payload_size);
+-	if (x == 1 || x == 2){ //generate ACK or NACK
++	const bool send_ack = x == 2 ||
++		(x == 1 && (m_ack_coalesce_pkts <= 1 || p->GetSimAckReq() || ecnbits != 0));
++	if (send_ack){
+ 		qbbHeader seqh;
+@@ -635,2 +643,3 @@
+ 	qp->snd_nxt = qp->snd_una;
++	qp->m_pktsSinceAck = 0;
+ }
+@@ -736,2 +745,21 @@
+ 	qp->snd_nxt += payload_size;
++	bool ack_req = true;
++	if (m_ack_coalesce_pkts > 1){
++		const uint64_t win_bytes = qp->GetWin();
++		uint32_t stride = m_ack_coalesce_pkts;
++		if (win_bytes > 0){
++			// Leave room for the cumulative ACK to return before the window fills.
++			const auto quarter_win_pkts = std::max<uint64_t>(1, (win_bytes / 4) / std::max<uint32_t>(1, m_mtu));
++			stride = static_cast<uint32_t>(std::min<uint64_t>(stride, quarter_win_pkts));
++		}
++		++qp->m_pktsSinceAck;
++		const bool last_pkt = qp->GetBytesLeft() == 0;
++		const bool win_near_full =
++			qp->IsWinBound() || (win_bytes > 0 && qp->GetOnTheFly() + m_mtu >= win_bytes);
++		ack_req = last_pkt || win_near_full || qp->m_pktsSinceAck >= stride;
++		if (ack_req){
++			qp->m_pktsSinceAck = 0;
++		}
++	}
++	p->SetSimAckReq(ack_req);
+ 	// std::cout << "current snd_nxt is: " << qp->snd_nxt << ", the window is: " << qp->m_win << std::endl;
+--- a/src/core/model/event-id.h
++++ b/src/core/model/event-id.h
+@@ -55,7 +55,7 @@
+ public:
+ 
+   /** Special values of the event UID. */
+-  enum UID 
++  enum UID : uint64_t
+     {
+       /** Invalid UID value. */
+       INVALID = 0,
+@@ -79,7 +79,7 @@
+    * \param [in] context The execution context for this event.
+    * \param [in] uid The unique id for this EventId.
+    */
+-  EventId (const Ptr<EventImpl> &impl, uint64_t ts, uint32_t context, uint32_t uid);
++  EventId (const Ptr<EventImpl> &impl, uint64_t ts, uint32_t context, uint64_t uid);
+   /**
+    * This method is syntactic sugar for the ns3::Simulator::Cancel
+    * method.
+@@ -117,7 +117,7 @@
+   /** \return The event context. */
+   uint32_t GetContext (void) const;
+   /** \return The unique id. */
+-  uint32_t GetUid (void) const;
++  uint64_t GetUid (void) const;
+   /**@}*/
+ 
+   /**
+@@ -146,7 +146,7 @@
+   Ptr<EventImpl> m_eventImpl;  /**< The underlying event implementation. */
+   uint64_t m_ts;               /**< The virtual time stamp. */
+   uint32_t m_context;          /**< The context. */
+-  uint32_t m_uid;              /**< The unique id. */
++  uint64_t m_uid;              /**< The unique id. */
+ };
+ 
+ /*************************************************
+--- a/src/core/model/event-id.cc
++++ b/src/core/model/event-id.cc
+@@ -41,7 +41,7 @@
+   NS_LOG_FUNCTION (this);
+ }
+ 
+-EventId::EventId (const Ptr<EventImpl> &impl, uint64_t ts, uint32_t context, uint32_t uid)
++EventId::EventId (const Ptr<EventImpl> &impl, uint64_t ts, uint32_t context, uint64_t uid)
+   : m_eventImpl (impl),
+     m_ts (ts),
+     m_context (context),
+@@ -91,7 +91,7 @@
+   NS_LOG_FUNCTION (this);
+   return m_context;
+ }
+-uint32_t
++uint64_t
+ EventId::GetUid (void) const
+ {
+   NS_LOG_FUNCTION (this);
+--- a/src/core/model/scheduler.h
++++ b/src/core/model/scheduler.h
+@@ -168,7 +168,7 @@
+   struct EventKey
+   {
+     uint64_t m_ts;         /**< Event time stamp. */
+-    uint32_t m_uid;        /**< Event unique id. */
++    uint64_t m_uid;        /**< Event unique id. */
+     uint32_t m_context;    /**< Event context. */
+   };
+   /**
+--- a/src/core/model/default-simulator-impl.h
++++ b/src/core/model/default-simulator-impl.h
+@@ -117,9 +117,9 @@
+   Ptr<Scheduler> m_events;
+ 
+   /** Next event unique id. */
+-  uint32_t m_uid;
++  uint64_t m_uid;
+   /** Unique id of the current event. */
+-  uint32_t m_currentUid;
++  uint64_t m_currentUid;
+   /** Timestamp of the current event. */
+   uint64_t m_currentTs;
+   /** Execution context of the current event. */
+--- a/src/core/model/calendar-scheduler.cc
++++ b/src/core/model/calendar-scheduler.cc
+@@ -187,7 +187,7 @@
+   Scheduler::Event minEvent;
+   minEvent.impl = 0;
+   minEvent.key.m_ts = UINT64_MAX;
+-  minEvent.key.m_uid = UINT32_MAX;
++  minEvent.key.m_uid = UINT64_MAX;
+   minEvent.key.m_context = 0;
+   do
+     {
+--- a/src/core/model/heap-scheduler.cc
++++ b/src/core/model/heap-scheduler.cc
+@@ -228,7 +228,7 @@
+ HeapScheduler::Remove (const Event &ev)
+ {
+   NS_LOG_FUNCTION (this << &ev);
+-  std::size_t uid = ev.key.m_uid;
++  uint64_t uid = ev.key.m_uid;
+   for (std::size_t i = 1; i < m_heap.size (); i++)
+     {
+       if (uid == m_heap[i].key.m_uid)

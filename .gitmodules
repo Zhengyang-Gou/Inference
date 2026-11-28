@@ -1,9 +1,3 @@
-[submodule "simulation/aicb"]
-	path = simulation/aicb
-	url = https://github.com/aliyun/aicb
 [submodule "simulation/ns-3-alibabacloud"]
 	path = simulation/ns-3-alibabacloud
 	url = https://github.com/aliyun/ns-3-alibabacloud
-[submodule "simulation/SimAI-CLEM"]
-	path = simulation/SimAI-CLEM
-	url = https://github.com/aliyun/SimAI-CLEM.git
