@@ -110,6 +110,7 @@ class Operation:
     submit_record: Any = None
     kv: bool = False
     ep_operation: int | None = None
+    priority_group: int | None = None
 
     @property
     def expected(self) -> int:
@@ -476,7 +477,9 @@ class CommunicationManager:
     def _submit_flow(self, operation: Operation, flow: OperationFlow, now: int) -> None:
         global_flow, tag = self._allocate()
         self.clock.submit_flow(global_flow, flow.src_device, flow.dst_device, flow.bytes,
-                               tag=tag, kv=operation.kv, ep_operation=operation.ep_operation)
+                               tag=tag, kv=operation.kv, ep_operation=operation.ep_operation,
+                               **({"priority_group": operation.priority_group}
+                                  if operation.priority_group is not None else {}))
         self._record_submitted(flow, global_flow, tag, now)
 
     def _submit_flow_batch(self, operation: Operation, flows: list[OperationFlow], now: int) -> None:
@@ -602,6 +605,7 @@ class CommunicationManager:
         bytes_: int,
         deps: Sequence[str] = (),
         kv: bool = False,
+        priority_group: int | None = None,
     ) -> Operation:
         """Submit one pipeline activation or KV transfer as a single flow.
 
@@ -621,6 +625,13 @@ class CommunicationManager:
                     )
                 ]
             )
+        if priority_group is not None and (
+            not kv or type(priority_group) is not int or not 1 <= priority_group <= 7
+        ):
+            raise SimulationError([_diag(
+                ErrorCode.COMM_OPERATION_INVALID, "communication.p2p.priority_group",
+                "priority group must be an integer in 1..7 on a KV transfer", repr(priority_group),
+            )])
         if src_rank == dst_rank:
             raise SimulationError(
                 [
@@ -705,6 +716,7 @@ class CommunicationManager:
             flows=(flow,),
             deps=tuple(deps),
             kv=kv,
+            priority_group=priority_group,
         )
         if self.clock.collect_details:
             self.operations.append(operation)

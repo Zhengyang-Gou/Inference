@@ -1,0 +1,331 @@
+"""Connect online scheduling decisions to the real request lifecycle."""
+
+from collections import Counter, defaultdict
+from math import ceil
+from time import perf_counter_ns
+
+from ..contracts import EventClass, EventKind
+from ..requests.pipeline import FixedBindingPipeline, RequestState
+from .macro_binder import BindDecision, LeastLoadedBinder, PendingRequest, WindowJointBinder
+from .micro_kv import EdfKvScheduler, PfflsKvScheduler
+from .state import SharedSchedulerState
+
+
+def _quantiles(samples, points):
+    values = sorted(samples)
+    return {
+        **{f"p{p}": values[max(0, ceil(p * len(values) / 100) - 1)] if values else None for p in points},
+        "max": values[-1] if values else None,
+    }
+
+
+class JointScheduledPipeline(FixedBindingPipeline):
+    def __init__(self, *, scheduling, predictor, slos, gate_mode="ready", ep_priority=False, **kwargs):
+        super().__init__(**kwargs)
+        self.scheduling = scheduling
+        self.predictor = predictor
+        self.slos = slos
+        self.shared = SharedSchedulerState(self.layout, self.runtimes, self.geometry, scheduling)
+        self.macro = {
+            "least_loaded": LeastLoadedBinder, "window_joint": WindowJointBinder,
+        }.get(self.fixed_binding_label)
+        if self.macro is not None:
+            self.macro = self.macro()
+        self.micro = None
+        if gate_mode != "ready":
+            micro_cls = {"p_ffls": PfflsKvScheduler, "edf": EdfKvScheduler}[gate_mode]
+            self.micro = micro_cls(self.shared, self.clock, decode_ep_active=self._decode_ep_active)
+        self._shared_decode_ports = defaultdict(set)
+        if self.micro is not None and not ep_priority and not hasattr(self.clock.engine, "ns3_config"):
+            for (_, d), route in self.shared.routes.items():
+                ranks = self.layout.instance_ranks(d.instance)
+                if self.runtimes[d.instance].instance.parallel.ep > 1 and len({r.node for r in ranks}) > 1:
+                    for _, dst, _ in route:
+                        self._shared_decode_ports[dst].add(d.instance)
+        self.pending = {}
+        self.active: dict[str, BindDecision] = {}
+        self.decisions: dict[str, BindDecision] = {}
+        self._prefill_remaining: dict[str, int] = {}
+        self._running_prefill: dict[str, tuple[int, int]] = {}
+        self._oracle_remaining: dict[str, int] = {}
+        self._window_at: int | None = None
+        self.window_solve_ns: list[int] = []
+        self.window_decision_ns: list[int] = []
+        self.stats = Counter()
+        self.rejected: list[str] = []
+
+    def submit(self, spec):
+        return self._schedule_arrival(spec, self._arrive, validate_binding=self.macro is None)
+
+    def _decode_ep_active(self, port):
+        return any(self._ep_queues[inst].running for inst in self._shared_decode_ports.get(port, ())
+                   if inst in self._ep_queues)
+
+    def _arrive(self, record, spec):
+        if record.terminal:
+            return
+        now = self.clock.now_ns()
+        slo = self.slos[record.id]
+        prompt = record.prompt_tokens
+        ttft = slo.ttft_budget_ns(self.predictor.prefill_base_ns(prompt))
+        admit_max = record.arrival_ns + ttft - self.predictor.prefill_base_ns(prompt)
+        if self.scheduling.length_estimator == "oracle":
+            self._oracle_remaining[record.id] = max(0, spec.max_output_tokens - 1)
+        req = self._pending_request(record, ttft, admit_max, slo)
+        if self.macro is None:
+            self._sync(now)
+            p = self.shared.prefill[record.prefill_instance][record.prefill_rank or 0]
+            d = next(p for p in self.shared.decode
+                     if (p.instance, p.rank) == (record.decode_instance, record.decode_rank or 0))
+            p_start, p_done, predicted_ttft, _ = self.predictor.predict_prefill(self.shared, p, req, now)
+            step = self.predictor.predict_decode_step_ns(self.shared.decode_ranks, d, prompt)
+            route = self.shared.routes.get((p, d))
+            _, handoff, _ = self.predictor.predict_handoff_ns(
+                self.shared, p_start, p_done, route or (), prompt * self.shared.token_bytes, step, now,
+            ) if route else (p_done, 0, 0.0)
+            decision = BindDecision(req, p, d, p_done, predicted_ttft, handoff, step, 0, True)
+            self._register(record, decision)
+            self._bind(record, spec)
+            return
+
+        self.pending[record.id] = spec, ttft, admit_max, slo
+        window = self.scheduling.window_ns
+        urgent = admit_max - now <= window
+        self._schedule_window(now if self.fixed_binding_label == "least_loaded" or urgent else now + window)
+
+    def _pending_request(self, record, ttft, admit_max, slo) -> PendingRequest:
+        remaining = self._estimated_growth(record)
+        return PendingRequest(record.id, record.arrival_ns, record.prompt_tokens,
+                              record.prompt_tokens + remaining, ttft, admit_max, slo)
+
+    def _estimated_growth(self, record) -> int:
+        # The KV written by a Decode step corresponds to the previous token.
+        if self.scheduling.length_estimator == "oracle":
+            output_kv = self._oracle_remaining[record.id]
+        else:
+            output_kv = max(0, record.emitted + self.shared.length.expected_remaining(record.emitted) - 1)
+        if self.decode_reserve_mode == "dynamic_paged":
+            return ceil(output_kv / self.decode_page_tokens) * self.decode_page_tokens
+        return output_kv
+
+    def _sync(self, now):
+        prefill = {}
+        contexts = defaultdict(list)
+        growth = Counter()
+        for record_id, decision in self.active.items():
+            record = self.records[record_id]
+            if record.terminal:
+                continue
+            if record_id in self._prefill_remaining:
+                tokens, count, until, running, weight = prefill.get(decision.prefill, (0, 0, 0, 0, 0.0))
+                running_tokens, done = self._running_prefill.get(record_id, (0, 0))
+                queued = self._prefill_remaining[record_id] - running_tokens
+                prefill[decision.prefill] = (tokens + queued, count + 1, max(until, done),
+                                              running + running_tokens, weight + 1 / decision.request.ttft_budget_ns)
+            if record.max_output_tokens > 1:
+                contexts[decision.decode].append(record.prompt_tokens + record.emitted)
+                if self.decode_reserve_mode == "dynamic_paged":
+                    pages = self._decode_growth_res.get(record_id, ())
+                    allocated = len(pages) // self.geometry.shards * self.decode_page_tokens
+                    growth[decision.decode] += max(
+                        0, (self._estimated_growth(record) - allocated) * self.shared.shard_token_bytes,
+                    )
+        self.shared.reconcile(prefill, {d: (values, growth[d]) for d, values in contexts.items()}, now)
+
+    def _schedule_window(self, when):
+        if self._window_at is not None and self._window_at <= when:
+            return
+        self._window_at = when
+
+        def solve():
+            if self._window_at == when:
+                self._window_at = None
+                self._solve(when)
+
+        self.clock.schedule_at(when, event_class=EventClass.DECIDE, callback=solve)
+
+    def _solve(self, now):
+        for record_id in tuple(self.pending):
+            if self.records[record_id].terminal:
+                self.pending.pop(record_id)
+        if not self.pending:
+            return
+        started = perf_counter_ns()
+        self._sync(now)
+        requests = [self._pending_request(self.records[key], ttft, admit_max, slo)
+                    for key, (_, ttft, admit_max, slo) in self.pending.items()]
+        result = self.macro.bind_window(now, requests, self.shared, self.predictor)
+        self.window_solve_ns.append(result.solve_wall_ns)
+        self.window_decision_ns.append(perf_counter_ns() - started)
+        self.stats["deferrals"] += len(result.deferred)
+        self.stats["relocates"] += result.relocates
+        self.stats["swaps"] += result.swaps
+        for decision in (*result.admitted, *result.demoted_admitted):
+            record = self.records[decision.request.id]
+            spec, *_ = self.pending.pop(record.id)
+            self._register(record, decision)
+            self._bind_placement(record, spec, decision.prefill, decision.decode)
+        if not self.pending:
+            return
+        future_deadlines = [req.admit_max_ns for req in result.deferred if req.admit_max_ns > now]
+        if self.fixed_binding_label == "window_joint" and future_deadlines:
+            self._schedule_window(min(now + self.scheduling.window_ns, min(future_deadlines)))
+        elif not self.active and self._transfer_ops:
+            # Terminal requests can still hold source KV until their in-flight
+            # reads finish. Completion will wake the macro solver.
+            return
+        elif not self.active:
+            for req in result.deferred:
+                self._reject(req, now)
+        # If all remaining requests already missed their admission deadlines,
+        # wait for a physical release instead of polling unchanged constraints.
+
+    def _reject(self, req, now):
+        self.pending.pop(req.id)
+        self.rejected.append(req.id)
+        record = self.records[req.id]
+        reason = "no feasible P/D slot in an idle deployment"
+        record.cancel(now, reason)
+        self.clock.schedule_at(now, EventKind.REQUEST_CANCEL, request=record.identity,
+                               payload={"reason": reason, "state": record.state.value})
+        self._cleanup_reservations(record)
+
+    def _register(self, record, decision):
+        self.active[record.id] = self.decisions[record.id] = decision
+        self._prefill_remaining[record.id] = record.prompt_tokens
+        if self.micro is not None:
+            route = self.shared.routes.get((decision.prefill, decision.decode))
+            if route:
+                handoff = decision.request.slo.handoff_ns
+                self.micro.register_request(
+                    record, route, decision.p_done_ns, decision.p_done_ns + handoff - ceil(1.5 * decision.decode_step_ns),
+                    decision.demoted, handoff_ns=handoff,
+                )
+
+    def _reports_reservation_failure(self) -> bool:
+        return True
+
+    def _register_batch_member(self, runtime, record, batch):
+        super()._register_batch_member(runtime, record, batch)
+        if batch.phase == "prefill":
+            now = self.clock.now_ns()
+            prefix = batch.prefill_token_offset
+            done = now + self.predictor.prefill_remaining_ns(runtime.instance.id, batch.tokens, prefix)
+            self._running_prefill[record.id] = batch.tokens, done
+            if self.micro is not None:
+                remaining = record.prompt_tokens - prefix
+                done = now + self.predictor.prefill_remaining_ns(runtime.instance.id, remaining, prefix)
+                self.micro.on_prefill_progress(record.id, done)
+
+    def _on_prefill_chunk_completed(self, record, remaining, now_ns):
+        self._running_prefill.pop(record.id, None)
+        self._prefill_remaining[record.id] = remaining
+        if self.micro is not None:
+            estimate = self.predictor.prefill_remaining_ns(record.prefill_instance, remaining,
+                                                          record.prompt_tokens - remaining)
+            self.micro.on_prefill_progress(record.id, now_ns + estimate)
+
+    def _submit_layer_transfer(self, record, transfer):
+        if self.micro is not None:
+            self.micro.enqueue_transfer(record.id, transfer, self._start_transfer)
+        else:
+            self._start_transfer(transfer)
+
+    def _start_transfer(self, transfer, *, priority_group=None):
+        operation = super()._start_transfer(transfer, priority_group=priority_group)
+        if self.micro is None:
+            decision = self.active[transfer.request]
+            src, dst, _ = self.shared.routes[decision.prefill, decision.decode][transfer.shard]
+            for port_id in (src, dst):
+                port = self.shared.ports[port_id]
+                port.start(self.clock.now_ns(), transfer.nbytes)
+                # Without a micro scheduler, all KV flows share the normal queue (PG3).
+                port.add_backlog(2, transfer.nbytes)
+            backend = getattr(self.clock.engine, "ns3_config", None)
+            self.stats[f"PG{backend.kv_priority_group if backend else 3}_bytes"] += transfer.nbytes
+        return operation
+
+    def _on_transfer_completed(self, transfer, operation, now_ns):
+        record = self.records[transfer.request]
+        if self.micro is not None:
+            self.micro.on_transfer_complete(record.id, transfer, now_ns)
+            if record.terminal:
+                self.micro.retire_request(record.id)
+        else:
+            decision = self.decisions[record.id]
+            src, dst, _ = self.shared.routes[decision.prefill, decision.decode][transfer.shard]
+            for port_id in (src, dst):
+                port = self.shared.ports[port_id]
+                port.complete(now_ns, transfer.nbytes, self.scheduling)
+                port.add_backlog(2, -transfer.nbytes)
+        if self.pending and record.terminal:
+            self._schedule_window(now_ns)
+
+    def _on_first_token_emitted(self, record, now_ns):
+        self._prefill_remaining.pop(record.id, None)
+        self._running_prefill.pop(record.id, None)
+        if self.micro is not None:
+            self.micro.on_prefill_progress(record.id, now_ns, locked=True)
+
+    def _cleanup_reservations(self, record):
+        if self.micro is not None:
+            catalog = self.runtimes[record.prefill_instance].catalog
+            for transfer in self.micro.discard_request(record.id):
+                for layer in transfer.layers:
+                    catalog.end_read(self._kv_by_layer[record.id, layer, transfer.shard].id)
+        super()._cleanup_reservations(record)
+        self._remove(record)
+
+    def _on_request_finished(self, record, now_ns):
+        if record.state is RequestState.FINISHED:
+            self.shared.length.observe(record.emitted)
+        self._remove(record)
+
+    def _remove(self, record):
+        self.pending.pop(record.id, None)
+        self.active.pop(record.id, None)
+        self._running_prefill.pop(record.id, None)
+        self._prefill_remaining.pop(record.id, None)
+        self._oracle_remaining.pop(record.id, None)
+        if self.micro is not None:
+            self.micro.retire_request(record.id)
+        if self.pending:
+            self._schedule_window(self.clock.now_ns())
+
+    def scheduling_summary(self):
+        errors = {"ttft": [], "handoff": []}
+        for record_id, decision in self.decisions.items():
+            record = self.records[record_id]
+            samples = [(record.ttft_ns, decision.ttft_ns)]
+            samples.append((record.token_ns[1] - record.token_ns[0] if record.emitted > 1 else None,
+                            decision.handoff_ns))
+            for key, (actual, predicted) in zip(errors, samples, strict=True):
+                if actual is not None and actual > 0:
+                    errors[key].append(abs(predicted - actual) / actual)
+        pg = {f"PG{i}": self.micro.bytes_by_pg[i] if self.micro is not None
+              else self.stats[f"PG{i}_bytes"] for i in (2, 3, 4)}
+        total = sum(pg.values())
+        return {
+            "window_solve_us": _quantiles([ns / 1000 for ns in self.window_solve_ns], (50, 95, 99)),
+            "window_decision_us": _quantiles([ns / 1000 for ns in self.window_decision_ns], (50, 95, 99)),
+            "window_triggers": len(self.window_solve_ns),
+            "slo_active_admitted": sum(not decision.demoted for decision in self.decisions.values()),
+            "slo_demoted_admitted": sum(decision.demoted for decision in self.decisions.values()),
+            "deferrals": self.stats["deferrals"],
+            "relocates": self.stats["relocates"],
+            "swaps": self.stats["swaps"],
+            "prediction_absolute_relative_error": {
+                key: {"samples": len(values), **_quantiles(values, (50, 90, 95, 99))}
+                for key, values in errors.items()
+            },
+            "pg_bytes": pg,
+            "pg_byte_share": {key: value / total if total else 0.0 for key, value in pg.items()},
+            **{key: self.micro.stats[key] if self.micro is not None else 0
+               for key in ("promotions", "demotions", "gate_blocks")},
+            "mean_residual_bandwidth_bytes_per_ns": {
+                port_type: sum(values) / len(values) if values else None
+                for port_type in ("tx", "rx")
+                for values in [[p.res_bw_bytes_per_ns for (_, direction), p in self.shared.ports.items()
+                                if direction == port_type]]
+            },
+        }

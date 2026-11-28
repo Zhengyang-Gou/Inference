@@ -45,7 +45,7 @@ import copy
 import hashlib
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
@@ -111,8 +111,8 @@ SUPPORTED_KINDS = (
 )
 _SOURCE_TYPES = ("synthetic", "public_model_card", "measured", "derived", "assumed")
 _DTYPES = ("fp32", "fp16", "bf16", "fp8_e4m3", "fp8_e5m2", "int8")
-_GATE_MODES = ("ready",)
-_BINDING_MODES = ("fixed", "rank_round_robin")
+KV_GATE_MODES = _GATE_MODES = ("ready", "edf", "p_ffls")
+BINDING_MODES = _BINDING_MODES = ("fixed", "rank_round_robin", "least_loaded", "window_joint")
 
 _MISSING = object()
 
@@ -695,6 +695,10 @@ class SloConfig:
     itl_ms: float
     source: SourceRef
     description: str = ""
+    handoff_itl_ms: float | None = None
+    ttft_mode: str = "fixed"
+    ttft_min_ms: float | None = None
+    ttft_scale: float | None = None
 
     @property
     def ttft_ns(self) -> int:
@@ -703,6 +707,12 @@ class SloConfig:
     @property
     def itl_ns(self) -> int:
         return time_to_ns(self.itl_ms, "ms", path=f"slo.{self.id}.itl_ms")
+
+    @property
+    def handoff_itl_ns(self) -> int:
+        if self.handoff_itl_ms is None:
+            return self.itl_ns
+        return time_to_ns(self.handoff_itl_ms, "ms", path=f"slo.{self.id}.handoff_itl_ms")
 
     def to_document(self) -> dict:
         doc = {
@@ -715,6 +725,11 @@ class SloConfig:
         }
         if self.description:
             doc["description"] = self.description
+        for field in ("handoff_itl_ms", "ttft_min_ms", "ttft_scale"):
+            if (value := getattr(self, field)) is not None:
+                doc[field] = value
+        if self.ttft_mode != "fixed":
+            doc["ttft_mode"] = self.ttft_mode
         return doc
 
 
@@ -874,7 +889,8 @@ _WORKLOAD_FIELDS = _HEADER_FIELDS + (
     "slo",
     "requests",
 )
-_SLO_FIELDS = _HEADER_FIELDS + ("ttft_ms", "itl_ms")
+_SLO_FIELDS = _HEADER_FIELDS + ("ttft_ms", "itl_ms", "handoff_itl_ms",
+                                "ttft_mode", "ttft_min_ms", "ttft_scale")
 _POLICY_FIELDS = _HEADER_FIELDS + ("binding", "kv_gate", "prediction")
 _SCENARIO_FIELDS = ("kind", "schema_version", "id", "description", "stage") + (
     "seed",
@@ -1630,10 +1646,20 @@ def parse_slo(doc: Mapping[str, Any], ctx: _Ctx) -> SloConfig | None:
     itl = None if itl_raw is _MISSING else _positive_number(itl_raw, ctx.child("itl_ms"))
     if len(ctx.diagnostics) != before:
         return None
+    mode = _enum(doc.get("ttft_mode", "fixed"), ("fixed", "prompt_aware"), ctx.child("ttft_mode"))
+    optional = {
+        field: _positive_number(doc[field], ctx.child(field))
+        for field in ("handoff_itl_ms", "ttft_min_ms", "ttft_scale")
+        if doc.get(field) is not None
+    }
+    if len(ctx.diagnostics) != before:
+        return None
     return SloConfig(
         id=slo_id,
         ttft_ms=ttft,  # type: ignore[arg-type]
         itl_ms=itl,  # type: ignore[arg-type]
+        ttft_mode=mode,
+        **optional,
         source=source,  # type: ignore[arg-type]
         description=_parse_description(doc, ctx),
     )
@@ -1658,7 +1684,8 @@ def parse_policy(doc: Mapping[str, Any], ctx: _Ctx) -> PolicyConfig | None:
             _reject_extra(binding_doc, ("mode", "window_ms", "max_wait_ms"), ctx.child("binding"))
             mode_raw = _optional(binding_doc, "mode", "fixed", ctx.child("binding"), "schema default")
             binding_mode = _enum(mode_raw, _BINDING_MODES, ctx.child("binding").child("mode"))
-            window_raw = _optional(binding_doc, "window_ms", 50.0, ctx.child("binding"), "schema default")
+            window_default = 15.0 if binding_mode == "window_joint" else 50.0
+            window_raw = _optional(binding_doc, "window_ms", window_default, ctx.child("binding"), "schema default")
             binding_window = _positive_number(window_raw, ctx.child("binding").child("window_ms"))
             wait_raw = _optional(binding_doc, "max_wait_ms", 200.0, ctx.child("binding"), "schema default")
             binding_wait = _positive_number(wait_raw, ctx.child("binding").child("max_wait_ms"))
@@ -1692,7 +1719,9 @@ def parse_policy(doc: Mapping[str, Any], ctx: _Ctx) -> PolicyConfig | None:
             gate_ctx = ctx.child("kv_gate")
             mode_raw = _optional(gate_doc, "mode", "ready", gate_ctx, "schema default")
             gate_mode = _enum(mode_raw, _GATE_MODES, gate_ctx.child("mode"))
-            block_raw = _optional(gate_doc, "block_bytes", BYTES_PER_MIB, gate_ctx, "schema default (1 MiB)")
+            block_default = BYTES_PER_MIB if gate_mode == "ready" else 2 * BYTES_PER_MIB
+            block_raw = _optional(gate_doc, "block_bytes", block_default, gate_ctx,
+                                  f"schema default ({block_default // BYTES_PER_MIB} MiB)")
             block_bytes = _integer(block_raw, gate_ctx.child("block_bytes"), minimum=1)
             window_raw = _optional(gate_doc, "budget_window_ms", 10.0, gate_ctx, "schema default")
             budget_window = _positive_number(window_raw, gate_ctx.child("budget_window_ms"))
@@ -2159,15 +2188,17 @@ STAGE_CAPABILITIES: Mapping[str, Capabilities] = MappingProxyType(
             note="stage J supports fixed-binding execution and prediction",
         ),
         "K": Capabilities(
-            stage="K", prediction=True,
+            stage="K", prediction=True, kv_gate_modes=_GATE_MODES,
+            binding_modes=("fixed", "least_loaded", "window_joint"),
             note="stage K supports fixed P/D bindings across multiple instances",
         ),
         "L": Capabilities(
-            stage="L", prediction=True,
+            stage="L", prediction=True, kv_gate_modes=_GATE_MODES,
+            binding_modes=("fixed", "least_loaded", "window_joint"),
             note="stage L supports the fixed-binding execution and prediction baseline",
         ),
         "M": Capabilities(
-            stage="M", binding_modes=("fixed", "rank_round_robin"),
+            stage="M", binding_modes=_BINDING_MODES, kv_gate_modes=_GATE_MODES,
             max_ep=32, max_dp=32, prediction=True,
             note="multi-hop fabric and rank binding for TP1 MoE expert groups",
         ),
@@ -2258,7 +2289,7 @@ def validate_capabilities(
                 code=ErrorCode.CONFIG_UNSUPPORTED_FEATURE,
                 path="policy.binding.mode",
                 message="binding mode is not supported at this stage",
-                detail=f"got {policy.binding_mode!r}; allowed {list(caps.binding_modes)}; rank_round_robin requires stage M",
+                detail=f"got {policy.binding_mode!r}; allowed {list(caps.binding_modes)}",
             )
         )
     if policy.kv_gate_mode not in caps.kv_gate_modes:
@@ -2326,10 +2357,17 @@ class ScenarioBundle:
         return self.policies[self.scenario.policy]
 
     def snapshot(self) -> dict:
+        capabilities = self.capabilities
+        if self.active_policy.binding_mode in ("fixed", "rank_round_robin") and self.active_policy.kv_gate_mode == "ready":
+            # Legacy ready runs include this snapshot in their event-log digest.
+            capabilities = replace(
+                capabilities, binding_modes=("fixed", "rank_round_robin") if self.stage == "M" else ("fixed",),
+                kv_gate_modes=("ready",),
+            )
         return {
             "schema_version": SCHEMA_VERSION,
             "stage": self.stage,
-            "capabilities": self.capabilities.to_document(),
+            "capabilities": capabilities.to_document(),
             "scenario_file": Path(self.scenario_path).name,
             "scenario": self.scenario.to_document(),
             "documents": {
@@ -2569,9 +2607,9 @@ def _cross_validate(bundle: ScenarioBundle, ctx: _Ctx) -> None:
                 "fixed binding requires one binding per request",
                 f"unbound requests: {missing}",
             )
-    elif bundle.stage == "M" and bound:
+    elif bound:
         ctx.error(ErrorCode.CONFIG_INVALID_DOCUMENT, "scenario.bindings",
-                  "rank_round_robin requires an empty bindings list")
+                  f"{policy.binding_mode} requires an empty bindings list")
 
     # 3. Duplicate request ids across loaded workloads are allowed (one active
     #    workload per run), but ids within a workload were already checked.
@@ -2581,7 +2619,7 @@ def _validate_moe_run(bundle: ScenarioBundle, ctx: _Ctx) -> None:
     instances = [item for dep in bundle.deployments.values() for item in dep.instances]
     if len(bundle.topologies) != 1:
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "topology", "stage M requires one physical fabric")
-    if bundle.active_policy.binding_mode != "fixed" and any(
+    if bundle.active_policy.binding_mode == "rank_round_robin" and any(
         not item.parallel.shared_attention_ep for item in instances
     ):
         ctx.error(ErrorCode.CONFIG_UNSUPPORTED_FEATURE, "policy.binding.mode",
@@ -2615,6 +2653,9 @@ def load_scenario(
     *,
     stage: str | None = "A",
     validate_supported: bool = True,
+    binding_mode: str | None = None,
+    kv_gate_mode: str | None = None,
+    kv_block_bytes: int | None = None,
 ) -> ScenarioBundle:
     """Load a scenario, its includes, run cross-checks and the capability gate."""
 
@@ -2660,6 +2701,25 @@ def load_scenario(
         )
     if ctx.diagnostics:
         raise SimulationError(ctx.diagnostics, context=str(scenario_path))
+
+    if binding_mode is not None and binding_mode != "fixed":
+        scenario = replace(scenario, bindings=())
+    if any(value is not None for value in (binding_mode, kv_gate_mode, kv_block_bytes)):
+        policy = groups["policy"][scenario.policy]
+        groups["policy"][scenario.policy] = replace(
+            policy,
+            binding_mode=policy.binding_mode if binding_mode is None else binding_mode,
+            binding_window_ms=(
+                15.0 if binding_mode == "window_joint" and policy.binding_mode != "window_joint"
+                else policy.binding_window_ms
+            ),
+            kv_gate_mode=policy.kv_gate_mode if kv_gate_mode is None else kv_gate_mode,
+            kv_block_bytes=(
+                kv_block_bytes if kv_block_bytes is not None else
+                2 * BYTES_PER_MIB if kv_gate_mode in ("edf", "p_ffls") and policy.kv_gate_mode == "ready" else
+                policy.kv_block_bytes
+            ),
+        )
 
     bundle = ScenarioBundle(
         scenario=scenario,

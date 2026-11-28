@@ -1,0 +1,401 @@
+"""Least-loaded placement and the two-stage window solver."""
+
+from dataclasses import dataclass, field
+from time import perf_counter_ns
+
+from .config import SloSpec
+from .state import Placement
+
+
+@dataclass(frozen=True)
+class PendingRequest:
+    id: str
+    arrival_ns: int
+    prompt_tokens: int
+    reserve_tokens: int
+    ttft_budget_ns: int
+    admit_max_ns: int
+    slo: SloSpec
+
+
+@dataclass(frozen=True)
+class BindDecision:
+    request: PendingRequest
+    prefill: Placement
+    decode: Placement
+    p_done_ns: int
+    ttft_ns: int
+    handoff_ns: int
+    decode_step_ns: int
+    cost: float
+    meets_slo: bool
+    demoted: bool = False
+
+
+@dataclass
+class WindowBindResult:
+    admitted: list[BindDecision] = field(default_factory=list)
+    deferred: list[PendingRequest] = field(default_factory=list)
+    demoted_admitted: list[BindDecision] = field(default_factory=list)
+    solve_wall_ns: int = 0
+    relocates: int = 0
+    swaps: int = 0
+
+
+def _update(state, decision: BindDecision, sign: int, *, forecast: bool) -> None:
+    req = decision.request
+    p, d = decision.prefill, decision.decode
+    pref, dec = state.prefill_ranks[p], state.decode_ranks[d]
+    prompt = state.shard_token_bytes * req.prompt_tokens
+    pref.physical_bytes += sign * prompt
+    pref.tokens += sign * req.prompt_tokens
+    pref.requests += sign
+    weight = sign / req.ttft_budget_ns
+    pref.ttft_weight += weight
+    tokens, total_weight, until = state.prefill_group_work[p.instance]
+    state.prefill_group_work[p.instance] = tokens + sign * req.prompt_tokens, total_weight + weight, until
+    dec.physical_bytes += sign * prompt
+    dec.effective_bytes += sign * state.shard_token_bytes * req.reserve_tokens
+    if sign > 0:
+        dec.contexts = (*dec.contexts, req.prompt_tokens)
+    else:
+        assert dec.contexts and dec.contexts[-1] == req.prompt_tokens
+        dec.contexts = dec.contexts[:-1]
+    if forecast and (not decision.demoted or state.config.open_loop):
+        if not state.config.open_loop:
+            prompt = int(prompt * state.config.norm_backlog_weight)
+        for src, dst, _ in state.routes[p, d]:
+            for port in (src, dst):
+                state.forecast_backlog[port] = state.forecast_backlog.get(port, 0) + sign * prompt
+
+
+def _penalty(ratio: float, eps: float) -> float:
+    return ratio**2 / (1 - ratio + eps) if ratio < 1 else 1e6 + 1e3 * (ratio - 1)
+
+
+class LeastLoadedBinder:
+    def bind_window(self, now_ns, pending_requests, state, predictor) -> WindowBindResult:
+        start = perf_counter_ns()
+        result = WindowBindResult()
+        for req in pending_requests:
+            size = req.prompt_tokens * state.shard_token_bytes
+            loads = {p: item.tokens + item.running_tokens for p, item in state.prefill_ranks.items()}
+            group_loads = {instance: sum(loads[p] for p in ranks) for instance, ranks in state.prefill.items()}
+            ps = sorted(state.prefill_ranks, key=lambda p: (
+                group_loads[p.instance],
+                loads[p],
+                state.prefill_ranks[p].requests,
+                p.instance, p.rank,
+            ))
+            ds = sorted(state.decode, key=lambda d: (state.decode_ranks[d].effective_bytes, d.instance, d.rank))
+            pair = next((
+                (p, d) for p in ps if state.prefill_ranks[p].physical_bytes + size <= state.prefill_ranks[p].capacity_bytes
+                for d in ds if (p, d) in state.routes
+                and state.decode_ranks[d].physical_bytes + size <= state.decode_ranks[d].capacity_bytes
+            ), None)
+            if pair is None:
+                result.deferred.append(req)
+                continue
+            p, d = pair
+            p_start, p_done, ttft, _ = predictor.predict_prefill(state, p, req, now_ns)
+            step = predictor.predict_decode_step_ns(state.decode_ranks, d, req.prompt_tokens)
+            _, handoff, _ = predictor.predict_handoff_ns(
+                state, p_start, p_done, state.routes[p, d], req.prompt_tokens * state.token_bytes, step, now_ns,
+            )
+            decision = BindDecision(req, p, d, p_done, ttft, handoff, step, 0, True)
+            result.admitted.append(decision)
+            _update(state, decision, 1, forecast=False)
+        result.solve_wall_ns = perf_counter_ns() - start
+        return result
+
+
+class WindowJointBinder:
+    def bind_window(self, now_ns, pending_requests, state, predictor) -> WindowBindResult:
+        start = perf_counter_ns()
+        result = WindowBindResult()
+        cfg = state.config
+        active, expired = [], []
+        for req in pending_requests:
+            (active if now_ns < req.admit_max_ns else expired).append(req)
+        active.sort(key=lambda req: (
+            max(req.admit_max_ns - now_ns, 1_000_000) * (req.prompt_tokens / 4096) ** cfg.utility_size_exp,
+            req.arrival_ns, req.id,
+        ))
+        expired.sort(key=lambda req: (
+            now_ns - req.arrival_ns < cfg.starve_mult * req.ttft_budget_ns, req.arrival_ns, req.id,
+        ))
+
+        # Bound per-window evaluation count to keep solve latency O(1) under heavy overload.
+        active_eval = active[:cfg.max_window_active_eval]
+        active_tail = active[cfg.max_window_active_eval:]
+        expired_eval = expired[:cfg.max_window_expired_eval]
+        expired_tail = expired[cfg.max_window_expired_eval:]
+
+        # Fast window-level short-circuit if existing decode load already breaches ITL guard.
+        base_step = predictor.predict_decode_step_ns(state.decode_ranks)
+        min_itl_guard = min((r.slo.itl_ns - cfg.itl_guard_margin_ns for r in pending_requests), default=0)
+        if base_step > min_itl_guard and all(
+            base_step > r.slo.itl_ns - cfg.itl_guard_margin_ns for r in (*active_eval, *expired_eval)
+        ):
+            result.deferred.extend(active)
+            result.deferred.extend(expired)
+            result.solve_wall_ns = perf_counter_ns() - start
+            return result
+
+        # Cache read-only port signals & base decode snapshot while state is unchanged.
+        cache = {"dirty": True, "signals": None, "decode_snap": None}
+
+        def get_cache():
+            if cache["dirty"]:
+                cache["signals"] = state.port_signals()
+                cache["decode_snap"] = predictor.decode_base_snapshot(state.decode_ranks)
+                cache["dirty"] = False
+            return cache["signals"], cache["decode_snap"]
+
+        for req in active_eval:
+            signals, decode_snap = get_cache()
+            decision = self._best(req, now_ns, state, predictor, signals=signals, decode_snap=decode_snap)
+            if decision is None:
+                result.deferred.append(req)
+                continue
+            result.admitted.append(decision)
+            _update(state, decision, 1, forecast=True)
+            cache["dirty"] = True
+        result.deferred.extend(active_tail)
+
+        if len(result.admitted) > 1:
+            self._improve(now_ns, result, state, predictor)
+            cache["dirty"] = True
+
+        for req in expired_eval:
+            signals, decode_snap = get_cache()
+            decision = self._best(
+                req, now_ns, state, predictor, demoted=True, signals=signals, decode_snap=decode_snap,
+            )
+            if decision is None:
+                result.deferred.append(req)
+                continue
+            result.demoted_admitted.append(decision)
+            _update(state, decision, 1, forecast=True)
+            cache["dirty"] = True
+        result.deferred.extend(expired_tail)
+        result.solve_wall_ns = perf_counter_ns() - start
+        return result
+
+    def _best(self, req, now, state, predictor, *, demoted=False, signals=None, decode_snap=None):
+        memory = req.reserve_tokens * state.shard_token_bytes
+        prompt = req.prompt_tokens * state.shard_token_bytes
+        cfg = state.config
+        safe_fraction = 1 - cfg.mem_safety_margin
+        eligible = {
+            d: rank.capacity_bytes * safe_fraction
+            for d, rank in state.decode_ranks.items()
+            if rank.effective_bytes + memory <= rank.capacity_bytes * safe_fraction
+        }
+        if not eligible:
+            return None
+        decode_options = predictor.decode_options(
+            state.decode_ranks, req.prompt_tokens, base_snapshot=decode_snap,
+        )
+        ds = []
+        for d, capacity in eligible.items():
+            rank = state.decode_ranks[d]
+            step = decode_options[d]
+            if step > req.slo.itl_ns - cfg.itl_guard_margin_ns:
+                continue
+            u = rank.effective_bytes / capacity
+            next_u = u + memory / capacity
+            mem = next_u / (1 - next_u + cfg.mem_barrier_eps) - u / (1 - u + cfg.mem_barrier_eps)
+            # Balance active decode request count across ranks to prevent EP16 straggler skew.
+            cnt = len(rank.contexts)
+            cnt_pen = cfg.decode_count_weight * ((cnt + 1) ** 2 - cnt ** 2) / 100.0
+            ds.append((d, step, cfg.weights[3] * mem + cnt_pen))
+        if not ds:
+            return None
+        if signals is None:
+            signals = state.port_signals()
+        if state.uniform_dest_ports:
+            representatives = {}
+            for d, step, mem_cost in ds:
+                key = step, mem_cost, signals[state.uniform_dest_ports[d]]
+                representatives.setdefault(key, (d, step, mem_cost))
+            ds = tuple(representatives.values())
+        destinations = frozenset(d for d, _, _ in ds)
+        best = None
+        best_cost = float("inf")
+        w1, w2, w3, _, w5 = cfg.weights
+        handoff_limit = req.slo.handoff_ns
+        volume = req.prompt_tokens * state.token_bytes
+        for placements in state.prefill.values():
+            p = None
+            key = (float("inf"), 0, 0)
+            for candidate in placements:
+                rank = state.prefill_ranks[candidate]
+                if (rank.physical_bytes + prompt > rank.capacity_bytes
+                        or state.reachable_decoders[candidate].isdisjoint(destinations)):
+                    continue
+                ports = state.source_ports[candidate]
+                backlog = signals[ports[0]][1] if len(ports) == 1 else min(signals[src][1] for src in ports)
+                score = backlog, rank.tokens, rank.requests
+                if score < key:
+                    p, key = candidate, score
+            if p is None:
+                continue
+            start, done, ttft, ext = predictor.predict_prefill(state, p, req, now)
+            if not demoted and ttft > req.ttft_budget_ns:
+                continue
+            p_cost = w3 * ext
+            if not demoted:
+                p_cost += w1 * _penalty(ttft / req.ttft_budget_ns, cfg.slo_barrier_eps)
+            equivalent = set()
+            for d, step, mem_cost in ds:
+                route = state.routes.get((p, d))
+                if route is None:
+                    continue
+                if len(route) == 1 and not state.uniform_dest_ports:
+                    src, dst, rate = route[0]
+                    signature = (step, mem_cost, rate, signals[src], signals[dst])
+                    if signature in equivalent:
+                        continue
+                    equivalent.add(signature)
+                _, handoff, net = predictor.predict_handoff_ns(
+                    state, start, done, route, volume, step, now, signals=signals,
+                )
+                if not demoted and handoff > handoff_limit:
+                    continue
+                cost = p_cost + mem_cost + w5 * net / handoff_limit**2
+                if not demoted:
+                    cost += w2 * _penalty(handoff / handoff_limit, cfg.slo_barrier_eps)
+                if cost < best_cost:
+                    best_cost = cost
+                    best = (d, done, ttft, handoff, step, p)
+        if best is None:
+            return None
+        d, done, ttft, handoff, step, p = best
+        return BindDecision(req, p, d, done, ttft, handoff, step, best_cost,
+                            ttft <= req.ttft_budget_ns and handoff <= handoff_limit, demoted)
+
+    @staticmethod
+    def _price(req, p, d, now, state, predictor, prefill=None, step=None, *, demoted=False):
+        route = state.routes.get((p, d))
+        if route is None:
+            return None
+        cfg = state.config
+        pr, dr = state.prefill_ranks[p], state.decode_ranks[d]
+        capacity = dr.capacity_bytes * (1 - cfg.mem_safety_margin)
+        increment = req.reserve_tokens * state.shard_token_bytes
+        if (dr.effective_bytes + increment > capacity
+                or pr.physical_bytes + req.prompt_tokens * state.shard_token_bytes > pr.capacity_bytes):
+            return None
+        if step is None:
+            step = predictor.predict_decode_step_ns(state.decode_ranks, d, req.prompt_tokens)
+        if step > req.slo.itl_ns - cfg.itl_guard_margin_ns:
+            return None
+        if prefill is None:
+            prefill = predictor.predict_prefill(state, p, req, now)
+        p_start, p_done, ttft, ext = prefill
+        _, handoff, net = predictor.predict_handoff_ns(
+            state, p_start, p_done, route, req.prompt_tokens * state.token_bytes, step, now,
+        )
+        u = dr.effective_bytes / capacity
+        new_u = u + increment / capacity
+        mem = new_u / (1 - new_u + cfg.mem_barrier_eps) - u / (1 - u + cfg.mem_barrier_eps)
+        cnt = len(dr.contexts)
+        cnt_pen = cfg.decode_count_weight * ((cnt + 1) ** 2 - cnt ** 2) / 100.0
+        w1, w2, w3, w4, w5 = cfg.weights
+        cost = w3 * ext + w4 * mem + cnt_pen + w5 * net / req.slo.handoff_ns**2
+        if not demoted:
+            for ratio, weight in ((ttft / req.ttft_budget_ns, w1), (handoff / req.slo.handoff_ns, w2)):
+                cost += weight * _penalty(ratio, cfg.slo_barrier_eps)
+        return BindDecision(req, p, d, p_done, ttft, handoff, step, cost,
+                            ttft <= req.ttft_budget_ns and handoff <= req.slo.handoff_ns, demoted)
+
+    @staticmethod
+    def _objective(plan):
+        return -sum(decision.meets_slo for decision in plan), sum(decision.cost for decision in plan)
+
+    def _improve(self, now, result, state, predictor):
+        plan = result.admitted
+
+        def undo(plan):
+            for decision in reversed(plan):
+                _update(state, decision, -1, forecast=True)
+
+        def replay(changes):
+            first = min(changes)
+            candidate = plan[:first]
+            for original in candidate:
+                _update(state, original, 1, forecast=True)
+            for index in range(first, len(plan)):
+                old = plan[index]
+                p, d = changes.get(index, (old.prefill, old.decode))
+                decision = self._price(old.request, p, d, now, state, predictor)
+                if decision is None:
+                    undo(candidate)
+                    return None
+                candidate.append(decision)
+                _update(state, decision, 1, forecast=True)
+            undo(candidate)
+            return candidate
+
+        for _ in range(state.config.local_search_rounds):
+            undo(plan)
+            best = plan
+            kind = None
+            objective = self._objective(plan)
+            # Focus each round on the admission with the largest predicted
+            # penalty. Reprice the full window before accepting any move.
+            i = max(range(len(plan)), key=lambda index: plan[index].cost)
+            decision = plan[i]
+            for alternative in self._relocations(decision, state):
+                trial = replay({i: alternative})
+                if trial is not None and self._objective(trial) < objective:
+                    best, objective, kind = trial, self._objective(trial), "relocate"
+            for j, other in enumerate(plan):
+                if i == j:
+                    continue
+                first, second = decision, other
+                moves = []
+                if first.decode != second.decode:
+                    moves.append({i: (first.prefill, second.decode), j: (second.prefill, first.decode)})
+                if first.prefill != second.prefill:
+                    moves.append({i: (second.prefill, first.decode), j: (first.prefill, second.decode)})
+                for swap in moves:
+                    trial = replay(swap)
+                    if trial is not None and self._objective(trial) < objective:
+                        best, objective, kind = trial, self._objective(trial), "swap"
+            plan = best
+            for decision in plan:
+                _update(state, decision, 1, forecast=True)
+            if kind is None:
+                break
+            result.relocates += kind == "relocate"
+            result.swaps += kind == "swap"
+        result.admitted = plan
+
+    @staticmethod
+    def _relocations(decision, state):
+        p, d = decision.prefill, decision.decode
+        other_ds = [rank for rank in state.reachable_decoders[p] if rank != d]
+        seen_d = set()
+        if other_ds:
+            by_mem = min(other_ds, key=lambda rank: (state.decode_ranks[rank].effective_bytes, rank.instance, rank.rank))
+            seen_d.add(by_mem)
+            yield p, by_mem
+            by_net = min(
+                other_ds,
+                key=lambda rank: (
+                    max(state.effective_backlog(dst) for _, dst, _ in state.routes[p, rank]),
+                    state.decode_ranks[rank].effective_bytes,
+                    rank.instance, rank.rank,
+                ),
+            )
+            if by_net not in seen_d:
+                yield p, by_net
+        other_p = min((rank for rank in state.prefill_ranks
+                       if rank.instance != p.instance and d in state.reachable_decoders[rank]),
+                      key=lambda rank: (state.prefill_ranks[rank].tokens,
+                                        min(state.effective_backlog(port) for port in state.source_ports[rank])),
+                      default=None)
+        if other_p is not None:
+            yield other_p, d

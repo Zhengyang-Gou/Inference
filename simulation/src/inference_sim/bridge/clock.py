@@ -234,10 +234,15 @@ class UnifiedClock:
         tag: int = 0,
         kv: bool = False,
         ep_operation: int | None = None,
+        priority_group: int | None = None,
     ) -> int:
         """Submit a flow at the current clock and log it as a FLOW_SUBMIT event."""
         now = self.now_ns()
-        if ep_operation is not None:
+        if kv and priority_group is not None and hasattr(self.engine, "submit_kv_flow_with_pg"):
+            self.engine.submit_kv_flow_with_pg(
+                flow_number, src, dst, bytes_, priority_group=priority_group, tag=tag,
+            )
+        elif ep_operation is not None:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=kv, ep_operation=ep_operation)
         elif kv:
             self.engine.submit_flow(flow_number, src, dst, bytes_, tag=tag, kv=True)

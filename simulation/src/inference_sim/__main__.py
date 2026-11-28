@@ -10,10 +10,11 @@ run must never look like a successful one.
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import argparse
 import json
+from math import isfinite
 import sys
 from pathlib import Path
 from random import Random
@@ -24,7 +25,7 @@ from .bridge import (
 )
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
-from .config import MOE_ROUTING_MODES, BindingConfig, load_scenario
+from .config import BINDING_MODES, KV_GATE_MODES, MOE_ROUTING_MODES, BindingConfig, load_scenario
 from .execution import ComputeProfile, load_compute_profile
 from .kv import KvGeometry
 from .network import NetworkObserver
@@ -34,6 +35,9 @@ from .metrics.run_artifacts import prediction_errors, write_request_artifacts
 from .prediction import LatencyPredictor, RequestPlan, build_snapshot
 from .requests import FixedBindingPipeline, RequestSpec, build_instance_runtimes
 from .resources import MemoryLedger
+from .scheduling import AnalyticalPredictor, JointScheduledPipeline, JointSchedulingConfig, SloSpec
+from .scheduling.config import DECODE_RESERVE_MODES, LENGTH_ESTIMATORS
+from .scheduling.metrics import slo_goodput
 
 
 def _read_json(path: Path) -> dict:
@@ -71,6 +75,53 @@ def _ns3_overrides(args: argparse.Namespace) -> dict:
     return overrides
 
 
+def _positive_float(value: str) -> float:
+    number = float(value)
+    if not isfinite(number) or number <= 0:
+        raise argparse.ArgumentTypeError("expected a positive finite number")
+    return number
+
+
+def _non_negative_float(value: str) -> float:
+    number = float(value)
+    if not isfinite(number) or number < 0:
+        raise argparse.ArgumentTypeError("expected a non-negative finite number")
+    return number
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return number
+
+
+def _request_slos(bundle, args):
+    workload = bundle.active_workload
+    overrides = {}
+    for option, key in (("slo_ttft_min_ms", "ttft_min_ns"), ("slo_handoff_ms", "handoff_ns"),
+                        ("slo_itl_ms", "itl_ns")):
+        if (value := getattr(args, option, None)) is not None:
+            overrides[key] = max(1, round(value * 1e6))
+    for option, key in (("slo_ttft_mode", "ttft_mode"), ("slo_ttft_scale", "ttft_scale")):
+        if (value := getattr(args, option, None)) is not None:
+            overrides[key] = value
+    defaults = SloSpec()
+    slos = {}
+    for request in workload.requests:
+        slo = bundle.slos.get(request.slo or workload.slo)
+        spec = defaults if slo is None else SloSpec(
+            ttft_ns=slo.ttft_ns, itl_ns=slo.itl_ns, handoff_ns=slo.handoff_itl_ns,
+            ttft_mode=slo.ttft_mode, ttft_min_ns=round(slo.ttft_min_ms * 1e6)
+            if slo.ttft_min_ms is not None else defaults.ttft_min_ns,
+            ttft_scale=slo.ttft_scale if slo.ttft_scale is not None else defaults.ttft_scale,
+        )
+        if slo is not None and slo.handoff_itl_ms is None and "itl_ns" in overrides and "handoff_ns" not in overrides:
+            spec = replace(spec, handoff_ns=overrides["itl_ns"])
+        slos[request.id] = replace(spec, **overrides)
+    return slos
+
+
 def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = None):
     network_backend = getattr(args, "network_backend", "flowsim")
     predict = getattr(args, "predict", False)
@@ -86,7 +137,46 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     (run_dir / "logs").mkdir(parents=True, exist_ok=True)
     (run_dir / "results").mkdir(parents=True, exist_ok=True)
 
-    bundle = load_scenario(scenario_path, stage=getattr(args, "stage", None))
+    binding_override = getattr(args, "binding_mode", None)
+    gate_override = getattr(args, "kv_gate_mode", None)
+    block_override = getattr(args, "kv_block_bytes", None)
+    bundle = load_scenario(
+        scenario_path, stage=getattr(args, "stage", None), binding_mode=binding_override,
+        kv_gate_mode=gate_override,
+        kv_block_bytes=block_override,
+    )
+    policy = bundle.active_policy
+    macro = policy.binding_mode in ("least_loaded", "window_joint")
+    gated = policy.kv_gate_mode != "ready"
+    reserve_mode = getattr(args, "decode_reserve_mode", None) or (
+        "dynamic_paged" if macro or gated else "oracle_full"
+    )
+    scheduling_enabled = macro or gated
+    if predict and (scheduling_enabled or reserve_mode != "oracle_full"):
+        raise SystemExit("--predict supports fixed or rank-round-robin ready execution with oracle_full memory")
+    if gated and getattr(args, "kv_after_prefill", False):
+        raise SystemExit("edf and p_ffls require layer-ready KV transfers")
+    block_bytes = policy.kv_block_bytes
+    slos = _request_slos(bundle, args)
+    slo_overridden = any(getattr(args, name, None) is not None for name in (
+        "slo_ttft_mode", "slo_ttft_min_ms", "slo_ttft_scale", "slo_handoff_ms", "slo_itl_ms",
+    ))
+    window_ms = getattr(args, "window_ms", None)
+    if window_ms is None:
+        window_ms = policy.binding_window_ms
+    scheduling = JointSchedulingConfig(
+        window_ns=max(1, round(window_ms * 1e6)),
+        length_estimator=getattr(args, "length_estimator", "rolling"),
+        open_loop=getattr(args, "open_loop", False),
+        local_search_rounds=0 if getattr(args, "no_swap", False) else 2,
+        endpoint_gate=not getattr(args, "no_endpoint_gate", False),
+        length_prior_mean=getattr(args, "length_prior_mean", 333.0),
+        length_prior_std=getattr(args, "length_prior_std", 120.0),
+        steady_start_ns=round(getattr(args, "steady_start_s", 20.0) * 1e9),
+        steady_end_ns=round(getattr(args, "steady_end_s", 45.0) * 1e9),
+    )
+    if scheduling.steady_end_ns <= scheduling.steady_start_ns:
+        raise SystemExit("--steady-end-s must be greater than --steady-start-s")
     stage_m = bundle.stage == "M"
     summary_only = getattr(args, "summary_only", None)
     if summary_only is None:
@@ -115,6 +205,9 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         )
         if network_backend == "ns3":
             ns3_config = Ns3Config(**ns3_overrides).for_policy(bandwidth_policy)
+            if gated and bandwidth_policy.mode == "class_fair" and ns3_config.pg_scheduler == "dwrr":
+                print("inference_sim: class_fair uses ns-3 DWRR arbitration for the tagged KV groups; "
+                      "ep_priority selects strict priority", file=sys.stderr)
     except ValueError as error:
         raise SystemExit(str(error)) from error
 
@@ -161,14 +254,13 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     ledger = MemoryLedger(domains, track_audit=not summary_only)
 
     bindings = {item.request: item for item in bundle.scenario.bindings}
-    policy = bundle.active_policy
     round_robin = policy.binding_mode == "rank_round_robin"
     decode_shuffle_seed = getattr(args, "decode_shuffle_seed", None)
     if decode_shuffle_seed is not None and not round_robin:
         raise SystemExit("--decode-shuffle-seed requires rank_round_robin binding")
     current_stage = bundle.stage in ("K", "L", "M")
     deploy = tuple(bundle.instance(item.value) for item in layout.instances)
-    if round_robin:
+    if round_robin or macro:
         if bindings:
             raise SystemExit(f"{policy.binding_mode} requires an empty scenario.bindings list")
         prefill_instance = next((item for item in deploy if item.role == "prefill"), None)
@@ -218,7 +310,12 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             traffic_type = CompactPacketTraffic
         compact_traffic = traffic_type(manager, observer, run_dir / "progress.json")
 
-    pipeline = FixedBindingPipeline(
+    analytical = AnalyticalPredictor(profile, layout, instances, model, bundle.scenario.ep_batching)
+    pipeline_class = JointScheduledPipeline if scheduling_enabled else FixedBindingPipeline
+    scheduling_options = dict(scheduling=scheduling, predictor=analytical, slos=slos,
+                              gate_mode=policy.kv_gate_mode, ep_priority=bandwidth_policy.mode == "ep_priority")
+    pipeline = pipeline_class(
+        **(scheduling_options if scheduling_enabled else {}),
         clock=clock,
         layout=layout,
         model=model,
@@ -228,9 +325,10 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         log=log,
         runtimes=runtimes,
         kv_after_prefill=kv_after_prefill,
-        kv_block_bytes=policy.kv_block_bytes,
+        kv_block_bytes=block_bytes,
         ep_batching=bundle.scenario.ep_batching,
         fixed_binding_label=policy.binding_mode,
+        decode_reserve_mode=reserve_mode,
     )
 
     workload = bundle.active_workload
@@ -269,17 +367,17 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
 
     for request in workload.requests:
         binding = bindings.get(request.id)
-        if binding is None:
+        if binding is None and not macro:
             raise SystemExit(f"request {request.id} has no fixed binding")
         arrival = workload.arrival_ns(request)
         spec = RequestSpec(
             id=request.id, arrival_ns=arrival, prompt_tokens=request.prompt_tokens,
             max_output_tokens=request.max_output_tokens,
-            prefill_instance=binding.prefill_instance,
-            decode_instance=binding.decode_instance,
+            prefill_instance=binding.prefill_instance if binding else prefill_id,
+            decode_instance=binding.decode_instance if binding else decode_id,
             deadline_ns=None if timeout_ns is None else arrival + timeout_ns,
-            prefill_rank=binding.prefill_rank,
-            decode_rank=binding.decode_rank,
+            prefill_rank=binding.prefill_rank if binding else None,
+            decode_rank=binding.decode_rank if binding else None,
         )
         pipeline.submit(spec)
 
@@ -308,7 +406,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             prefill=prefill_instance, decode=decode_instance, build_dir=planner_root,
             instances=instances if current_stage else None,
             kv_after_prefill=kv_after_prefill,
-            kv_block_bytes=policy.kv_block_bytes,
+            kv_block_bytes=block_bytes,
             ep_batching=bundle.scenario.ep_batching,
             bandwidth_policy=bandwidth_policy,
         )
@@ -354,7 +452,12 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             "bandwidth_policy": bandwidth_policy.to_document(),
             "geometry": geometry.to_document(),
             "kv_transfer_timing": "prefill_done" if kv_after_prefill else "layer_ready",
-            "kv_transfer_block_bytes": None if kv_after_prefill else policy.kv_block_bytes,
+            "kv_transfer_block_bytes": None if kv_after_prefill else block_bytes,
+            **({"scheduling": {
+                **asdict(scheduling), "binding_mode": policy.binding_mode,
+                "kv_gate_mode": policy.kv_gate_mode, "decode_reserve_mode": reserve_mode,
+                "slo_by_request": {key: asdict(value) for key, value in slos.items()},
+            }} if scheduling_enabled or reserve_mode != "oracle_full" or slo_overridden else {}),
             "layer_kv_ready_at": "attention_complete" if prefill_instance.parallel.ep > 1 else "layer_complete",
             "batch_scheduling": "ep_rounds" if prefill_instance.parallel.shared_attention_ep else "per_request",
             "ep_batching": pipeline.ep_batching.to_document() if prefill_instance.parallel.shared_attention_ep else None,
@@ -395,7 +498,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     if current_stage:
         summary["engine"] = engine.stats()
         summary["ledger_peaks"] = ledger.peaks()
-        summary["rejected"] = []
+        summary["rejected"] = pipeline.rejected if scheduling_enabled else []
         if not summary_only:
             write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
     if summary_only:
@@ -407,6 +510,28 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         write_stage_m_details(run_dir / "results", manager.operations, runtimes, fabric)
     if prediction is not None:
         summary["prediction"] = prediction_errors(report, prediction)
+    demoted = {key for key, choice in pipeline.decisions.items() if choice.demoted} if scheduling_enabled else set()
+    decode_domains = {
+        domain for name, runtime in runtimes.items() if runtime.instance.role == "decode"
+        for domain in (rank.memory_domain for rank in layout.instance_ranks(name))
+    }
+    summary["slo_goodput"] = slo_goodput(
+        report.requests, slos, analytical, end_ns=clock.now_ns(), demoted=demoted,
+        oom_events=pipeline.oom_events,
+        decode_peaks={name: value for name, value in ledger.peaks().items() if name in decode_domains},
+        steady_start_ns=scheduling.steady_start_ns, steady_end_ns=scheduling.steady_end_ns,
+    )
+    if pipeline.oom_events:
+        summary["oom_diagnostics"] = pipeline.oom_events
+    if scheduling_enabled:
+        write_json(run_dir / "results" / "scheduling_summary.json", {
+            **pipeline.scheduling_summary(),
+            "admission_status": {
+                key: "SLO_DEMOTED" if decision.demoted else "SLO_ACTIVE"
+                for key, decision in pipeline.decisions.items()
+            },
+            "demoted_requests": sorted(demoted), "rejected_requests": pipeline.rejected,
+        })
     write_json(run_dir / "run_summary.json", summary)
     if prediction is not None:
         write_json(
@@ -497,6 +622,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("--decode-shuffle-seed", type=int,
                             help="shuffle Decode ranks per round under rank_round_robin")
+    run_parser.add_argument("--binding-mode", choices=BINDING_MODES)
+    run_parser.add_argument("--kv-gate-mode", choices=KV_GATE_MODES)
+    run_parser.add_argument("--kv-block-bytes", type=_positive_int)
+    run_parser.add_argument("--window-ms", type=_positive_float)
+    run_parser.add_argument("--slo-ttft-mode", choices=("fixed", "prompt_aware"))
+    run_parser.add_argument("--slo-ttft-min-ms", type=_positive_float)
+    run_parser.add_argument("--slo-ttft-scale", type=_positive_float)
+    run_parser.add_argument("--slo-handoff-ms", type=_positive_float)
+    run_parser.add_argument("--slo-itl-ms", type=_positive_float)
+    run_parser.add_argument("--decode-reserve-mode", choices=DECODE_RESERVE_MODES)
+    run_parser.add_argument("--length-estimator", choices=LENGTH_ESTIMATORS, default="rolling")
+    run_parser.add_argument("--open-loop", action="store_true")
+    run_parser.add_argument("--no-swap", action="store_true")
+    run_parser.add_argument("--no-endpoint-gate", action="store_true")
+    run_parser.add_argument("--steady-start-s", type=_non_negative_float, default=20.0)
+    run_parser.add_argument("--steady-end-s", type=_positive_float, default=45.0)
+    run_parser.add_argument("--length-prior-mean", type=_positive_float, default=333.0)
+    run_parser.add_argument("--length-prior-std", type=_positive_float, default=120.0)
     run_parser.set_defaults(func=run)
     return parser
 

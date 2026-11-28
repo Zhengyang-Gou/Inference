@@ -15,7 +15,7 @@ than as a fabricated success.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
 from ..bridge.clock import UnifiedClock
@@ -101,6 +101,7 @@ class FixedBindingPipeline:
         kv_block_bytes: int | None = None,
         ep_batching: EpBatchingConfig | None = None,
         fixed_binding_label: str = "fixed",
+        decode_reserve_mode: str = "oracle_full",
     ) -> None:
         self.clock = clock
         self.layout = layout
@@ -111,6 +112,12 @@ class FixedBindingPipeline:
         self.log = log
         self.kv_after_prefill = kv_after_prefill
         self.fixed_binding_label = fixed_binding_label
+        if decode_reserve_mode not in ("oracle_full", "dynamic_paged"):
+            raise ValueError(f"Unknown Decode reservation mode: {decode_reserve_mode}")
+        self.decode_reserve_mode = decode_reserve_mode
+        self.decode_page_tokens = 16
+        self._decode_growth_res: dict[str, list[str]] = {}
+        self.oom_events: list[dict] = []
         if kv_block_bytes is not None and (
             not isinstance(kv_block_bytes, int) or isinstance(kv_block_bytes, bool) or kv_block_bytes <= 0
         ):
@@ -156,11 +163,15 @@ class FixedBindingPipeline:
     # ------------------------------------------------------------------ #
 
     def submit(self, spec: RequestSpec) -> RequestRecord:
+        return self._schedule_arrival(spec, self._bind, validate_binding=True)
+
+    def _schedule_arrival(self, spec: RequestSpec, arrive, *, validate_binding: bool) -> RequestRecord:
         if spec.id in self.records:
             raise SimulationError(
                 [_diag(ErrorCode.REQ_DUPLICATE, "request.id", "duplicate request id", spec.id)]
             )
-        self._validate_spec(spec)
+        if validate_binding:
+            self._validate_spec(spec)
         record = self._record(spec)
         self.records[spec.id] = record
         self.clock.schedule_at(
@@ -168,7 +179,7 @@ class FixedBindingPipeline:
             EventKind.REQUEST_ARRIVAL,
             request=record.identity,
             payload={"prompt_tokens": spec.prompt_tokens, "max_output_tokens": spec.max_output_tokens},
-            callback=lambda: self._bind(record, spec),
+            callback=lambda: arrive(record, spec),
         )
         self._schedule_deadline(record, spec)
         return record
@@ -270,6 +281,15 @@ class FixedBindingPipeline:
             callback=lambda: self._start_prefill(record, spec),
         )
 
+    def _bind_placement(self, record, spec, p, d) -> None:
+        spec = replace(spec, prefill_instance=p.instance, prefill_rank=p.rank,
+                       decode_instance=d.instance, decode_rank=d.rank)
+        record.prefill_instance = p.instance
+        record.prefill_rank = p.rank
+        record.decode_instance = d.instance
+        record.decode_rank = d.rank
+        self._bind(record, spec)
+
     def _reserve_kv(self, spec: RequestSpec) -> None:
         """Reserve both sides of a request before it enters the prefill queue."""
         prefill = self.runtimes[spec.prefill_instance]
@@ -286,7 +306,9 @@ class FixedBindingPipeline:
             if spec.max_output_tokens > 1:
                 decode = self.runtimes[spec.decode_instance]
                 decode_tx = KvTransaction(decode.catalog, owner=f"decode:{decode.instance.id}:{spec.id}")
-                capacity_tokens = spec.prompt_tokens + spec.max_output_tokens - 1
+                capacity_tokens = spec.prompt_tokens
+                if self.decode_reserve_mode == "oracle_full":
+                    capacity_tokens += spec.max_output_tokens - 1
                 for layer in decode.layers:
                     for shard in range(self.geometry.shards):
                         decode_tx.open(
@@ -317,8 +339,19 @@ class FixedBindingPipeline:
         if record.terminal:
             return
         prefill = self.runtimes[record.prefill_instance]
-        self._reserve_kv(spec)
+        try:
+            self._reserve_kv(spec)
+        except SimulationError as error:
+            if not self._reports_reservation_failure() or not all(
+                diagnostic.code == ErrorCode.RES_EXCEEDED for diagnostic in error.diagnostics
+            ):
+                raise
+            self._abort_oom(record, self.clock.now_ns(), error)
+            return
         self._enqueue_prefill(prefill, record, offset=0)
+
+    def _reports_reservation_failure(self) -> bool:
+        return self.decode_reserve_mode == "dynamic_paged"
 
     def _enqueue_prefill(self, runtime: InstanceRuntime, record: RequestRecord, *, offset: int) -> None:
         key = f"{record.id}/p"
@@ -412,13 +445,15 @@ class FixedBindingPipeline:
         queue.running = False
         self._schedule_ep_batch(runtime, queue)
 
-    def _start_transfer(self, transfer: KvTransfer) -> None:
+    def _start_transfer(self, transfer: KvTransfer, *, priority_group: int | None = None) -> Operation:
         record = self.records[transfer.request]
         prefill = self.runtimes[record.prefill_instance]
         decode = self.runtimes[record.decode_instance]
         layers, shard = transfer.layers, transfer.shard
         payload = {**transfer.payload(), "source": record.id,
-                   "target": decode.instance.id, "gated": False}
+                   "target": decode.instance.id, "gated": priority_group is not None}
+        if priority_group is not None:
+            payload["priority_group"] = priority_group
         if len(layers) == 1:
             identity = self._kv_by_layer[record.id, layers[0], shard].id
             payload["layer"] = layers[0]
@@ -435,8 +470,28 @@ class FixedBindingPipeline:
             dst_rank=decode.rank_for_shard(shard, selected_rank=record.decode_rank),
             bytes_=transfer.nbytes,
             kv=True,
+            **({"priority_group": priority_group} if priority_group is not None else {}),
         )
         self._transfer_ops[operation.id] = transfer
+        return operation
+
+    def _submit_layer_transfer(self, record: RequestRecord, transfer: KvTransfer) -> None:
+        self._start_transfer(transfer)
+
+    def _on_transfer_completed(self, transfer: KvTransfer, operation: Operation, now_ns: int) -> None:
+        pass
+
+    def _on_first_token_emitted(self, record: RequestRecord, now_ns: int) -> None:
+        pass
+
+    def _on_decode_token_emitted(self, record: RequestRecord, now_ns: int) -> None:
+        pass
+
+    def _on_request_finished(self, record: RequestRecord, now_ns: int) -> None:
+        pass
+
+    def _on_prefill_chunk_completed(self, record: RequestRecord, remaining: int, now_ns: int) -> None:
+        pass
 
     def _on_prefill_kv_written(self, batch_id: str, layer: int, ready_ns: int) -> None:
         active = self._prefill_batch.get(batch_id)
@@ -480,6 +535,7 @@ class FixedBindingPipeline:
             return
         next_offset = member.prefill_token_offset + member.tokens
         if next_offset < record.prompt_tokens:
+            self._on_prefill_chunk_completed(record, record.prompt_tokens - next_offset, ready_ns)
             self._enqueue_prefill(prefill, record, offset=next_offset)
             return
         if self.kv_after_prefill and record.max_output_tokens > 1:
@@ -487,8 +543,9 @@ class FixedBindingPipeline:
                 transfers = [self._kv_by_layer[record.id, layer, shard] for layer in prefill.layers]
                 for obj in transfers:
                     prefill.catalog.begin_read(obj.id)
-                self._start_transfer(
-                    KvTransfer(record.id, prefill.layers, shard, sum(obj.bytes for obj in transfers))
+                self._submit_layer_transfer(
+                    record,
+                    KvTransfer(record.id, prefill.layers, shard, sum(obj.bytes for obj in transfers)),
                 )
         self._emit_first_token(record.id, ready_ns)
 
@@ -504,7 +561,7 @@ class FixedBindingPipeline:
                 record_id, obj, offset=offset, nbytes=nbytes, block_bytes=self.kv_block_bytes,
             ):
                 prefill.catalog.begin_read(obj.id, offset=transfer.offset, nbytes=transfer.nbytes)
-                self._start_transfer(transfer)
+                self._submit_layer_transfer(record, transfer)
 
     def _emit_first_token(self, record_id: str, now_ns: int) -> None:
         record = self.records[record_id]
@@ -517,6 +574,7 @@ class FixedBindingPipeline:
                 request=record.identity,
                 payload={"token": 0, "source": "prefill"},
             )
+            self._on_first_token_emitted(record, now_ns)
             if record.max_output_tokens == 1:
                 self._finish(record_id, now_ns)
                 return
@@ -566,6 +624,7 @@ class FixedBindingPipeline:
             )
         if not record.terminal and self._pending_kv_bytes[record.id] == 0:
             self._maybe_start_decode(record.id, now)
+        self._on_transfer_completed(transfer, operation, now)
 
     # ------------------------------------------------------------------ #
     # Decode
@@ -595,6 +654,9 @@ class FixedBindingPipeline:
         if record.terminal:
             return
         decode = self.runtimes[record.decode_instance]
+        if self.decode_reserve_mode == "dynamic_paged" and (record.emitted - 1) % self.decode_page_tokens == 0:
+            if not self._grow_decode_kv(record, decode, now_ns):
+                return
         batch = BatchSpec(
             id=f"{record_id}/d{record.emitted}", stage=0, tokens=1, phase="decode",
             context_tokens=record.prompt_tokens + record.emitted,
@@ -620,6 +682,7 @@ class FixedBindingPipeline:
             request=record.identity,
             payload={"token": index, "source": "decode", "layer": layer},
         )
+        self._on_decode_token_emitted(record, ready_ns)
         if record.emitted >= record.max_output_tokens:
             self._finish(record_id, ready_ns)
         else:
@@ -642,6 +705,42 @@ class FixedBindingPipeline:
         )
         self._release_decode_kv(record)
         self._release_prefill_kv(record)
+        self._on_request_finished(record, now_ns)
+
+    def _grow_decode_kv(self, record: RequestRecord, decode: InstanceRuntime, now_ns: int) -> bool:
+        # The next step writes the previous output token's KV. Allocate before
+        # submitting the step, including the first step after the prompt.
+        ledger = decode.ledger
+        size = self.decode_page_tokens * len(decode.layers) * self.geometry.bytes_per_token_layer_shard
+        reservations = []
+        try:
+            for shard in range(self.geometry.shards):
+                domain = self._domain(decode, shard, record.decode_rank)
+                reservations.append(ledger.reserve(domain, size, record.id, note="decode KV page"))
+        except SimulationError as error:
+            for reservation in reservations:
+                ledger.rollback(reservation.id)
+            if not all(diagnostic.code == ErrorCode.RES_EXCEEDED for diagnostic in error.diagnostics):
+                raise
+            self._abort_oom(record, now_ns, error)
+            return False
+        for reservation in reservations:
+            ledger.commit(reservation.id)
+        self._decode_growth_res.setdefault(record.id, []).extend(r.id for r in reservations)
+        return True
+
+    def _abort_oom(self, record: RequestRecord, now_ns: int, error: SimulationError) -> None:
+        self.oom_events.append({
+            "request": record.id, "time_ns": now_ns,
+            "diagnostics": [diagnostic.as_dict() for diagnostic in error.diagnostics],
+        })
+        record.cancel(now_ns, ErrorCode.RES_EXCEEDED.value)
+        self._cleanup_reservations(record)
+        self.clock.schedule_at(
+            now_ns, EventKind.REQUEST_CANCEL, request=record.identity,
+            payload={"reason": record.cancel_reason, "state": record.state.value},
+        )
+        self._on_request_finished(record, now_ns)
 
     def _release_source(self, record: RequestRecord, obj: KvObject, reason: str) -> None:
         catalog = self.runtimes[record.prefill_instance].catalog
@@ -663,6 +762,9 @@ class FixedBindingPipeline:
                 self._release_source(record, obj, "request finished")
 
     def _release_decode_kv(self, record: RequestRecord) -> None:
+        ledger = self.runtimes[record.decode_instance].ledger
+        for reservation_id in self._decode_growth_res.pop(record.id, ()):
+            ledger.release(reservation_id, reason="request ended")
         transaction = self._decode_tx.get(record.id)
         if transaction is None:
             return
