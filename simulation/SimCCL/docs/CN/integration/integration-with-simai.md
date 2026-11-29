@@ -1,5 +1,7 @@
 # SimCCL 与 SimAI 主库集成说明
 
+> 本文记录上游独立 ns-3 前端的集成契约。当前在线计划器见 [Inference 快速开始](../../../../docs/CN/getting_started/quickstart.md)。
+
 > [English Version](../../integration/integration-with-simai.md)
 
 ## 适用场景
@@ -24,37 +26,6 @@ SimCCL standalone 环境变量请见 [env-variables.md](../../CN/configuration/e
 | 集成行为 | 运行完整 SimAI ns3 仿真时，可能需要关闭 CSV 生成以提升性能：设置 `SIMAI_DUMP_DETAILED_FLOWS=0` |
 
 **注意**：此变量在 [env-variables.md](../../CN/configuration/env-variables.md) 中也有简短的 standalone 角度描述。本节提供完整的集成上下文。
-
-#### 快速命令
-
-```bash
-# 前置：编译 SimAI-Simulation
-cd SimAI/
-./scripts/build.sh -c ns3
-
-# 生成拓扑
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py \
-  --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-
-# 运行（默认 SIMAI_DUMP_DETAILED_FLOWS=1，生成 CSV）
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-
-# 禁用 detailed_flows CSV（提升大规模仿真性能）
-SIMAI_DUMP_DETAILED_FLOWS=0 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-
-# AS_SEND_LAT 覆盖实验（单位：纳秒）
-AS_SEND_LAT=7200 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-详细参数说明请见 [快速入门指南](../../docs/CN/getting_started/quickstart.md)。
 
 ### AS_SEND_LAT
 

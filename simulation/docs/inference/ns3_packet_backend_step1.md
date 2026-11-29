@@ -1,5 +1,7 @@
 # 包级网络仿真（ns-3）解耦接入开发文档 —— Step 1：C++ 在线桥接库 (`libns3_bridge.so`)
 
+> 本文记录接入时期的设计。当前支持的构建目标与命令见[构建指南](../CN/getting_started/installation.md)。
+
 ## 0. 文档定位与多步开发总览
 
 本设计旨在现有 `Inference/simulation` 框架基础上，基于仓库内已有的 `ns-3-alibabacloud` 引入**包级 RDMA 网络仿真后端**（原生支持 **ECMP 五元组多路径哈希、交换机 MMU Buffer 排队、8 级硬件优先级队列 Priority Group / DSCP、PFC 反压与 ECN/DCQCN 拥塞控制**），并做到**与现有流级后端（`flowSim`）100% 解耦**，同时最大化复用现有的 Python 推理运行时、计算 Profile、SimCCL 集合通信规划和统一时钟。
@@ -239,7 +241,7 @@ FS_API fs_status fs_engine_set_ns3_config(fs_engine* engine, const fs_ns3_config
      ```
    - 校验 `--build-dir` 必须位于 `simulation/tests/<TIMESTAMP>/` 下，绝不在源码目录内生成 `build/`。
 3. **`simulation/scripts/build.sh`**：
-   - 仅增加一个分支：当传入 `-c ns3_bridge` 时，转发给 `build_ns3_bridge.sh "$@"`（保留原有 `-c flowsim` 和 `-c ns3` 行为不变）。
+   - 当前构建入口把 `ns3_bridge` 和 `flowsim` 分别转发给对应的后端构建脚本。
 
 ---
 

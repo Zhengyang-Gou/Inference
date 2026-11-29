@@ -34,15 +34,9 @@ Output: `build/simccl-standalone` (~300KB, no ns3 dependency)
 
 > **Required layout**: the standalone build includes `astra-sim/system/Common.hh` and its CMake references `../../astra-sim-alibabacloud`. SimCCL must therefore be checked out inside a SimAI tree, i.e. as `SimAI/SimCCL/` next to `SimAI/astra-sim-alibabacloud/`. A bare `git clone` of SimCCL alone cannot build the standalone binary.
 
-## Build Full SimAI (with ns3)
+## Build the request-level backends
 
-```bash
-cd SimAI/astra-sim-alibabacloud
-bash build/astra_ns3/build.sh
-```
-
-This builds the complete simulator with ns3 network simulation support.
-Additional dependencies for full build: boost, protobuf (provided by the SimAI build system).
+The [Inference build guide](../../../docs/getting_started/installation.md) builds both online SimCCL planner libraries.
 
 ## Docker Environment
 

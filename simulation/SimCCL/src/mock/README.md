@@ -13,22 +13,9 @@ mock/
 └── README.md (this file)
 ```
 
-## Build Switch
+## Build selection
 
-The ns3 build script (`build/astra_ns3/build.sh`) selects which version to
-compile via the `SIMAI_NCCL_VERSION` environment variable:
-
-```bash
-# Default: v2.30 (protocol-aware, PAT support)
-./build.sh -c ns3
-
-# Select v2.20 mock (legacy)
-SIMAI_NCCL_VERSION=v2.20 ./build.sh -c ns3
-```
-
-The selected version's files are flat-copied into the ns3 application tree
-at build time. CMakeLists.txt globs `SimCCL/mock/*.cc` and is unaffected
-by this version switch.
+The standalone planner accepts `v2.20` or `v2.30` as the argument to `bash build.sh` in `SimCCL/src/`. The online planner in both Inference backends uses `v2.30`. See the [backend build guide](../../../docs/getting_started/installation.md).
 
 ## Version Differences
 

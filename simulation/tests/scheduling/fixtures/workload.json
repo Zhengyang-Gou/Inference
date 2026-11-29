@@ -1,0 +1,16 @@
+{
+  "kind": "workload",
+  "schema_version": 1,
+  "id": "scheduling-smoke",
+  "source": {"type": "synthetic", "reference": "Five fixed requests from the Step A–C dual-backend smoke suite"},
+  "seed": 29,
+  "time_unit": "s",
+  "arrival_model": "explicit",
+  "requests": [
+    {"id": "r0", "arrival": 0, "prompt_tokens": 64, "max_output_tokens": 20},
+    {"id": "r1", "arrival": 0, "prompt_tokens": 256, "max_output_tokens": 3},
+    {"id": "r2", "arrival": 0, "prompt_tokens": 512, "max_output_tokens": 3},
+    {"id": "r3", "arrival": 0.040, "prompt_tokens": 4096, "max_output_tokens": 2},
+    {"id": "r4", "arrival": 0.080, "prompt_tokens": 9120, "max_output_tokens": 1}
+  ]
+}

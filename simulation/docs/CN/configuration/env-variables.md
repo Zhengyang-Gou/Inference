@@ -1,5 +1,7 @@
 # SimAI 环境变量参考
 
+> 历史参考。下方表格描述上游独立 ns-3 前端。当前构建入口见[构建选项](build-options.md)。
+
 > [English Version](../../configuration/env-variables.md)
 
 ## 仿真环境变量
@@ -27,26 +29,7 @@
 
 > **警告**：部分旧文档（Tutorial.md）将 AS_SEND_LAT 描述为“单位 μs，默认 6”。这是不准确的。实际单位为**纳秒**，已通过代码分析和实验验证确认。
 
-#### 快速命令
-
-```bash
-# 前置
-cd SimAI/ && ./scripts/build.sh -c ns3
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-
-# 基线（使用 send_lat_table）
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-
-# 覆盖发送延迟（7200ns = Ring+LL+NVLINK 表值）
-AS_SEND_LAT=7200 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-完整 A/B 实验指南请见 [快速入门](../getting_started/quickstart.md#5-验证-as_send_lat-效果ab-实验)。
+旧版独立 ns-3 的 `AS_SEND_LAT` 单位为纳秒。当前 flowSim 独立可执行文件使用微秒。请求级后端的配置入口见[接口约定](../../inference/interfaces.md)。
 
 ## SimCCL 集成变量
 

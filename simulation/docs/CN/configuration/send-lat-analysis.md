@@ -1,5 +1,7 @@
 # send_lat 深入分析：send_latency_table vs AS_SEND_LAT
 
+> 本文分析上游独立 ns-3 前端的历史实现。当前请求级后端见[快速开始](../getting_started/quickstart.md)。
+
 > [English Version](../../configuration/send-lat-analysis.md)
 
 ## 概述
@@ -131,48 +133,3 @@ SimAI 的 `send_lat_table` 是 NCCL 延迟模型的 **分桶近似**：
 **含义**：SimAI 的表提供合理但近似的 send_lat。对于 PAT 具体而言，表使用固定的 22us（NET-Simple），而 NCCL 计算 `log2(N)*(interLat/3.5)+N*2.8`，取决于实际节点数和节点间延迟。
 
 ---
-
-## 4. 如何实验
-
-### 前置条件
-
-```bash
-cd SimAI/
-./scripts/build.sh -c ns3
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py \
-  --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-```
-
-### 使用 send_lat_table 运行（默认）
-
-```bash
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-# 查看结果
-head -3 ncclFlowModel_EndToEnd.csv
-```
-
-### 使用 AS_SEND_LAT 覆盖运行
-
-```bash
-AS_SEND_LAT=7200 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-### 对比结果
-
-| 条件 | Total Time | 备注 |
-|---|---|---|
-| 基线（send_lat_table） | 389,404 | 按(算法,协议,链路)查表 |
-| AS_SEND_LAT=6 (6ns) | 1,772 | 发送延迟可忽略 |
-| AS_SEND_LAT=6000 (6us) | 169,604 | 统一 6us |
-| AS_SEND_LAT=7200 (7.2us) | 203,204 | 匹配 Ring+LL+NVLINK |
-
-详细分析请见 [快速入门 - A/B 实验](../getting_started/quickstart.md#5-验证-as_send_lat-效果ab-实验)。
-
----
-
-> 最后编辑：2026-06-25

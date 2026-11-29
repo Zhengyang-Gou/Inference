@@ -1,6 +1,4 @@
 .vscode
-astra-sim-alibabacloud/build/simai_analytical/build/
-astra-sim-alibabacloud/build/astra_ns3/build/
 astra-sim-alibabacloud/extern/
 build-optimized/
 bin/
@@ -31,6 +29,6 @@ astra-sim-alibabacloud/inputs/topo/Rail_Opti_SingleToR_*
 __pycache__/
 *.pyc
 
-# Per-run build outputs and scratch; the records themselves stay tracked
+# Run outputs; timestamped records are ignored by tests/.gitignore
 tests/*/build/
 tests/*/tmp/

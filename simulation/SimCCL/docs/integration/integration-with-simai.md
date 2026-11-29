@@ -1,5 +1,7 @@
 # SimCCL Integration with SimAI Main Library
 
+> Historical reference for the upstream standalone ns-3 frontend. Use the [Inference quick start](../../../docs/getting_started/quickstart.md) for the current online planner.
+
 > [中文版](../CN/integration/integration-with-simai.md)
 
 ## Applicable Scenario
@@ -24,37 +26,6 @@ For SimCCL standalone environment variables, see [env-variables.md](../configura
 | Integration behavior | When running full SimAI ns3 simulation, you may want to disable CSV generation for performance: set `SIMAI_DUMP_DETAILED_FLOWS=0` |
 
 **Note**: This variable is also documented in [env-variables.md](../configuration/env-variables.md) with a brief standalone-focused description. This section provides the full integration context.
-
-#### Quick Commands
-
-```bash
-# Prerequisites: compile SimAI-Simulation
-cd SimAI/
-./scripts/build.sh -c ns3
-
-# Generate topology
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py \
-  --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-
-# Run (default SIMAI_DUMP_DETAILED_FLOWS=1, generates CSV)
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-
-# Disable detailed_flows CSV (improves large-scale simulation performance)
-SIMAI_DUMP_DETAILED_FLOWS=0 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-
-# AS_SEND_LAT override experiment (unit: nanoseconds)
-AS_SEND_LAT=7200 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-For detailed parameter explanations, see [Quick Start Guide](../../docs/getting_started/quickstart.md).
 
 ### AS_SEND_LAT
 

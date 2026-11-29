@@ -72,15 +72,8 @@ SIMAI_DUMP_DETAILED_FLOWS=0 ./build/simccl-standalone --op AllGather --size 1048
 SIMAI_FORCE_PROTO=Simple ./build/simccl-standalone --op AllGather --size 1048576 --nRanks 2 --nNodes 2 --gpus_per_node 1
 ```
 
-### Full SimAI Integration
+### Inference integration
 
-```bash
-cd SimAI/
-./scripts/build.sh -c ns3
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
+See the [request-level quick start](../../../docs/getting_started/quickstart.md).
 
 For detailed explanations, see [integration-with-simai.md](../integration/integration-with-simai.md).

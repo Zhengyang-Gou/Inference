@@ -1,8 +1,12 @@
 # 接口与事件约定
 
-状态：2026-11-17 验收问题修复后，A～E 按本文实际范围重新验收通过。总证据 `tests/2026-11-17_19-29-46/`，详见 [修复报告](ae_repair.md)。历史 [独立复验报告](ae_acceptance_review.md) 及失败记录保留。E 仅支持 TP 层执行。此后 **F（KV 目录与容量账本）、G（固定绑定请求闭环与正式入口）与 H（网络观测、预算与 FIFO 门控）已实现并验收**：F `tests/2026-11-17_20-24-28/`，G `tests/2026-11-17_20-21-42/`，H `tests/2026-11-17_22-07-22/`。I～L 仍为设计边界，未实现、未验收。
+## 当前运行入口
 
-本文只描述**已存在**的 Python 接口，以及尚未实现部分的目标边界。签名以源码为准：`simulation/src/inference_sim/contracts.py`、`config.py`、`metrics/`。
+`python -m inference_sim run` 使用 `--network-backend flowsim|ns3` 与相应的 `--build-dir`。Stage K/L/M 可按场景能力使用 `--binding-mode fixed|rank_round_robin|least_loaded|window_joint` 和 `--kv-gate-mode ready|edf|p_ffls`。EDF 与 P-FFLS 需要逐层 KV 传输。`--predict` 用于 `ready`、`oracle_full` 的固定或轮询基线。
+
+`config_snapshot.json` 记录生效参数，`run_summary.json` 记录请求与 `slo_goodput`。启用宏观绑定或 KV 调度时，`results/scheduling_summary.json` 记录准入、暂缓、端点门控和优先级统计。完整参数以 `python -m inference_sim run --help` 为准。[快速开始](../CN/getting_started/quickstart.md) · [调度回归](../../tests/README.md) · [阶段验收记录](acceptance_log.md)
+
+下文延续早期阶段的接口和事件契约，阶段演进以验收记录为准。
 
 ## 1. 单位与数值域
 

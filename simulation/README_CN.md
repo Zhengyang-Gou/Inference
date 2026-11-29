@@ -1,5 +1,5 @@
 <p align="left">
-    中文&nbsp ｜ &nbsp<a href="README.md">English</a>&nbsp ｜ &nbsp<a href="README.ja.md">日本語</a>
+    中文&nbsp ｜ &nbsp<a href="README.md">English</a>
 </p>
 
 # SimAI
@@ -65,7 +65,7 @@
 
 ## 文档
 
-详见 [Tutorial](./docs/Tutorial.md) 获取完整文档。
+参阅[构建与运行](docs/CN/getting_started/installation.md)、[请求级架构](docs/inference/architecture.md)和[调度回归](tests/README.md)。
 
 ---
 
@@ -77,11 +77,6 @@
   - [应用场景](#应用场景)
   - [引用](#引用)
 - [快速开始](#快速开始)
-  - [环境搭建](#环境搭建)
-  - [使用 SimAI-Analytical](#使用-simai-analytical)
-  - [使用 SimAI-Simulation](#使用-simai-simulation)
-  - [使用 SimCCL](#使用-simccl)
-  - [使用多请求推理仿真](#使用多请求推理仿真)
 
 # SimAI 概述
 
@@ -103,40 +98,16 @@
 
 ## 组件
 
-<pre>
-        |--- <a href="https://github.com/aliyun/aicb">AICB</a>
-SimAI --|--- <a href="https://github.com/aliyun/SimCCL">SimCCL</a>
-        |--- <a href="https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud">astra-sim-alibabacloud</a>
-        |--- <a href="https://github.com/aliyun/ns-3-alibabacloud">ns-3-alibabacloud</a>
-        |--- vidur-alibabacloud
-</pre>
-
-在纯仿真能力基础上，SimAI 已演进为一个由四个组件（[aicb](https://github.com/aliyun/aicb)、[SimCCL](https://github.com/aliyun/SimCCL)、[astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)、[ns-3-alibabacloud](https://github.com/aliyun/ns-3-alibabacloud)）构成的全栈工具套件。这些组件可以灵活组合以实现不同功能。我们鼓励用户探索更多可能性。
-
-下图为 SimAI 模拟器架构图：
-![SimAI_Arc](./docs/images/SimAI_Arc.png)
-
-astra-sim-alibabacloud 基于 [astra-sim](https://github.com/astra-sim/astra-sim/tree/ASTRA-sim-1.0) 扩展开发。感谢 astra-sim 团队的优秀工作和开源贡献。我们在其基础上集成了 NCCL 算法并添加了若干新特性。
+当前检出包含 Python 请求级仿真器、AstraSim flowSim 引擎、锁定版本的 ns-3 RDMA 协议栈和随仓 SimCCL 规划器。发布历史中的其他 SimAI 工作流见[上游 SimAI 仓库](https://github.com/aliyun/SimAI)。
 
 ## 应用场景
 
-SimAI 支持三种主要运行模式：
+| 后端 | 建模粒度 |
+|---|---|
+| [flowSim](docs/flowsim_backend.md) | 按流推进，模拟集合通信与 KV 流的带宽共享。 |
+| [ns-3](astra-sim-alibabacloud/astra-sim/network_frontend/ns3/bridge/README.md) | 按包模拟 RDMA、ECMP、交换机排队和优先级组。 |
 
-**SimAI-Analytical** 通过使用总线带宽（busbw）抽象网络通信细节来估算集合通信时间，实现快速仿真。当前开源二进制通过 `-nv`/`-nic`/`-n_p_s` 自动计算 busbw（默认方式，见下文）。注意：用户自定义 `busbw.yaml`（`-busbw`）在当前开源 analytical 二进制中尚未接线，该用法请参考早期 SimAI 版本。
-
-**SimAI-Simulation** 提供基于细粒度网络通信建模的全栈仿真。利用 NS-3 或其他网络模拟器（当前 NS-3 已开源）实现对所有通信行为的详细仿真，力求高保真还原真实训练环境。
-
-**SimAI-Physical** *(Beta)* 支持在 CPU RDMA 集群环境下生成物理流量，通过生成类 NCCL 的流量模式深入研究 LLM 训练中的 NIC 行为。当前处于内测阶段。
-
-| 场景 | 描述 | 组件组合 |
-|------|------|----------|
-| 1. AICB 测试套件 | 在 GPU 集群上使用 AICB 测试套件运行通信模式 | [AICB](https://github.com/aliyun/aicb) |
-| 2. AICB/AIOB 工作负载 | 建模**推理**/训练过程的计算/通信模式以生成工作负载 | [AICB](https://github.com/aliyun/aicb) |
-| 3. 集合通信分析 | 将集合通信操作分解为点对点通信集合 | [SimCCL](https://github.com/aliyun/SimCCL) |
-| 4. 无 GPU 集合通信 | 在非 GPU 集群上执行 RDMA 集合通信流量 | [AICB](https://github.com/aliyun/aicb) + [SimCCL](https://github.com/aliyun/SimCCL) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(physical) |
-| 5. SimAI-Analytical | 在任意服务器上快速进行 AICB 工作负载分析与仿真（忽略底层网络细节） | [AICB](https://github.com/aliyun/aicb) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(analytical) |
-| 6. SimAI-Simulation | 在任意服务器上进行全栈仿真 | [AICB](https://github.com/aliyun/aicb) + [SimCCL](https://github.com/aliyun/SimCCL) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(simulation) + [ns-3-alibabacloud](https://github.com/aliyun/ns-3-alibabacloud) |
-| 7. 多请求推理仿真 | 在单 GPU 服务器上进行多请求**推理**全栈仿真 | [AICB](https://github.com/aliyun/aicb) + [SimCCL](https://github.com/aliyun/SimCCL) + [vidur-alibabacloud](./vidur-alibabacloud) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(analytical/simulation) |
+两个后端使用同一请求级 CLI。P/D 绑定支持固定、轮询、最少负载和窗口联合绑定。逐层 KV 支持就绪直发、EDF 和 P-FFLS。
 
 ## 引用
 
@@ -150,107 +121,11 @@ SimAI 论文已被 NSDI'25 Spring 接收，详情请参阅：
 
 # 快速开始
 
-以下为简单示例。完整教程请参见：[**SimAI@Tutorial**](./docs/Tutorial.md)、[**aicb@Tutorial**](https://github.com/aliyun/aicb/blob/master/training/tutorial.md)、[**SimCCL@Tutorial**](./SimCCL/README.md)、[**ns-3-alibabacloud@Tutorial**](https://github.com/aliyun/ns-3-alibabacloud)
+1. [初始化锁定依赖并构建 flowSim 与 ns-3](docs/CN/getting_started/installation.md)。
+2. [使用两个后端运行同一个 P/D 场景](docs/CN/getting_started/quickstart.md)。
+3. [运行调度回归](tests/README.md)，验证绑定、KV 门控、OOM、超时和双后端行为。
 
-## 环境搭建
-
-请按照以下步骤快速搭建环境并运行 SimAI。
-
-### 从源码安装
-
-以下步骤已在 Ubuntu 20.04 的 GCC/G++ 9.4.0、python 3.8.10 环境下验证。
-
-可使用官方 Ubuntu 20.04 镜像，**不要安装 ninja**。
-
-（对于工作负载生成场景，推荐直接使用 NGC 容器镜像。）
-
-```bash
-# 克隆仓库
-$ git clone https://github.com/aliyun/SimAI.git
-$ cd ./SimAI/
-
-# 初始化子模块
-$ git submodule update --init --recursive
-# 更新到最新提交
-$ git submodule update --remote
-
-# 编译 SimAI-Analytical
-$ ./scripts/build.sh -c analytical
-
-# 编译 SimAI-Simulation (ns3)
-$ ./scripts/build.sh -c ns3
-```
-
-## 使用 SimAI-Analytical
-
-默认情况下，SimAI-Analytical 自动计算总线带宽：
-
-```bash
-$ ./bin/SimAI_analytical -w ./example/workload_analytical.txt -g 9216 -nv 360 -nic 48.5 -n_p_s 8 -g_p_s 8 -r example-
-```
-
-> 注意：下面的 `-busbw example/busbw.yaml`（用户自定义 busbw）命令在当前开源 analytical 二进制中**不受支持**——`-busbw` 参数不会被解析，命令会打印用法并退出。此处仅作保留参考；手动 `busbw.yaml` 用法请参考早期 SimAI 版本。
-
-```bash
-$ ./bin/SimAI_analytical -w example/workload_analytical.txt -g 9216 -g_p_s 8 -r test- -busbw example/busbw.yaml
-```
-
-## 使用 SimAI-Simulation
-
-```bash
-# 生成网络拓扑
-$ python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py -topo Spectrum-X -g 128 -gt A100 -bw 100Gbps -nvbw 2400Gbps
-
-# 运行仿真
-$ AS_SEND_LAT=3 AS_NVLS_ENABLE=1 ./bin/SimAI_simulator -t 16 -w ./example/microAllReduce.txt -n ./Spectrum-X_128g_8gps_100Gbps_A100 -c astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-## 使用 SimCCL
-
-SimCCL 可独立使用，无需运行完整网络仿真即可分析集合通信流分解：
-
-```bash
-# 编译 SimCCL 独立二进制
-$ cd SimCCL/standalone
-$ bash build.sh v2.30
-
-# 单个集合操作分析
-$ ./build/simccl-standalone --op AllReduce --size 4194304 \
-    --nRanks 8 --nNodes 1 --gpus_per_node 8 --gpu_type H20
-
-# 工作负载文件模式
-$ ./build/simccl-standalone -w ../../example/microAllReduce.txt \
-    --nRanks 16 --nNodes 2 --gpus_per_node 8 --gpu_type H20
-```
-
-输出：`ncclFlowModel_detailed_flows.csv` — 集合操作的点对点流分解。
-
-详细文档请参见 [SimCCL README](./SimCCL/README.md)。
-
-## 使用多请求推理仿真
-
-详情请参见 `vidur-alibabacloud` 目录下的 [README](./vidur-alibabacloud/README_CN.md)。该模块利用 AICB 对**推理**工作负载的计算时间进行 profiling。由于依赖 DeepGEMM 和 FlashMLA 等特定硬件加速库，目前仅兼容基于 **Hopper（SM90）** 和 **Blackwell（SM100）** 架构的 NVIDIA GPU。
-
-```bash
-# 从 Dockerfile 构建
-docker build -t image:latest .
-docker run --gpus all -it --rm image:latest
-```
-
-**注意：** 若使用 Hopper GPU，请在 Dockerfile 中添加 `ENV FLASH_MLA_DISABLE_SM100=1`。
-
-如需快速验证所有支持的推理场景（Qwen3-Next-80B、DeepSeek-671B、Qwen3-MoE-235B），可使用内置的四场景测试套件：
-
-```bash
-# 前置条件：conda activate vidur
-bash vidur-alibabacloud/examples/vidur-ali-scenarios/run_scenarios.sh --all
-# 或单独运行某个场景：
-bash vidur-alibabacloud/examples/vidur-ali-scenarios/run_scenarios.sh --scenario 1
-```
-
-> **前置条件：** 需先激活 `conda activate vidur` 环境。详见 [环境配置](./vidur-alibabacloud/README_CN.md#-环境配置)。
->
-> 完整场景配置表与输出文件说明请参见 [Vidur-AlibabaCloud README](./vidur-alibabacloud/README_CN.md#四场景配置说明)。
+单独分析集合通信流时，参见 [SimCCL 文档](SimCCL/README.md)。
 
 # 致谢
 
@@ -292,12 +167,3 @@ bash vidur-alibabacloud/examples/vidur-ali-scenarios/run_scenarios.sh --scenario
     <img src="./docs/images/simai_dingtalk.jpg" alt="SimAI 钉钉群" style="width: 300px; height: auto;">
     <img src="./docs/images/simai_wechat.jpeg" alt="SimAI 微信群" style="width: 300px; height: auto;">
 </div>
-
-
-## 本项目新增：flowSim 网络后端
-
-已在当前官方源码上接入 flowSim 网络后端，可执行 SimCCL 集合通信并注入共享链路的 KV 流。构建、模型边界和验证记录见 [flowSim 接入说明](docs/flowsim_backend.md)。
-
-## 本项目新增：请求级推理仿真开发文档
-
-请求级仿真的开发顺序、开发细则和验收要求统一从 [开发文档导航](docs/inference/README.md) 进入。2026-11-17 验收问题修复后 A～E 按实际范围重新验收通过，详见 [修复报告](docs/inference/ae_repair.md)：197 个用例、218 项独立核验通过，E 仅支持 TP 层执行与原生 Vidur 批次接入。F～L 仍待实现。后续按 [A～L 开发顺序](docs/inference/implementation_plan.md) 及用户授权实施。

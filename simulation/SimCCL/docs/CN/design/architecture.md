@@ -2,7 +2,6 @@
 
 > [English Version](../../design/architecture.md)
 
-
 ## 概述
 
 SimCCL 是 SimAI 网络仿真器内部的 NCCL 通信翻译层。它将 NCCL 集合通信的决策（算法/协议/通道/分块）转换为 FlowModel——一种结构化的网络流描述——驱动 ns3 包级网络仿真或导出为独立的 CSV 文件供离线分析使用。
@@ -33,17 +32,7 @@ SimCCL/
 
 ## 版本选择
 
-构建时通过 `SIMAI_NCCL_VERSION` 环境变量选择编译哪个 mock 版本：
-
-```bash
-# 默认：v2.20（行为不变）
-./build.sh -c ns3
-
-# 选择 v2.30 mock
-SIMAI_NCCL_VERSION=v2.30 ./build.sh -c ns3
-```
-
-`build/astra_ns3/build.sh` 会将选定版本的文件平铺复制到 ns3 应用树中。CMakeLists.txt 通配 `SimCCL/mock/*.cc`，不受版本切换影响。
+向 `SimCCL/src/build.sh` 传入 `v2.20` 或 `v2.30`，可从 `src/mock/` 选择独立模式的版本。Inference 两个后端的在线计划器都使用 `src/mock/v2.30/`。
 
 ## 核心差异：v2.20 vs v2.30
 

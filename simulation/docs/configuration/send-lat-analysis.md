@@ -1,5 +1,7 @@
 # send_lat Deep Dive: send_latency_table vs AS_SEND_LAT
 
+> This page describes the historical upstream standalone ns-3 frontend. See the [quick start](../getting_started/quickstart.md) for the active backends.
+
 > [中文版](../CN/configuration/send-lat-analysis.md)
 
 ## Overview
@@ -131,48 +133,3 @@ SimAI's `send_lat_table` is a **bucketed approximation** of NCCL's latency model
 **Implication**: SimAI's table gives reasonable but approximate send_lat. For PAT specifically, the table uses a fixed 22us for NET-Simple, while NCCL computes `log2(N)*(interLat/3.5)+N*2.8` which depends on the actual node count and inter-node latency.
 
 ---
-
-## 4. How to Experiment
-
-### Prerequisites
-
-```bash
-cd SimAI/
-./scripts/build.sh -c ns3
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py \
-  --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-```
-
-### Running with send_lat_table (default)
-
-```bash
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-# Check results
-head -3 ncclFlowModel_EndToEnd.csv
-```
-
-### Running with AS_SEND_LAT override
-
-```bash
-AS_SEND_LAT=7200 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-### Comparing Results
-
-| Condition | Total Time | Notes |
-|---|---|---|
-| Baseline (send_lat_table) | 389,404 | Per-(algo,proto,link) table values |
-| AS_SEND_LAT=6 (6ns) | 1,772 | Negligible send latency |
-| AS_SEND_LAT=6000 (6us) | 169,604 | Uniform 6us |
-| AS_SEND_LAT=7200 (7.2us) | 203,204 | Matches Ring+LL+NVLINK |
-
-For detailed analysis of what these numbers mean, see [Quick Start - A/B Experiment](../getting_started/quickstart.md#5-verify-as_send_lat-effect-ab-experiment).
-
----
-
-> Last edited: 2026-06-25

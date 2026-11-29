@@ -1,3 +1,5 @@
+> 本文保留上游 SimAI 的训练、独立 ns-3 和物理仿真示例供参考。当前 Inference 主线见[构建指南](getting_started/installation.md)和[请求级快速开始](getting_started/quickstart.md)。
+
 > 本文为 [Tutorial.md](../Tutorial.md) 的中文翻译，以英文版本为准。
 
 # 简介
@@ -30,33 +32,9 @@ SimAI 是一个综合性的大规模 AI 训练仿真工具包，提供三种主�
 
 各组件的更多功能请参考 [SimCCL](https://github.com/aliyun/SimCCL) 和 [ns-3-alibabacloud](https://github.com/aliyun/ns-3-alibabacloud)。
 
-# 🛠️ 环境搭建
+# 上游环境
 
-通常情况下，运行 SimAI 需要使用 [AICB](https://github.com/aliyun/aicb?tab=readme-ov-file#generate-workloads-for-simulation-simai) 工具生成 Workload 文件。为创建精确的 Workload，您可能需要使用 AIOB 功能确定各计算 kernel 的时间，这需要 GPU 环境。因此，我们建议直接在最新的 **NGC 镜像**中运行 SimAI 全栈工具包。
-
-> 💡 **重要提示**：SimAI-Simulation 编译需要移除 ninja（NGC 镜像中预装）。使用以下命令移除：
-> ```bash
-> apt remove ninja-build && pip uninstall ninja
-> ```
-
-编译指南：
-
-```bash
-# Clone the repository
-$ git clone https://github.com/aliyun/SimAI.git
-$ cd ./SimAI/
-
-# Clone submodules
-$ git submodule update --init --recursive
-# Make sure to use the newest commit
-$ git submodule update --remote
-
-# Compile SimAI-Analytical
-$ ./scripts/build.sh -c analytical
-
-# Compile SimAI-Simulation (ns3)
-$ ./scripts/build.sh -c ns3
-```
+历史示例的环境与编译方式见[上游 SimAI 文档](https://github.com/aliyun/SimAI)。
 
 # 🌐 SimAI-Analytical 使用方法
 ## 📝 Workload 生成
@@ -285,7 +263,6 @@ embedding_layer     -1 556000  ALLREDUCE   536870912      1       NONE 0        
 ### NVLS 拓扑文件和运行命令
 ```bash
 cd SimAI
-./scripts/build.sh -c ns3
 python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py --ro -g 32 -gt H100 -bw 400Gbps -nvbw 1360Gbps 
 AS_SEND_LAT=12 AS_NVLS_ENABLE=1 ./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt -n ./Rail_Opti_SingleToR_32g_8gps_400Gbps_H100 -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
 ```
@@ -338,30 +315,10 @@ AS_SEND_LAT=2 ./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt -n ./Sp
 # SimAI-Physical 使用方法
 当前仿真器兼容 ns3 离散事件模拟器作为网络后端，同时支持物理网络后端用于物理包注入。
 
-## 编译
-SimAI-Phy 当前使用 roceV2 协议进行流量生成。编译过程需要依赖与 RDMA 物理设备相关的 libverbs，以及 MPI 程序。编译前，请确认您的环境能成功运行基础的 RDMA perftest 流量生成工具，并支持相关 MPI 程序。
-```bash
-# Clone the repository
-$ git clone https://github.com/aliyun/SimAI.git
-$ cd ./SimAI/
+## 上游构建
 
-# Clone submodules
-$ git submodule update --init --recursive
-# Make sure to use the newest commit
-$ git submodule update --remote
+物理后端的编译依赖见[上游 SimAI 文档](https://github.com/aliyun/SimAI)。
 
-# Compile SimAI-Analytical
-$ ./scripts/build.sh -c analytical
-
-# Compile SimAI-Simulation (ns3)
-$ ./scripts/build.sh -c ns3
-
-# Compile SimAI-phynet (phynet)
-$ sudo yum install openmpi openmpi-devel
-$ export MPI_INCLUDE_PATH=/usr/include/openmpi-x86_64/ 
-$ export MPI_BIN_PATH=/usr/lib64/openmpi/bin/mpic++	
-$ ./scripts/build.sh -c phy
-```
 ## Workload 生成
 SimAI-Phy 物理流量生成所需的 workload 与 Sim-Simulation 相同，通过 AICB 生成。
 

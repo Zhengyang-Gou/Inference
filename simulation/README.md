@@ -1,5 +1,5 @@
 <p align="left">
-    <a href="README_CN.md">中文</a>&nbsp ｜ &nbspEnglish&nbsp ｜ &nbsp<a href="README.ja.md">日本語</a>
+    <a href="README_CN.md">中文</a>&nbsp ｜ &nbspEnglish
 </p>
 
 # SimAI
@@ -70,7 +70,7 @@
 
 ## Documentation
 
-See [Tutorial](./docs/Tutorial.md) for full documentation.
+See [build and run instructions](docs/getting_started/installation.md), the [request-level architecture](docs/inference/architecture.md), and the [scheduling regression](tests/README.md).
 
 ---
 
@@ -82,11 +82,6 @@ See [Tutorial](./docs/Tutorial.md) for full documentation.
   - [Scenario](#scenario)
   - [Citation](#citation)
 - [Quick Start](#quick-start)
-  - [Setup](#setup)
-  - [Use SimAI-Analytical](#use-simai-analytical)
-  - [Use SimAI-Simulation](#use-simai-simulation)
-  - [Use SimCCL](#use-simccl)
-  - [Use Multi-requests Inference Simulation](#use-multi-requests-inference-simulation)
 
 # SimAI Overview
 
@@ -108,40 +103,16 @@ See [Tutorial](./docs/Tutorial.md) for full documentation.
 
 ## Components
 
-<pre>
-        |--- <a href="https://github.com/aliyun/aicb">AICB</a>
-SimAI --|--- <a href="https://github.com/aliyun/SimCCL">SimCCL</a>
-        |--- <a href="https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud">astra-sim-alibabacloud</a>
-        |--- <a href="https://github.com/aliyun/ns-3-alibabacloud">ns-3-alibabacloud</a>
-        |--- vidur-alibabacloud
-</pre>
-
-Building on pure simulation capabilities, SimAI has evolved into a versatile full-stack toolkit comprising four components ([aicb](https://github.com/aliyun/aicb), [SimCCL](https://github.com/aliyun/SimCCL), [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud), [ns-3-alibabacloud](https://github.com/aliyun/ns-3-alibabacloud)). These components can be combined in various ways to achieve different functionalities. Below, we present the main usage scenarios for SimAI. We encourage users to explore even more possibilities with this powerful tool.
-
-Below is the architecture diagram of the SimAI Simulator:
-![SimAI_Arc](./docs/images/SimAI_Arc.png)
-
-astra-sim-alibabacloud is extended from [astra-sim](https://github.com/astra-sim/astra-sim/tree/ASTRA-sim-1.0). We are grateful to the astra-sim team for their excellent work and open-source contribution. We have integrated NCCL algorithms and added some new features.
+This checkout combines the Python request-level simulator with the AstraSim flowSim engine, the pinned ns-3 RDMA stack and the bundled SimCCL planner. The [upstream SimAI repository](https://github.com/aliyun/SimAI) documents the other SimAI workflows described in the release notes.
 
 ## Scenario
 
-SimAI supports three major operation modes to meet different simulation requirements:
+| Backend | Modeling |
+|---|---|
+| [flowSim](docs/flowsim_backend.md) | Flow-level progression and bandwidth sharing for collective and KV traffic. |
+| [ns-3](astra-sim-alibabacloud/astra-sim/network_frontend/ns3/bridge/README.md) | Packet-level RDMA with ECMP, switch queues and priority groups. |
 
-**SimAI-Analytical** offers fast simulation by abstracting network communication details using bus bandwidth (busbw) to estimate collective communication time. The current open-source binary computes busbw automatically from `-nv`/`-nic`/`-n_p_s` (the default, shown below). Note: the user-defined `busbw.yaml` path (`-busbw`) is not wired in the current open-source analytical binary; refer to earlier SimAI versions for that workflow.
-
-**SimAI-Simulation** provides full-stack simulation with fine-grained network communication modeling. It leverages NS3 or other network simulators (NS3 currently open-sourced) to achieve detailed simulation of all communication behaviors, aiming for high-fidelity reproduction of actual training environments.
-
-**SimAI-Physical** *(Beta)* enables physical traffic generation for CPU RDMA cluster environments. This mode generates NCCL-like traffic patterns, allowing in-depth study of NIC behaviors during LLM training. It is currently in internal testing phase.
-
-| Scenario                               | Description                                                                                         | Component Combination                                                                                                                                                                                                                                             |
-|----------------------------------------|-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 1. AICB Test Suite                     | Run communication patterns on GPU clusters using AICB Test suite                                    | [AICB](https://github.com/aliyun/aicb)                                                                                                                                                                                                                            |
-| 2. AICB/AIOB Workload                  | Model compute/communication patterns of **inference**/training process to generate workload         | [AICB](https://github.com/aliyun/aicb)                                                                                                                                                                                                                            |
-| 3. Collective Comm Analyze             | Break down collective communication operations into point-to-point communication sets               | [SimCCL](https://github.com/aliyun/SimCCL)                                                                                                                                                                                                                        |
-| 4. Collective Comm w/o GPU             | Perform RDMA collective communication traffic on non-GPU clusters                                   | [AICB](https://github.com/aliyun/aicb) + [SimCCL](https://github.com/aliyun/SimCCL) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(physical)                                                                      |
-| 5. SimAI-Analytical                    | Conduct rapid AICB workload analysis and simulation on any server (ignoring underlying network details) | [AICB](https://github.com/aliyun/aicb) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(analytical)                                                                                                                 |
-| 6. SimAI-Simulation                    | Perform full simulation on any server                                                               | [AICB](https://github.com/aliyun/aicb) + [SimCCL](https://github.com/aliyun/SimCCL) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(simulation) + [ns-3-alibabacloud](https://github.com/aliyun/ns-3-alibabacloud) |
-| 7. Multi-requests Inference Simulation | Perform full multi-requests **inference** simulation using one GPU server                           | [AICB](https://github.com/aliyun/aicb) + [SimCCL](https://github.com/aliyun/SimCCL) + [vidur-alibabacloud](./vidur-alibabacloud) + [astra-sim-alibabacloud](https://github.com/aliyun/SimAI/tree/master/astra-sim-alibabacloud)(analytical/simulation)            |
+Both backends run the same request-level CLI. Scenarios can use fixed, rank round-robin, least-loaded or window-joint P/D binding. Layer-ready KV can be submitted immediately, or use EDF or P-FFLS.
 
 ## Citation
 
@@ -155,107 +126,11 @@ We encourage innovative research and extensions based on SimAI. Welcome to join 
 
 # Quick Start
 
-Here are some simple examples. SimAI full tutorials can be found here: [**SimAI@Tutorial**](./docs/Tutorial.md), [**aicb@Tutorial**](https://github.com/aliyun/aicb/blob/master/training/tutorial.md), [**SimCCL@Tutorial**](./SimCCL/README.md), [**ns-3-alibabacloud@Tutorial**](https://github.com/aliyun/ns-3-alibabacloud)
+1. [Initialize the pinned dependency and build flowSim and ns-3](docs/getting_started/installation.md).
+2. [Run the same P/D scenario on both backends](docs/getting_started/quickstart.md).
+3. [Run the scheduling regression](tests/README.md) to check binding, KV gating, OOM, timeout and dual-backend behavior.
 
-## Setup
-
-You can follow the instructions below to quickly set up the environments and run SimAI.
-
-### From Source Code
-
-The following code has been successfully tested on GCC/G++ 9.4.0, python 3.8.10 in Ubuntu 20.04.
-
-You can use the official Ubuntu 20.04 image, and do not install ninja.
-
-(For generation workloads, it's recommended to leverage NGC container images directly.)
-
-```bash
-# Clone the repository
-$ git clone https://github.com/aliyun/SimAI.git
-$ cd ./SimAI/
-
-# Clone submodules
-$ git submodule update --init --recursive
-# Make sure use the newest commit
-$ git submodule update --remote
-
-# Compile SimAI-Analytical
-$ ./scripts/build.sh -c analytical
-
-# Compile SimAI-Simulation (ns3)
-$ ./scripts/build.sh -c ns3
-```
-
-## Use SimAI-Analytical
-
-By default, SimAI-Analytical calculates bus bandwidth automatically:
-
-```bash
-$ ./bin/SimAI_analytical -w ./example/workload_analytical.txt -g 9216 -nv 360 -nic 48.5 -n_p_s 8 -g_p_s 8 -r example-
-```
-
-> Note: The `-busbw example/busbw.yaml` (user-defined busbw) command below is **not supported** by the current open-source analytical binary — the `-busbw` flag is not parsed, so the command prints usage and exits. It is kept here for reference; see earlier SimAI versions for the manual `busbw.yaml` workflow.
-
-```bash
-$ ./bin/SimAI_analytical -w example/workload_analytical.txt -g 9216 -g_p_s 8 -r test- -busbw example/busbw.yaml
-```
-
-## Use SimAI-Simulation
-
-```bash
-# Create network topo
-$ python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py -topo Spectrum-X -g 128 -gt A100 -bw 100Gbps -nvbw 2400Gbps
-
-# Running
-$ AS_SEND_LAT=3 AS_NVLS_ENABLE=1 ./bin/SimAI_simulator -t 16 -w ./example/microAllReduce.txt -n ./Spectrum-X_128g_8gps_100Gbps_A100 -c astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-## Use SimCCL
-
-SimCCL can be used independently to analyze collective communication flow decomposition without running full network simulation:
-
-```bash
-# Build SimCCL standalone binary
-$ cd SimCCL/standalone
-$ bash build.sh v2.30
-
-# Single collective operation analysis
-$ ./build/simccl-standalone --op AllReduce --size 4194304 \
-    --nRanks 8 --nNodes 1 --gpus_per_node 8 --gpu_type H20
-
-# Workload file mode
-$ ./build/simccl-standalone -w ../../example/microAllReduce.txt \
-    --nRanks 16 --nNodes 2 --gpus_per_node 8 --gpu_type H20
-```
-
-Output: `ncclFlowModel_detailed_flows.csv` — point-to-point flow decomposition of collective operations.
-
-For detailed documentation, see [SimCCL README](./SimCCL/README.md).
-
-## Use Multi-requests Inference Simulation
-
-For detailed information, please refer to the [README](./vidur-alibabacloud/README.md) file in the `vidur-alibabacloud` directory. This module leverages AICB to profile the computation time of **inference** workloads. Due to its reliance on specific hardware-accelerated libraries like DeepGEMM and FlashMLA, it is exclusively compatible with NVIDIA GPUs based on the **Hopper (SM90)** and **Blackwell (SM100)** architectures.
-
-```bash
-# Build from Dockerfile
-docker build -t image:latest .
-docker run --gpus all -it --rm image:latest
-```
-
-**Note:** Please add `ENV FLASH_MLA_DISABLE_SM100=1` to Dockerfile if using Hopper GPUs.
-
-To quickly validate all supported inference scenarios (Qwen3-Next-80B, DeepSeek-671B, Qwen3-MoE-235B), use the bundled 4-scenario test suite:
-
-```bash
-# Prerequisites: conda activate vidur
-bash vidur-alibabacloud/examples/vidur-ali-scenarios/run_scenarios.sh --all
-# Or run a single scenario:
-bash vidur-alibabacloud/examples/vidur-ali-scenarios/run_scenarios.sh --scenario 1
-```
-
-> **Prerequisites:** Requires `conda activate vidur` environment. See [Environment Setup](./vidur-alibabacloud/README.md#-environment-setup) for details.
->
-> For detailed scenario configuration table and output file descriptions, see [Vidur-AlibabaCloud README](./vidur-alibabacloud/README.md#4-scenario-configuration).
+For standalone collective-flow analysis, see the [SimCCL documentation](SimCCL/README.md).
 
 # Acknowledgments
 

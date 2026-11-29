@@ -32,17 +32,7 @@ SimCCL/
 
 ## Version Selection
 
-At build time, the `SIMAI_NCCL_VERSION` environment variable selects which mock version to compile:
-
-```bash
-# Default: v2.30 (protocol-aware, PAT support)
-./build.sh -c ns3
-
-# Select v2.20 mock (legacy)
-SIMAI_NCCL_VERSION=v2.20 ./build.sh -c ns3
-```
-
-The selected version's files are flat-copied into the ns3 application tree by `build/astra_ns3/build.sh`. CMakeLists.txt globs `SimCCL/mock/*.cc` and is unaffected by the version switch.
+Pass `v2.20` or `v2.30` to `SimCCL/src/build.sh` to select a standalone mock from `src/mock/`. The Inference online planner for both backends uses `src/mock/v2.30/`.
 
 ## Key Differences: v2.20 vs v2.30
 

@@ -6,7 +6,7 @@
 
 - 全部功能开发、编译、调试、测试和仿真实验通过 `ssh s223` 在远程 `/home/s223/m0nesy/Inference` 完成。
 - 复用 `/home/s223/miniconda3/envs/simai`；非交互命令使用 `/home/s223/miniconda3/bin/conda run -n simai --no-capture-output <命令>`。
-- 本地 `/Users/m0nesy/Postgraduate/Inference` 包含 `result/` 和 `design/`。前者保存报告和图表，后者维护调度研究方案、方案插图和参考资料。源码工作区在本服务器。
+- 本地 `/Users/m0nesy/Postgraduate/Inference` 包含 `experiments/` 和 `design/`。前者保存报告和图表，后者维护调度研究方案、方案插图和参考资料。源码工作区在本服务器。
 - 开始前阅读本文件并检查 `git status`，保留已有改动。
 
 ## 文档归属
@@ -19,7 +19,7 @@
 ## 当前代码与历史清理
 
 - 当前主线统一由 Inference 的 `main` 管理。仿真源码位于 `simulation/`，基于阿里云 SimAI 上游提交 `a57d765`。
-- 推理与调度源码位于 `simulation/src/inference_sim/`，C++ 在线桥接位于 flowSim 后端的 `bridge/`。模板和性能数据分别在 `simulation/configs/`、`simulation/profiles/`。目录职责见 `simulation/docs/inference/directory_layout.md`。
+- 推理与调度源码位于 `simulation/src/inference_sim/`，C++ 在线桥接位于 flowSim 与 ns-3 各自的 `bridge/`。模板和性能数据分别在 `simulation/configs/`、`simulation/profiles/`。目录职责见 `simulation/docs/inference/directory_layout.md`。
 - 原 SimGrid 主线的源码、开发步骤文档、验收记录及测试产物已由 SimAI 替换，不恢复旧 `simulation/simgrid/` 或沿用其已验收结论。
 - 旧 joint_scheduling、flow-level-simulation、third_party 及旧 outputs/work/artifacts 测试流程已按用户要求删除，不恢复这些目录和旧任务编号流程。
 - 保留现有 simai 环境和 Git 历史。提交前核对 `git status` 与实际变更范围。
@@ -27,15 +27,15 @@
 ## 版本控制结构
 
 - `Inference/main` 版本化仿真源码、配置、性能数据、可复用测试脚本和配套开发文档。调度研究方案由本地 `design/` 维护。
-- `simulation/SimCCL/` 收录上游版本 `fd7cd57` 及 flowSim 在线计划器需要的 `getPlanInfo()` 改动。aicb、ns-3-alibabacloud 和 SimAI-CLEM 由根目录的 `.gitmodules` 锁定。检出后执行 `git submodule update --init --recursive`。
+- `simulation/SimCCL/` 收录上游版本 `fd7cd57` 及 flowSim 在线计划器需要的 `getPlanInfo()` 改动。ns-3-alibabacloud 由根目录的 `.gitmodules` 锁定。检出后执行 `git submodule update --init --recursive`。
 - 时间戳实验目录保留在 s223。运行记录的 `source_manifest.json` 保存实际源码和输入的逐文件哈希；失败与被取代的记录照常留存。
 - 源码在服务器工作区的 `main` 上提交。本地结果和方案分别在 Mac 上的 `experiment-results` 与 `design` 提交，三个仓库独立维护。
 
 ## 唯一测试目录
 
-- 项目自建测试统一放在 `simulation/tests/`。
+- 项目自建测试统一放在 `simulation/tests/`。可复用的调度回归脚本与固定输入位于 `simulation/tests/scheduling/`，随源码版本化。
 - 每次测试创建 `simulation/tests/YYYY-MM-DD_HH-mm-ss/`，使用 Asia/Shanghai 时间和真实启动时刻。
-- 测试脚本、配置、元信息、日志、结果以及本次构建产物都放入该时间目录；不得在 outputs、work 或 artifacts 下另建测试目录。
+- 本次执行的脚本快照、配置、元信息、日志、结果以及构建产物都放入该时间目录；不得在 outputs、work 或 artifacts 下另建测试目录。
 - 不覆盖已有时间目录；同秒冲突时使用下一可用时间或增加微秒。
 - 原始证据以远端运行目录为准。配置、日志、原始数据、构建产物和源码身份清单保留在服务器。
 - 体积按以下规则收敛，避免目录失控：

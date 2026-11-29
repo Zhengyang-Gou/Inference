@@ -32,15 +32,9 @@ make -j$(nproc)
 
 输出：`build/simccl-standalone`（约 300KB，无 ns3 依赖）
 
-## 构建完整 SimAI（含 ns3）
+## 构建请求级后端
 
-```bash
-cd SimAI/astra-sim-alibabacloud
-bash build/astra_ns3/build.sh
-```
-
-此命令构建包含 ns3 网络仿真支持的完整模拟器。
-完整构建的额外依赖：boost、protobuf（由 SimAI 构建系统提供）。
+按 [Inference 构建指南](../../../../docs/CN/getting_started/installation.md) 构建双后端的综合在线规划器。
 
 ## Docker 环境
 

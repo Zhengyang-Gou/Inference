@@ -1,0 +1,26 @@
+{
+  "kind": "scenario",
+  "schema_version": 1,
+  "id": "scheduling-regression-6p2d",
+  "stage": "M",
+  "seed": 29,
+  "includes": [
+    "../../../configs/topologies/leaf-spine-64gpu-8x50g.json",
+    "../../../configs/models/qwen3-235b-a22b.json",
+    "../../../configs/deployments/pd-6p2d-ep8-ep16-qwen3-235b.json",
+    "workload.json",
+    "../../../configs/policies/rank-round-robin.yaml"
+  ],
+  "workload": "scheduling-smoke",
+  "policy": "rank-round-robin",
+  "bindings": [],
+  "run": {
+    "drain_timeout_ms": 600000,
+    "compute_profile": "../../../profiles/compute/qwen3-235b-h800-bf16.json",
+    "ep_batching": {
+      "prefill_requests_per_rank": 16,
+      "decode_requests_per_rank": 32,
+      "prefill_tokens_per_rank": 4096
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # flowSim 网络后端接入说明
 
-本后端在官方 SimAI `a57d765c5478f319c5f5ab6fdc53f9cc7f461743` 上适配，参考 `liecn/SimAI` 的 flowSim 实现，固定来源提交为 `446d78dbc07d2a6f7e4ef96a250a13ca0c4c2042`。保留当前 SimCCL 子模块和 Vidur 推理源码，没有整体切换到参考分支，也未引入 m4 学习模型、CUDA 或新环境。
+本后端在官方 SimAI `a57d765c5478f319c5f5ab6fdc53f9cc7f461743` 上适配，参考 `liecn/SimAI` 的 flowSim 实现，固定来源提交为 `446d78dbc07d2a6f7e4ef96a250a13ca0c4c2042`。运行时使用随仓库维护的 SimCCL 规划器。
 
 ## 已接入的能力
 
@@ -12,7 +12,7 @@
 
 ## 构建
 
-按 `tests/README.md` 创建本次测试的上海时间目录和 `meta.json`，并在 `simai` 环境下执行。以下 `RUN` 指向该目录：
+按[构建指南](CN/getting_started/installation.md)创建本轮上海时间目录，并在 `simai` 环境下执行。以下 `RUN` 指向该目录：
 
 ```bash
 cd /home/s223/m0nesy/Inference/simulation
@@ -20,7 +20,7 @@ cd /home/s223/m0nesy/Inference/simulation
   bash scripts/build.sh -c flowsim --build-dir "$RUN/build/flowsim" --jobs 4
 ```
 
-可执行文件为 `$RUN/build/flowsim/simai_flowsim/SimAI_flowsim`。现有 `ns3 / analytical / phy` 入口保留；flowSim 不向源码目录写入二进制，也不建立 `bin/` 链接。`astra-sim-alibabacloud/build/simai_flowsim/CMakeLists.txt` 是与上游布局一致的构建配置源码，实际构建产物由 `--build-dir` 指定。
+可执行文件为 `$RUN/build/flowsim/simai_flowsim/SimAI_flowsim`。包级后端使用独立的 `ns3_bridge` 构建目标。`astra-sim-alibabacloud/build/simai_flowsim/CMakeLists.txt` 是与上游布局一致的构建配置源码，实际构建产物由 `--build-dir` 指定。
 
 ## 运行
 

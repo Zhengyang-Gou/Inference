@@ -50,16 +50,9 @@ cd SimCCL
 bash scripts/run_all.sh
 ```
 
-## Integration with SimAI
+## Integration with Inference
 
-When compiled as part of the full SimAI simulator, SimCCL provides FlowModels to the ns3 network simulation backend:
-
-```bash
-cd SimAI/
-./scripts/build.sh -c ns3
-```
-
-See [Integration Guide](./docs/integration/integration-with-simai.md) for details.
+The flowSim and ns-3 builds both produce the online `libsimccl_plan.so` planner. See the [Inference build guide](../docs/getting_started/installation.md) and the [standalone planner setup](docs/getting_started/installation.md).
 
 ## Documentation
 

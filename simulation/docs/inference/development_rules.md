@@ -4,10 +4,10 @@
 
 ## 1. 执行位置与改动范围
 
-- 功能开发、编译、调试、测试和仿真实验在 `m0nesy:/home/s223/m0nesy/Inference` 完成。本地 `C:\m0nesy\Inference` 用于阅读、文档维护及同步源码。
+- 功能开发、编译、调试、测试和仿真实验在 `s223:/home/s223/m0nesy/Inference` 完成。
 - 复用 `/home/s223/miniconda3/envs/simai`；非交互命令统一使用 `/home/s223/miniconda3/bin/conda run -n simai --no-capture-output <命令>`。
-- 自有实现放 `simulation/src/inference_sim/`，原生导出放现有 `flowsim/bridge/`。保留上游目录、子模块、示例和文档；上游仅增加必要接入点，不复制一套 SimCCL 或 Vidur。
-- 通用模板放 `simulation/configs/`，有来源的性能数据放 `simulation/profiles/`。本次输入快照、脚本和所有运行产物放对应测试时间目录。
+- 自有实现放 `simulation/src/inference_sim/`，原生导出放后端各自的 `bridge/`。保留上游目录、子模块、示例和文档；上游仅增加必要接入点，不复制一套 SimCCL 或 Vidur。
+- 通用模板放 `simulation/configs/`，有来源的性能数据放 `simulation/profiles/`。可复用调度回归位于 `simulation/tests/scheduling/`，每轮输入和脚本快照随运行记录保存。
 - 不恢复已删除的旧实现、旧步骤编号或 outputs/work/artifacts 测试流程；不擅自提交、推送、清理历史或重置已有改动。
 
 ## 2. 每阶段的工作闭环
@@ -89,7 +89,7 @@ D/E 阶段新增通信或执行事件时，若引入新的同刻类别或推进�
 
 ## 7. 测试目录与状态维护
 
-所有自建测试脚本、输入、元信息、日志、结果及本次构建产物放 `simulation/tests/YYYY-MM-DD_HH-mm-ss/`，使用 Asia/Shanghai 实际启动时刻，不覆盖旧目录；冲突时增加微秒或采用下一可用时间。没有实际运行时不创建虚构的测试记录。
+可复用调度回归在 `simulation/tests/scheduling/` 版本化。每轮的脚本和输入快照、元信息、日志、结果及构建产物放 `simulation/tests/YYYY-MM-DD_HH-mm-ss/`，使用 Asia/Shanghai 实际启动时刻，不覆盖旧目录；冲突时增加微秒或采用下一可用时间。没有实际运行时不创建虚构的测试记录。
 
 验收数量、必须保存的字段和通过条件见 [验收要求](validation.md)。阶段状态只使用明确的“待实现 / 实现中 / 待验收 / 验收通过 / 需复验”，并附实际支持范围和证据。历史记录原样保留；后续改动使旧证据失效时标记需复验。
 

@@ -1,5 +1,7 @@
 # SimAI Environment Variables Reference
 
+> Historical reference for the upstream standalone ns-3 frontend. See [build options](build-options.md) for this checkout.
+
 > [中文版](../CN/configuration/env-variables.md)
 
 ## Simulation Environment Variables
@@ -27,26 +29,7 @@ These variables control the behavior of `SimAI_simulator` (ns3 mode).
 
 > **Warning**: Some older documentation (Tutorial.md) describes AS_SEND_LAT as "unit is us, default 6". This is inaccurate. The actual unit is **nanoseconds** as confirmed by code analysis and experiment.
 
-#### Quick Commands
-
-```bash
-# Prerequisites
-cd SimAI/ && ./scripts/build.sh -c ns3
-python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py --ro -g 8 -gt H20 -bw 200Gbps -nvbw 2400Gbps
-
-# Baseline (use send_lat_table)
-./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-
-# Override send latency (7200ns = Ring+LL+NVLINK table value)
-AS_SEND_LAT=7200 ./bin/SimAI_simulator -t 8 \
-  -w ./example/microAllReduce.txt \
-  -n ./Rail_Opti_SingleToR_8g_8gps_200Gbps_H20 \
-  -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
-```
-
-For full A/B experiment guide, see [Quick Start](../getting_started/quickstart.md#5-verify-as_send_lat-effect-ab-experiment).
+The legacy standalone ns-3 frontend reads `AS_SEND_LAT` in nanoseconds. The current standalone flowSim executable reads it in microseconds. For the request-level backends, use the [CLI configuration](../inference/interfaces.md).
 
 ## SimCCL Integration Variables
 

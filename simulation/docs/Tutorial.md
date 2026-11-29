@@ -1,3 +1,5 @@
+> This tutorial preserves upstream training, standalone ns-3 and physical simulation examples for reference. Use the [build guide](getting_started/installation.md) and [request-level quick start](getting_started/quickstart.md) for this checkout.
+
 # 🌟 Introduction
 
 SimAI is a comprehensive large-scale AI training simulation toolkit that provides three major simulation scenarios:
@@ -28,33 +30,9 @@ SimAI is a comprehensive large-scale AI training simulation toolkit that provide
 
 For additional functionalities of each component, please refer to [SimCCL](https://github.com/aliyun/SimCCL) and [ns-3-alibabacloud](https://github.com/aliyun/ns-3-alibabacloud).
 
-# 🛠️ Environment Setup
+# Upstream setup
 
-Under normal circumstances, running SimAI requires generating a Workload file using the [AICB](https://github.com/aliyun/aicb?tab=readme-ov-file#generate-workloads-for-simulation-simai) tool. To create a precise Workload, you may need to utilize the AIOB feature to determine the timing of various computational kernels, which necessitates a GPU environment. Therefore, we recommend executing the SimAI full-stack toolkit directly within the latest **NGC image**.
-
-> 💡 **Important Note**: SimAI-Simulation compilation requires removing ninja (which comes pre-installed in NGC images). You can remove it using:
-> ```bash
-> apt remove ninja-build && pip uninstall ninja
-> ```
-
-Build Instructions:
-
-```bash
-# Clone the repository
-$ git clone https://github.com/aliyun/SimAI.git
-$ cd ./SimAI/
-
-# Clone submodules
-$ git submodule update --init --recursive
-# Make sure to use the newest commit
-$ git submodule update --remote
-
-# Compile SimAI-Analytical
-$ ./scripts/build.sh -c analytical
-
-# Compile SimAI-Simulation (ns3)
-$ ./scripts/build.sh -c ns3
-```
+See the [upstream SimAI documentation](https://github.com/aliyun/SimAI) for the environment and build of these historical examples.
 
 # 🌐 SimAI-Analytical Usage
 ## 📝 Workload Generate
@@ -283,7 +261,6 @@ embedding_layer     -1 556000  ALLREDUCE   536870912      1       NONE 0        
 ### NVLS topo file && RUN
 ```bash
 cd SimAI
-./scripts/build.sh -c ns3
 python3 ./astra-sim-alibabacloud/inputs/topo/gen_Topo_Template.py --ro -g 32 -gt H100 -bw 400Gbps -nvbw 1360Gbps 
 AS_SEND_LAT=12 AS_NVLS_ENABLE=1 ./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt -n ./Rail_Opti_SingleToR_32g_8gps_400Gbps_H100 -c ./astra-sim-alibabacloud/inputs/config/SimAI.conf
 ```
@@ -336,30 +313,10 @@ AS_SEND_LAT=2 ./bin/SimAI_simulator -t 8 -w ./example/microAllReduce.txt -n ./Sp
 # SimAI-Physical Usage
 The current simulator is compatible with the ns3 discrete event simulator as the network backend, as well as the physical network backend for physical packet injection.
 
-## Compile
-SimAI-Phy currently uses the roceV2 protocol for traffic generation. The compilation process requires dependencies on libverbs related to the RDMA physical device, as well as the MPI program. Before compilation, please verify that your environment can successfully run the basic RDMA perfetest traffic generation tool and that it supports the related MPI program.
-```bash
-# Clone the repository
-$ git clone https://github.com/aliyun/SimAI.git
-$ cd ./SimAI/
+## Upstream build
 
-# Clone submodules
-$ git submodule update --init --recursive
-# Make sure to use the newest commit
-$ git submodule update --remote
+See the [upstream SimAI documentation](https://github.com/aliyun/SimAI) for the physical backend build and its dependencies.
 
-# Compile SimAI-Analytical
-$ ./scripts/build.sh -c analytical
-
-# Compile SimAI-Simulation (ns3)
-$ ./scripts/build.sh -c ns3
-
-# Compile SimAI-phynet (phynet)
-$ sudo yum install openmpi openmpi-devel
-$ export MPI_INCLUDE_PATH=/usr/include/openmpi-x86_64/ 
-$ export MPI_BIN_PATH=/usr/lib64/openmpi/bin/mpic++	
-$ ./scripts/build.sh -c phy
-```
 ## Workload Generate
 The workload required for SimAI-Phy physical traffic generation is the same as that for Sim-Simulation, and it is generated through AICB.
 
