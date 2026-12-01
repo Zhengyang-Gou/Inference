@@ -215,6 +215,28 @@ FS_API fs_status fs_ns3_flow_path(fs_engine* engine, uint64_t id, const uint32_t
 FS_API fs_status fs_ns3_kv_path(fs_engine* engine, uint32_t src, uint32_t dst, uint8_t reserve,
                          const uint32_t** nodes, size_t* count);
 
+typedef struct fs_ns3_path_totals {
+  uint32_t src;
+  uint32_t dst;
+  uint64_t ep_flows;
+  uint64_t ep_bytes;
+  uint64_t kv_flows;
+  uint64_t kv_bytes;
+} fs_ns3_path_totals;
+
+// Optional summary telemetry. Enable on a running engine before any submission.
+// This mode requires strictly increasing flow IDs and replaces flow_path().
+FS_API fs_status fs_ns3_enable_compact_path_stats(fs_engine* engine);
+
+// Consume completed paths in order. Earlier entries are credited on error.
+// FS_TRAFFIC_DEFAULT discards the paths without contributing to the counters.
+FS_API fs_status fs_ns3_collect_completed_paths(
+    fs_engine* engine, const uint64_t* ids, size_t count, uint32_t traffic_class);
+
+// Output is valid until the next read or until destroy.
+FS_API fs_status fs_ns3_compact_path_totals(
+    fs_engine* engine, const fs_ns3_path_totals** totals, size_t* count);
+
 FS_API fs_status fs_engine_set_ns3_config(fs_engine* engine, const fs_ns3_config* config);
 
 typedef enum fs_ns3_pg_scheduler {

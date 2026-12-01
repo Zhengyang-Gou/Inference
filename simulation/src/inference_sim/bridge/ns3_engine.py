@@ -23,6 +23,7 @@ NS3_CC_MODES: Mapping[str, int] = {
 NS3_PG_SCHEDULERS: Mapping[str, int] = {"sp": 0, "dwrr": 1}
 _DEFAULT_PG_WEIGHTS = (0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
 _MAX_TIME_NS = (1 << 63) - 1
+_PATH_CLASSES = {None: 0, "kv": 1, "ep": 2}
 
 
 @dataclass(frozen=True)
@@ -138,6 +139,17 @@ class _Ns3AckConfig(ctypes.Structure):
     _fields_ = [
         ("ack_coalesce_pkts", ctypes.c_uint32),
         ("reserved", ctypes.c_uint32),
+    ]
+
+
+class _PathTotals(ctypes.Structure):
+    _fields_ = [
+        ("src", ctypes.c_uint32),
+        ("dst", ctypes.c_uint32),
+        ("ep_flows", ctypes.c_uint64),
+        ("ep_bytes", ctypes.c_uint64),
+        ("kv_flows", ctypes.c_uint64),
+        ("kv_bytes", ctypes.c_uint64),
     ]
 
 
@@ -266,6 +278,49 @@ class Ns3PacketEngine(FlowEngine):
             self._handle, flow_id, ctypes.byref(self._path_nodes), ctypes.byref(self._path_count),
             ctypes.byref(self._start_ns)))
         return self._route(), self._start_ns.value
+
+    def enable_compact_path_stats(self) -> bool:
+        """Keep completed link totals using the native bridge when available."""
+        self._require_alive("fs_ns3_enable_compact_path_stats")
+        try:
+            enable = self._lib.fs_ns3_enable_compact_path_stats
+            collect = self._lib.fs_ns3_collect_completed_paths
+            read = self._lib.fs_ns3_compact_path_totals
+        except AttributeError:
+            return False
+        enable.argtypes = [ctypes.c_void_p]
+        enable.restype = ctypes.c_int
+        collect.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint64), ctypes.c_size_t, ctypes.c_uint32]
+        collect.restype = ctypes.c_int
+        read.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(_PathTotals)), ctypes.POINTER(ctypes.c_size_t)]
+        read.restype = ctypes.c_int
+        self._check("fs_ns3_enable_compact_path_stats", enable(self._handle))
+        self._collect_paths = collect
+        self._read_path_totals = read
+        self._path_ids = (ctypes.c_uint64 * 1)()
+        return True
+
+    def collect_completed_paths(self, flow_ids: Sequence[int], category: str | None) -> None:
+        operation = "fs_ns3_collect_completed_paths"
+        self._require_alive(operation)
+        count = len(flow_ids)
+        if count > len(self._path_ids):
+            self._path_ids = (ctypes.c_uint64 * (1 << (count - 1).bit_length()))()
+        for index, flow_id in enumerate(flow_ids):
+            self._path_ids[index] = flow_id
+        self._check(operation, self._collect_paths(
+            self._handle, self._path_ids, count, _PATH_CLASSES[category],
+        ))
+
+    def compact_path_totals(self) -> list[tuple[int, int, int, int, int, int]]:
+        operation = "fs_ns3_compact_path_totals"
+        self._require_alive(operation)
+        records = ctypes.POINTER(_PathTotals)()
+        count = ctypes.c_size_t()
+        self._check(operation, self._read_path_totals(self._handle, ctypes.byref(records), ctypes.byref(count)))
+        logical = self._logical_device
+        return [(logical[record.src], logical[record.dst], record.ep_flows, record.ep_bytes,
+                 record.kv_flows, record.kv_bytes) for record in records[:count.value]]
 
     def kv_path(self, src: int, dst: int, *, reserve: bool = False) -> tuple[int, ...]:
         self._require_alive("fs_ns3_kv_path")

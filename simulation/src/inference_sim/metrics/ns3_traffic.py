@@ -68,6 +68,7 @@ class CompactPacketTraffic(PacketTraffic):
         self.next_sample_ns = 0
         self.flows = Counter()
         self.links = defaultdict(Counter)
+        self.native_paths = self.engine.enable_compact_path_stats()
         planes = ("ep", "kv") if self.engine.kv_isolated_plane else ("shared",)
         self.samples = {(plane, src, dst): [0, 0, 0] for src, dst in self.fabric.links
                         if "/nic" in src or "/nic" in dst for plane in planes}
@@ -75,17 +76,23 @@ class CompactPacketTraffic(PacketTraffic):
 
     def _record(self, op):
         kind = "kv" if op.kv else op.op
-        if kind not in ("ep_dispatch", "ep_combine", "kv"):
-            return
+        tracked = kind in ("ep_dispatch", "ep_combine", "kv")
         category = "kv" if op.kv else "ep"
+        if self.native_paths:
+            self.engine.collect_completed_paths(
+                [flow.global_flow for flow in op.flows], category if tracked else None,
+            )
+        if not tracked:
+            return
         self.completed_operations += 1
         self.flows[kind] += len(op.flows)
-        for flow in op.flows:
-            plane, hops, _ = self.route(flow, op.kv)
-            for src, dst in hops:
-                counts = self.links[plane, src, dst]
-                counts[f"{category}_flows"] += 1
-                counts[f"{category}_path_bytes"] += flow.bytes
+        if not self.native_paths:
+            for flow in op.flows:
+                plane, hops, _ = self.route(flow, op.kv)
+                for src, dst in hops:
+                    counts = self.links[plane, src, dst]
+                    counts[f"{category}_flows"] += 1
+                    counts[f"{category}_path_bytes"] += flow.bytes
         if op.finish_ns >= self.next_sample_ns:
             self.next_sample_ns = op.finish_ns + 25_000_000
             devices = self.fabric.devices
@@ -104,6 +111,18 @@ class CompactPacketTraffic(PacketTraffic):
             pending.replace(self.progress)
 
     def to_document(self, duration_ns):
+        if self.native_paths:
+            names = self.fabric.names
+            isolated = self.engine.kv_isolated_plane
+            for src, dst, ep_count, ep_bytes, kv_count, kv_bytes in self.engine.compact_path_totals():
+                if ep_count:
+                    counts = self.links["ep" if isolated else "shared", names[src], names[dst]]
+                    counts["ep_flows"] = ep_count
+                    counts["ep_path_bytes"] = ep_bytes
+                if kv_count:
+                    counts = self.links["kv" if isolated else "shared", names[src], names[dst]]
+                    counts["kv_flows"] = kv_count
+                    counts["kv_path_bytes"] = kv_bytes
         records = []
         for key in sorted(self.samples.keys() | self.links.keys()):
             plane, src, dst = key

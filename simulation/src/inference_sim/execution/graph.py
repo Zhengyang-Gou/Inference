@@ -405,13 +405,20 @@ def build_layer_plan(
                                         ns=emb_ns, attention_rank=rank))
                 embedding_dep[rank] = (emb_id,)
 
+    moe_layers = frozenset(model.moe.layers) if ep_size > 1 else frozenset()
+    routing_sources = sorted(by_rank.items()) if members else ((batch.attention_rank, (batch,)),)
+    # Auxiliary profile costs depend on the rank's token count, not the layer.
+    moe_aux_costs = {
+        rank: (profile.aux_op_ns("post_norm_and_router", tokens),
+               profile.aux_op_ns("ep_combine_post", tokens))
+        for rank, tokens in rank_tokens.items()
+    } if moe_layers.intersection(ordered) else {}
     for layer in ordered:
-        is_moe = ep_size > 1 and layer in model.moe.layers
+        is_moe = layer in moe_layers
         compute_routes = []
         comm_routes = []
         if is_moe:
-            sources = by_rank if members else {batch.attention_rank: [batch]}
-            for rank, items in sorted(sources.items()):
+            for rank, items in routing_sources:
                 comp_rows = []
                 comm_rows = []
                 for item in items:
@@ -458,7 +465,7 @@ def build_layer_plan(
                 # (so layer-ready KV transfer triggers immediately on ATTENTION end).
                 router_ids = []
                 for rank, attention_id in zip(attention_cost.keys(), attention_ids):
-                    router_ns = profile.aux_op_ns("post_norm_and_router", rank_tokens[rank])
+                    router_ns = moe_aux_costs[rank][0]
                     if router_ns > 0:
                         router_id = f"{prefix}/l{layer}/moe_router"
                         if rank is not None:
@@ -514,7 +521,7 @@ def build_layer_plan(
                 # Top-k weighted reduction + residual add on each populated rank after EP combine.
                 post_ids = []
                 for rank in attention_cost.keys():
-                    post_ns = profile.aux_op_ns("ep_combine_post", rank_tokens[rank])
+                    post_ns = moe_aux_costs[rank][1]
                     if post_ns > 0:
                         post_id = f"{prefix}/l{layer}/moe_combine_post"
                         if rank is not None:

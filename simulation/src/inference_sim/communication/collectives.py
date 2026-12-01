@@ -752,7 +752,8 @@ class CommunicationManager:
             self.violations.append(f"flow {global_flow} is not bound to an operation")
             return
         operation.completed += 1
-        if operation.completed > operation.expected:
+        expected = len(operation.flows)
+        if operation.completed > expected:
             self.violations.append(f"operation {operation.id} completed too many flows")
             return
         if operation.plan.edges:
@@ -761,7 +762,7 @@ class CommunicationManager:
                 event_class=EventClass.DECIDE,
                 callback=lambda: self._submit_ready(operation),
             )
-        if operation.completed == operation.expected:
+        if operation.completed == expected:
             operation.state = "done"
             operation.finish_ns = finish_ns
             if self.clock.log is not None:

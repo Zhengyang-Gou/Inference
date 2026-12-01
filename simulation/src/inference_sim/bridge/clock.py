@@ -294,14 +294,16 @@ class UnifiedClock:
 
     def _on_flow_completed_batch(self, batch: list[tuple[int, int]]) -> None:
         current = self._last_time
-        valid: list[tuple[int, int]] = []
-        for flow_number, finish_ns in batch:
+        valid = batch
+        for index, (flow_number, finish_ns) in enumerate(batch):
             if finish_ns < current:
+                if valid is batch:
+                    valid = batch[:index]
                 self.violations.append(
                     f"completion for flow {flow_number} at {finish_ns} is older than clock {current}"
                 )
-            else:
-                valid.append((flow_number, finish_ns))
+            elif valid is not batch:
+                valid.append(batch[index])
         if not valid:
             return
         first_seq = self._seq + 1

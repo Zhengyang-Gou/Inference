@@ -601,6 +601,8 @@ class FixedBindingPipeline:
             catalog.end_read(source.id)
             if record.terminal:
                 self._release_source(record, source, "request ended")
+                if not source.reads:
+                    self._kv_by_layer.pop(key)
                 continue
 
             if self.kv_after_prefill:
@@ -706,6 +708,7 @@ class FixedBindingPipeline:
         )
         self._release_decode_kv(record)
         self._release_prefill_kv(record)
+        self._forget_request_kv(record)
         self._on_request_finished(record, now_ns)
 
     def _grow_decode_kv(self, record: RequestRecord, decode: InstanceRuntime, now_ns: int) -> bool:
@@ -789,6 +792,21 @@ class FixedBindingPipeline:
         decode = self._decode_tx.get(record.id)
         if decode is not None and decode.state == "open":
             decode.rollback()
+        self._forget_request_kv(record)
+
+    def _forget_request_kv(self, record: RequestRecord) -> None:
+        # Terminal requests can still have source blocks pinned by submitted reads.
+        # The last completion removes those source entries.
+        self._pending_kv_bytes.pop(record.id, None)
+        prefill = self._prefill_tx.pop(record.id, None)
+        if prefill is not None:
+            for obj in prefill.objects:
+                if not obj.reads:
+                    self._kv_by_layer.pop((record.id, obj.layer, obj.shard))
+        decode = self._decode_tx.pop(record.id, None)
+        if decode is not None:
+            for obj in decode.objects:
+                self._decode_objects.pop((record.id, obj.layer, obj.shard))
 
     def _expire(self, record: RequestRecord, deadline_ns: int) -> None:
         if record.terminal:

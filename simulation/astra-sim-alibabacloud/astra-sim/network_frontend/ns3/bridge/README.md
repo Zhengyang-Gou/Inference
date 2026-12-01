@@ -1,6 +1,6 @@
 # ns-3 包级在线桥接
 
-`libns3_bridge.so` 在进程内运行锁定版本的 ns-3 Qbb/RDMA 栈。`api.h` 提供 ABI v1 的 27 个动态导出符号，包括包级配置入口 `fs_engine_set_ns3_config`、`fs_engine_set_ns3_pg_config` 、`fs_engine_set_ns3_ack_config` 和 `fs_engine_set_ns3_intranode_switches`、`fs_engine_step_until_ns_batch` 以及读取实际路径的 `fs_ns3_flow_path`、`fs_ns3_kv_path`。一个进程同时持有一个引擎，调用由同一线程串行执行。
+`libns3_bridge.so` 在进程内运行锁定版本的 ns-3 Qbb/RDMA 栈。`api.h` 提供 ABI v1 的动态导出符号，包括包级配置入口 `fs_engine_set_ns3_config`、`fs_engine_set_ns3_pg_config` 、`fs_engine_set_ns3_ack_config` 和 `fs_engine_set_ns3_intranode_switches`、`fs_engine_step_until_ns_batch` 以及读取实际路径的 `fs_ns3_flow_path`、`fs_ns3_kv_path`。一个进程同时持有一个引擎，调用由同一线程串行执行。
 
 ## 构建
 
@@ -57,6 +57,8 @@ C 调用方在启动前可用 `fs_engine_set_ns3_pg_config` 设置 `FS_NS3_PG_SC
 ## 链路观测
 
 `bandwidth_milli_bytes_per_ns` 为端口线速，400 Gbps 对应 50000，`latency_ns` 为该方向传播时延。`share_milli_bytes_per_ns` 在端口正在发送时等于线速。GPU 端口报告在该端口发送的活跃 QP 数和 `GetBytesLeft()` 载荷字节。交换机端口报告 MMU 中的包字节数，按包的 KV 标记区分两类积压。GPU 的累计 KV 字节是提交载荷，交换机的累计 KV 字节是入队包字节。单条和批量读取均为只读快照。
+
+`--summary-only` 在支持摘要路径统计的共享库上启用 `fs_ns3_enable_compact_path_stats`。每个通信操作完成时，`fs_ns3_collect_completed_paths` 按实际有向路径累计 EP 和 KV 载荷字节，并释放已统计的路径记录。流 ID 由请求运行时按递增顺序分配。完整遥测使用原有逐流路径接口，旧共享库继续使用 Python 汇总。网卡发送状态仍按相同的仿真时刻采样。
 
 ## Python 入口
 

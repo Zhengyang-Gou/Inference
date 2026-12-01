@@ -501,6 +501,11 @@ struct RouteRecord {
   uint64_t start_ns;
 };
 
+struct CompactRoute {
+  const std::vector<uint32_t>* nodes;
+  uint64_t bytes;
+};
+
 struct Snapshot {
   fs_link_observation link{};
   fs_kv_link_observation kv{};
@@ -712,7 +717,14 @@ struct fs_engine {
             FS_ERR_ARGUMENT, "ns-3 ack_coalesce_pkts must be in [1, 64] and reserved must be zero");
     ack_coalesce_pkts_ = value.ack_coalesce_pkts;
   }
+  void EnableCompactPathStats() {
+    Require(stats_.submitted == 0, FS_ERR_STATE, "compact path stats must be enabled before submission");
+    compact_path_stats_ = true;
+  }
+  void CollectCompletedPaths(const uint64_t* ids, size_t count, uint32_t traffic_class);
+  const std::vector<fs_ns3_path_totals>& CompactPathTotals();
   const RouteRecord& Record(uint64_t id) const {
+    Require(!compact_path_stats_, FS_ERR_STATE, "individual paths are not retained in compact mode");
     auto it = submitted_.find(id);
     Require(it != submitted_.end(), FS_ERR_ARGUMENT, "unknown flow ID");
     return it->second;
@@ -750,6 +762,8 @@ struct fs_engine {
   void OnFlowFinished(uint64_t flow_id);
   void SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class);
   void SubmitPacket(const fs_flow_spec& flow, uint32_t traffic_class, uint16_t pg, bool is_kv);
+  void RememberRoute(const fs_flow_spec& flow, const std::vector<uint32_t>& path);
+  void ForgetRoute(uint64_t flow_id);
   std::vector<uint32_t> DataPath(uint32_t src, uint32_t dst, uint16_t pg, uint16_t sport);
   void StartSegment(uint64_t flow_id);
   void OnSegmentFinished(uint64_t flow_id);
@@ -775,6 +789,11 @@ struct fs_engine {
   std::map<LinkKey, uint32_t> neighbor_;  // (node, output interface) -> peer
   std::set<std::vector<uint32_t>> paths_;
   std::unordered_map<uint64_t, RouteRecord> submitted_;
+  bool compact_path_stats_ = false;
+  uint64_t compact_last_id_ = 0;
+  std::unordered_map<uint64_t, CompactRoute> compact_routes_;
+  std::map<LinkKey, fs_ns3_path_totals> path_totals_;
+  std::vector<fs_ns3_path_totals> path_totals_output_;
   std::unordered_map<uint64_t, ActiveFlow> active_;
   fs_engine_stats stats_{};
   bool batch_ = false;
@@ -1205,13 +1224,71 @@ void fs_engine::Submit(const fs_flow_spec& flow, uint32_t traffic_class) {
   }
 }
 
+void fs_engine::RememberRoute(const fs_flow_spec& flow, const std::vector<uint32_t>& path) {
+  if (compact_path_stats_) {
+    compact_routes_.emplace(flow.flow_id, CompactRoute{&path, flow.bytes});
+  } else {
+    submitted_.emplace(flow.flow_id, RouteRecord{&path, Now()});
+  }
+}
+
+void fs_engine::ForgetRoute(uint64_t flow_id) {
+  if (compact_path_stats_) {
+    compact_routes_.erase(flow_id);
+  } else {
+    submitted_.erase(flow_id);
+  }
+}
+
+void fs_engine::CollectCompletedPaths(const uint64_t* ids, size_t count, uint32_t traffic_class) {
+  Require(compact_path_stats_, FS_ERR_STATE, "compact path stats are disabled");
+  Require(traffic_class <= FS_TRAFFIC_EP, FS_ERR_ARGUMENT, "invalid path accounting class");
+  for (size_t i = 0; i < count; ++i) {
+    const auto id = ids[i];
+    const auto route = compact_routes_.find(id);
+    Require(route != compact_routes_.end() && !active_.count(id), FS_ERR_ARGUMENT,
+            "path is unknown, active, or already collected");
+    if (traffic_class != FS_TRAFFIC_DEFAULT) {
+      const auto& nodes = *route->second.nodes;
+      for (size_t hop = 1; hop < nodes.size(); ++hop) {
+        const auto src = nodes[hop - 1];
+        const auto dst = nodes[hop];
+        auto& totals = path_totals_.try_emplace({src, dst}, fs_ns3_path_totals{src, dst, 0, 0, 0, 0})
+                           .first->second;
+        if (traffic_class == FS_TRAFFIC_KV) {
+          ++totals.kv_flows;
+          totals.kv_bytes += route->second.bytes;
+        } else {
+          ++totals.ep_flows;
+          totals.ep_bytes += route->second.bytes;
+        }
+      }
+    }
+    compact_routes_.erase(route);
+  }
+}
+
+const std::vector<fs_ns3_path_totals>& fs_engine::CompactPathTotals() {
+  Require(compact_path_stats_, FS_ERR_STATE, "compact path stats are disabled");
+  path_totals_output_.clear();
+  path_totals_output_.reserve(path_totals_.size());
+  for (const auto& entry : path_totals_) {
+    path_totals_output_.push_back(entry.second);
+  }
+  return path_totals_output_;
+}
+
 void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
   const auto [flow_id, src, dst, bytes, tag, reserved] = flow;
   Require(flow_id != 0 && src < config.npu_count && dst < config.npu_count &&
               reserved == 0,
           FS_ERR_ARGUMENT, "invalid flow ID, endpoints, byte count, or reserved field");
   Require(bytes <= kMaxFlowBytes, FS_ERR_OVERFLOW, "flow exceeds the ABI v1 byte limit");
-  if (submitted_.count(flow_id)) {
+  if (compact_path_stats_ && flow_id <= compact_last_id_) {
+    ++stats_.duplicate_flow_attempts;
+    throw BridgeError{FS_ERR_DUPLICATE_FLOW, "compact path stats require increasing flow IDs"};
+  }
+  if (!compact_path_stats_ && submitted_.count(flow_id)) {
     ++stats_.duplicate_flow_attempts;
     throw BridgeError{FS_ERR_DUPLICATE_FLOW, "flow ID has already been submitted"};
   }
@@ -1225,6 +1302,7 @@ void fs_engine::SubmitOne(const fs_flow_spec& flow, uint32_t traffic_class) {
   } else {
     SubmitPacket(flow, traffic_class, pg, is_kv);
   }
+  if (compact_path_stats_) compact_last_id_ = flow_id;
   ++stats_.submitted;
   stats_.bytes_submitted += bytes;
 }
@@ -1238,7 +1316,7 @@ void fs_engine::SubmitIntranode(const fs_flow_spec& flow, const IntraNodeRoute& 
   AddTime(now, propagation);
   const auto id = flow.flow_id;
 
-  submitted_.emplace(id, RouteRecord{route.path, now});
+  RememberRoute(flow, *route.path);
   try {
     auto& info = active_.emplace(id, ActiveFlow{flow.src, flow.dst, is_kv, 0, nullptr, 0}).first->second;
     info.is_intranode = true;
@@ -1256,7 +1334,7 @@ void fs_engine::SubmitIntranode(const fs_flow_spec& flow, const IntraNodeRoute& 
   } catch (...) {
     domain.pending_flows.erase(id);
     active_.erase(id);
-    submitted_.erase(id);
+    ForgetRoute(id);
     throw;
   }
   if (is_kv) {
@@ -1352,7 +1430,7 @@ void fs_engine::SubmitPacket(const fs_flow_spec& flow, uint32_t traffic_class, u
   bool touched_native = false;
   try {
     const auto& path = *paths_.insert(DataPath(src, dst, pg, sport)).first;
-    submitted_.emplace(flow_id, RouteRecord{&path, Now()});
+    RememberRoute(flow, path);
     auto& info = active_.emplace(flow_id, ActiveFlow{src, dst, is_kv, sport, nullptr, pg}).first->second;
     if (src == dst || !bytes) {
       uint64_t latency = 0;
@@ -1382,7 +1460,7 @@ void fs_engine::SubmitPacket(const fs_flow_spec& flow, uint32_t traffic_class, u
       flow->second.UnlinkPort();
       active_.erase(flow);
     }
-    submitted_.erase(flow_id);
+    ForgetRoute(flow_id);
     failed = touched_native;
     throw;
   }
@@ -1693,6 +1771,28 @@ fs_status fs_ns3_kv_path(fs_engine* engine, uint32_t src, uint32_t dst, uint8_t 
     const auto& route = Engine(engine, EngineState::Running).KvPath(src, dst, reserve);
     *nodes = route.data();
     *count = route.size();
+  });
+}
+
+fs_status fs_ns3_enable_compact_path_stats(fs_engine* engine) {
+  return Api([&] { Engine(engine, EngineState::Running).EnableCompactPathStats(); });
+}
+
+fs_status fs_ns3_collect_completed_paths(
+    fs_engine* engine, const uint64_t* ids, size_t count, uint32_t traffic_class) {
+  return Api([&] {
+    Require(!count || ids, FS_ERR_ARGUMENT, "flow IDs are required");
+    Engine(engine, EngineState::Running).CollectCompletedPaths(ids, count, traffic_class);
+  });
+}
+
+fs_status fs_ns3_compact_path_totals(
+    fs_engine* engine, const fs_ns3_path_totals** totals, size_t* count) {
+  return Api([&] {
+    Require(totals && count, FS_ERR_ARGUMENT, "path totals outputs are required");
+    const auto& records = Engine(engine, EngineState::Running).CompactPathTotals();
+    *totals = records.data();
+    *count = records.size();
   });
 }
 

@@ -216,6 +216,7 @@ class StageExecutor:
         self.tp_size = tp_size
         self.tp_group = tp_group
         self.overlap = overlap
+        self._record_events = clock.collect_details or clock.log is not None
 
         self._ready: list[tuple[int, _Node]] = []
         self._successors: dict[str, list[_Node]] = {}
@@ -428,22 +429,19 @@ class StageExecutor:
         segment = node.segment
         node.start_ns = now
         node.state = "running"
-        deps_end = [self._nodes[dep].end_ns or 0 for dep in segment.deps]
-        wait_ns = now - max(deps_end) if deps_end else now
-
-        run = SegmentRun(
-            segment_id=segment.id,
-            batch=self._plan_of(node).batch.id,
-            kind=segment.kind.value,
-            layer=segment.layer,
-            deps=segment.deps,
-            start_ns=now,
-            end_ns=now,
-            wait_ns=wait_ns,
-        )
-        node.run = run
         if self.clock.collect_details:
-            self._runs.append(run)
+            deps_end = max((self._nodes[dep].end_ns or 0 for dep in segment.deps), default=0)
+            node.run = SegmentRun(
+                segment_id=segment.id,
+                batch=self._plan_of(node).batch.id,
+                kind=segment.kind.value,
+                layer=segment.layer,
+                deps=segment.deps,
+                start_ns=now,
+                end_ns=now,
+                wait_ns=now - deps_end,
+            )
+            self._runs.append(node.run)
 
         if segment.kind is SegmentKind.LAYER_JOIN:
             self.clock.schedule_at(now, event_class=EventClass.SETTLE,
@@ -454,20 +452,25 @@ class StageExecutor:
             self._busy_ranks.update(node.compute_ranks)
             end = now + segment.ns
             node.end_ns = None
-            self.clock.schedule_at(
-                end,
-                EventKind.COMPUTE_COMPLETE,
-                batch=batch_id(self._plan_of(node).batch.id),
-                payload={
-                    "batch": self._plan_of(node).batch.id,
-                    "segment": segment.id,
-                    "kind": segment.kind.value,
-                    "layer": segment.layer,
-                    "tokens": self._plan_of(node).batch.tokens,
-                    "compute_ns": segment.ns,
-                },
-                callback=lambda: self._finish_compute(node),
-            )
+            if self._record_events:
+                batch = self._plan_of(node).batch
+                self.clock.schedule_at(
+                    end,
+                    EventKind.COMPUTE_COMPLETE,
+                    batch=batch_id(batch.id),
+                    payload={
+                        "batch": batch.id,
+                        "segment": segment.id,
+                        "kind": segment.kind.value,
+                        "layer": segment.layer,
+                        "tokens": batch.tokens,
+                        "compute_ns": segment.ns,
+                    },
+                    callback=lambda: self._finish_compute(node),
+                )
+            else:
+                self.clock.schedule_at(end, EventKind.COMPUTE_COMPLETE,
+                                       callback=lambda: self._finish_compute(node))
             return
 
         if segment.kind is SegmentKind.COLLECTIVE:
@@ -506,7 +509,8 @@ class StageExecutor:
                 ]
             )
 
-        run.operation = node.operation
+        if node.run is not None:
+            node.run.operation = node.operation
 
     def _plan_of(self, node: _Node) -> ExecutionPlan:
         return self._plans[node.plan_index]
@@ -522,9 +526,9 @@ class StageExecutor:
         now = self.clock.now_ns()
         node.state = "done"
         node.end_ns = now
-        assert node.run is not None
-        node.run.end_ns = now
-        node.run.compute_ns = node.segment.ns
+        if node.run is not None:
+            node.run.end_ns = now
+            node.run.compute_ns = node.segment.ns
         self._busy_ranks.difference_update(node.compute_ranks)
         if node.segment.kind is SegmentKind.ATTENTION:
             plan = self._plan_of(node)
@@ -546,18 +550,21 @@ class StageExecutor:
         if plan.layer_terminal.get(node.segment.layer) != node.segment.id:
             return
         now = self.clock.now_ns()
-        self.clock.schedule_at(
-            now,
-            EventKind.LAYER_READY,
-            layer=layer_id(f"{plan.instance}/s{plan.stage}/l{node.segment.layer}"),
-            batch=batch_id(plan.batch.id),
-            payload={
-                "batch": plan.batch.id,
-                "layer": node.segment.layer,
-                "stage": plan.stage,
-                "terminal": node.segment.id,
-            },
-        )
+        if self._record_events:
+            self.clock.schedule_at(
+                now,
+                EventKind.LAYER_READY,
+                layer=layer_id(f"{plan.instance}/s{plan.stage}/l{node.segment.layer}"),
+                batch=batch_id(plan.batch.id),
+                payload={
+                    "batch": plan.batch.id,
+                    "layer": node.segment.layer,
+                    "stage": plan.stage,
+                    "terminal": node.segment.id,
+                },
+            )
+        else:
+            self.clock.schedule_at(now, EventKind.LAYER_READY)
         if self.clock.collect_details:
             self._layers.append(
                 LayerReady(
