@@ -257,6 +257,7 @@ class FixedBindingPipeline:
                 spec.deadline_ns,
                 payload={"deadline_ns": spec.deadline_ns},
                 callback=lambda: self._expire(record, spec.deadline_ns),
+                cancel_if=lambda: record.terminal,
             )
 
     # ------------------------------------------------------------------ #

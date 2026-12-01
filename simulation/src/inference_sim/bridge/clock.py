@@ -55,6 +55,7 @@ class PyEvent:
     batch: Identity | None = None
     layer: Identity | None = None
     kv_block: Identity | None = None
+    cancel_if: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,7 +147,9 @@ class UnifiedClock:
         layer: Identity | None = None,
         kv_block: Identity | None = None,
         now_hint: int | None = None,
+        cancel_if: Callable[[], bool] | None = None,
     ) -> PyEvent:
+        """Queue an event, with an optional predicate that voids it before execution."""
         if type(time_ns) is not int or time_ns < 0 or time_ns > _MAX_TIME_NS:
             if not isinstance(time_ns, int) or isinstance(time_ns, bool) or not 0 <= time_ns <= _MAX_TIME_NS:
                 raise SimulationError(
@@ -200,6 +203,7 @@ class UnifiedClock:
             batch=batch,
             layer=layer,
             kv_block=kv_block,
+            cancel_if=cancel_if,
         )
         heapq.heappush(self._heap, (time_ns, int(event_class), seq, event))
         return event
@@ -332,7 +336,13 @@ class UnifiedClock:
     # ------------------------------------------------------------------ #
 
     def _peek_python_ns(self) -> int | None:
-        return self._heap[0][0] if self._heap else None
+        heap = self._heap
+        while heap:
+            time_ns, _, _, event = heap[0]
+            if event.cancel_if is None or not event.cancel_if():
+                return time_ns
+            heapq.heappop(heap)
+        return None
 
     def _execute(self, event: PyEvent) -> dict | None:
         if event.kind is not None and self.log is not None:
@@ -374,7 +384,6 @@ class UnifiedClock:
         tick_guard = self._tick_guard
         engine = self.engine
         advance_network = self._advance_network
-        collect_details = self.collect_details
 
         while True:
             next_network = engine.next_event_ns()
@@ -382,9 +391,10 @@ class UnifiedClock:
                 advance_network(time_ns)
                 next_network = engine.next_event_ns()
 
+            python_due = self._peek_python_ns() == time_ns
             if batches:
                 batch_seq = batches[0][0]
-                if heap and heap[0][0] == time_ns and heap[0][1] == _SETTLE_CLASS and heap[0][2] < batch_seq:
+                if python_due and heap[0][1] == _SETTLE_CLASS and heap[0][2] < batch_seq:
                     event = heapq.heappop(heap)[3]
                     tick_guard.observe(time_ns)
                     detail = self._execute(event)
@@ -398,7 +408,7 @@ class UnifiedClock:
                         hook(flow_number, finish_ns)
                 continue
 
-            if not heap or heap[0][0] != time_ns:
+            if not python_due:
                 if next_network == time_ns:
                     continue
                 return tuple(processed), next_network
@@ -410,8 +420,7 @@ class UnifiedClock:
 
     def step(self, *, _limit_ns: int = _MAX_TIME_NS) -> StepRecord | bool | None:
         """Advance to the next instant and process both sides; None when idle."""
-        heap = self._heap
-        next_python = heap[0][0] if heap else None
+        next_python = self._peek_python_ns()
         next_network = self.engine.next_event_ns()
         if next_python is None and next_network is None:
             return None
@@ -524,7 +533,7 @@ class UnifiedClock:
                     code=ErrorCode.CONTRACT_CAUSAL_LOOP,
                     path="clock.run",
                     message="step budget exhausted before the queues drained",
-                    detail=f"max_steps={max_steps}, pending python={len(self._heap)}",
+                    detail=f"max_steps={max_steps}, pending python={self.pending_python}",
                 )
             ]
         )
@@ -582,7 +591,7 @@ class UnifiedClock:
 
     @property
     def pending_python(self) -> int:
-        return len(self._heap)
+        return sum(event.cancel_if is None or not event.cancel_if() for _, _, _, event in self._heap)
 
     def now_ns(self) -> int:
         return self.engine.now_ns() if self._tick_time is None else self._tick_time

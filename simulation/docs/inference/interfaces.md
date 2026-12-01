@@ -6,6 +6,8 @@
 
 `config_snapshot.json` 记录生效参数，`run_summary.json` 记录请求与 `slo_goodput`。启用宏观绑定或 KV 调度时，`results/scheduling_summary.json` 记录准入、暂缓、端点门控和优先级统计。完整参数以 `python -m inference_sim run --help` 为准。[快速开始](../CN/getting_started/quickstart.md) · [调度回归](../../tests/README.md) · [阶段验收记录](acceptance_log.md)
 
+`slo_goodput.full` 的窗口从仿真时间 0 开始，截止于有效仿真事件（含已提交网络流）全部结算的时刻，且至少覆盖最后一个请求的到达时刻。已结束请求的超时定时器不推进时钟。`slo_goodput.steady` 使用配置指定的固定窗口。
+
 下文延续早期阶段的接口和事件契约，阶段演进以验收记录为准。
 
 ## 1. 单位与数值域

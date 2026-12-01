@@ -75,6 +75,9 @@ def build_cases(inputs):
         net = NS3_OPTIONS if backend == "ns3" else ()
         for binding, scenario in (("fixed", fixed), ("rank_round_robin", round_robin)):
             cases[f"{backend}_{binding}"] = Case(scenario, backend, ("--full-telemetry", *net), 5)
+        cases[f"{backend}_finished_before_deadline"] = Case(
+            round_robin, backend, ("--full-telemetry", "--request-timeout-ns", "120000000000", *net), 5,
+        )
         for binding in ("least_loaded", "window_joint"):
             for gate in ("ready", "edf", "p_ffls"):
                 cases[f"{backend}_{binding}_{gate}"] = Case(
@@ -84,7 +87,7 @@ def build_cases(inputs):
 
     cases["oom_page"] = Case(
         stage_m(inputs / "oom_page", [(0, 64, 3, None)], fixed=True, decode_tokens=64),
-        "flowsim", ("--decode-reserve-mode", "dynamic_paged"), 0, 4,
+        "flowsim", ("--decode-reserve-mode", "dynamic_paged", "--request-timeout-ns", "120000000000"), 0, 4,
     )
     # Exercise all three PGs with the current closed-loop bandwidth estimate.
     cases["micro_tiers"] = Case(
@@ -142,6 +145,11 @@ def validate(name, case, output, log, exit_code):
     scheduling = read_json(sched_path) if sched_path.is_file() else {}
     if "--binding-mode" in case.options or "--kv-gate-mode" in case.options:
         require(scheduling, "scheduling summary missing")
+    if name.endswith("_finished_before_deadline") or name == "oom_page":
+        last_finish_ns = max(request["finish_ns"] for request in summary["requests_detail"])
+        full = summary["slo_goodput"]["full"]
+        require(full["end_ns"] == summary["simulated_time_ns"] == last_finish_ns,
+                "a terminal request deadline extended the run or Goodput window")
     if name == "oom_page":
         require(summary["slo_goodput"]["full"]["oom_events"] == 1 and summary["tokens"] == 1,
                 "expected one OOM after the first token")
@@ -153,6 +161,11 @@ def validate(name, case, output, log, exit_code):
     elif name == "gate_timeout":
         require(summary["cancelled_or_timed_out"] == ["r0"] and not summary.get("oom_diagnostics"),
                 "expected a timeout without an OOM")
+        request, = summary["requests_detail"]
+        require(request["state"] == "timed_out" and request["finish_ns"] == 4_000_000,
+                "the live request did not expire at its deadline")
+        require(summary["slo_goodput"]["full"]["end_ns"] == summary["simulated_time_ns"] > request["finish_ns"],
+                "the run ended before the in-flight network events settled")
     elif name == "class_fair":
         require("ns-3 DWRR" in log.read_text(encoding="utf-8") and scheduling["gate_blocks"] == 0,
                 "expected DWRR with endpoint gating disabled")

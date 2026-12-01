@@ -4,7 +4,10 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import MagicMock, Mock, patch
 
+from inference_sim import __main__ as cli
+from inference_sim.bridge import UnifiedClock
 from inference_sim.cluster import build_layout
 from inference_sim.config import load_scenario
 from inference_sim.contracts import ErrorCode, SimulationError
@@ -48,6 +51,59 @@ class Clock:
             self.time, _, callback = heapq.heappop(self.events)
             callback()
         self.time = now
+
+
+class ClockTests(unittest.TestCase):
+    def test_cancelled_events_do_not_advance_the_clock(self):
+        engine = SimpleNamespace(time=0, next_event_ns=lambda: None, set_completion_sink=Mock())
+        engine.now_ns = lambda: engine.time
+        engine.advance_to_ns = lambda when: setattr(engine, "time", when)
+        clock = UnifiedClock(engine, collect_details=False)
+        finished = False
+        observed = []
+
+        def finish():
+            nonlocal finished
+            finished = True
+
+        clock.schedule_at(5, callback=finish)
+        for when in (5, 10):
+            clock.schedule_at(when, callback=lambda: self.fail("cancelled callback ran"),
+                              cancel_if=lambda: finished)
+        clock.schedule_at(7, callback=lambda: observed.append(clock.now_ns()))
+        clock.run_until_ns(6)
+        self.assertEqual(clock.now_ns(), 6)
+        self.assertEqual(clock.pending_python, 1)
+        clock.drain()
+        self.assertEqual(observed, [7])
+        self.assertEqual(clock.now_ns(), 7)
+        self.assertEqual(clock.pending_python, 0)
+
+
+class CliLifecycleTests(unittest.TestCase):
+    def test_setup_failure_closes_manager_then_engine(self):
+        args = cli.build_parser().parse_args([
+            "run", "--scenario", str(scenario), "--run-dir", str(sim),
+            "--build-dir", str(sim), "--network-backend", "ns3",
+        ])
+        engine = MagicMock()
+        engine.__enter__.return_value = engine
+        manager = Mock()
+        cleanup = Mock()
+        cleanup.attach_mock(manager.close, "close_manager")
+        cleanup.attach_mock(engine.__exit__, "close_engine")
+        with (
+            patch.object(Path, "mkdir"),
+            patch.object(cli, "load_ns3_library", return_value=Path("ns3")),
+            patch.object(cli, "load_planner_library", return_value=Path("planner")),
+            patch.object(cli, "Ns3PacketEngine", return_value=engine),
+            patch.object(cli, "CommunicationManager", return_value=manager),
+            patch.object(cli, "MemoryLedger", side_effect=RuntimeError("setup failure")),
+            self.assertRaisesRegex(RuntimeError, "setup failure"),
+        ):
+            cli.run(args)
+
+        self.assertEqual([call[0] for call in cleanup.mock_calls], ["close_manager", "close_engine"])
 
 
 class MicroTests(unittest.TestCase):

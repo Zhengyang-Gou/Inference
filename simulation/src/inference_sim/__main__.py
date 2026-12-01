@@ -10,6 +10,7 @@ run must never look like a successful one.
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import asdict, replace
 
 import argparse
@@ -123,6 +124,11 @@ def _request_slos(bundle, args):
 
 
 def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = None):
+    with ExitStack() as cleanup:
+        return _run(args, cleanup, packet_forecast_identity=packet_forecast_identity)
+
+
+def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identity: tuple | None):
     network_backend = getattr(args, "network_backend", "flowsim")
     predict = getattr(args, "predict", False)
     ns3_overrides = _ns3_overrides(args)
@@ -211,48 +217,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     except ValueError as error:
         raise SystemExit(str(error)) from error
 
-    planner_root = build_dir
-    if network_backend == "ns3":
-        bridge_lib = load_ns3_library(build_dir)
-    else:
-        # The flow loader already accepts both layouts of an individual build.
-        # Also accept a parent holding the two independently built backends.
-        flow_root = build_dir
-        direct = ("libflowsim_bridge.so", "simai_flowsim/libflowsim_bridge.so")
-        if (build_dir / "flowsim").is_dir() and not any((build_dir / path).is_file() for path in direct):
-            flow_root = build_dir / "flowsim"
-        bridge_lib = load_default_library(flow_root)
-        if flow_root != build_dir and (bridge_lib.parent / "libsimccl_plan.so").is_file():
-            planner_root = bridge_lib.parent
-    planner_lib = load_planner_library(planner_root)
-
-    backend_fields = {"network_backend": network_backend}
-    fabric = layout.fabric
-    engine_args = {
-        "device_count": len(fabric.devices), "npu_count": fabric.npu_count,
-        "bandwidth_policy": bandwidth_policy,
-        "kv_isolated_plane": bool(getattr(args, "kv_isolated_plane", False)),
-    }
-    if network_backend == "ns3":
-        engine = Ns3PacketEngine(bridge_lib, ns3_config=ns3_config, **engine_args)
-        backend_fields["ns3_config"] = engine.ns3_config.to_document()
-        backend_fields["kv_isolated_plane"] = engine.kv_isolated_plane
-    else:
-        engine = FlowEngine(bridge_lib, **engine_args)
-    if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
-        engine.destroy()
-        raise SystemExit(f"Stage M requires a flowSim bridge with batch support. Rebuild the library at {bridge_lib}.")
-    fabric.start(engine)
-    log = None if summary_only else EventLog(run_id=f"run-{run_dir.name}", config_digest=bundle.digest)
-    if log is not None:
-        log.begin_run(payload={"scenario": scenario_path.name, "stage": bundle.stage})
-    engine.ledger.retain_records = not summary_only
-    clock = UnifiedClock(engine, log=log, flow_prefix="g", collect_details=not summary_only)
-    manager = CommunicationManager(clock=clock, layout=layout, library_path=planner_lib)
-
-    domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
-    ledger = MemoryLedger(domains, track_audit=not summary_only)
-
     bindings = {item.request: item for item in bundle.scenario.bindings}
     round_robin = policy.binding_mode == "rank_round_robin"
     decode_shuffle_seed = getattr(args, "decode_shuffle_seed", None)
@@ -297,6 +261,49 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
     prefill_id, decode_id = prefill_instance.id, decode_instance.id
 
     geometry = KvGeometry.from_model(model, shards=prefill_instance.parallel.tp)
+
+    planner_root = build_dir
+    if network_backend == "ns3":
+        bridge_lib = load_ns3_library(build_dir)
+    else:
+        # The flow loader already accepts both layouts of an individual build.
+        # Also accept a parent holding the two independently built backends.
+        flow_root = build_dir
+        direct = ("libflowsim_bridge.so", "simai_flowsim/libflowsim_bridge.so")
+        if (build_dir / "flowsim").is_dir() and not any((build_dir / path).is_file() for path in direct):
+            flow_root = build_dir / "flowsim"
+        bridge_lib = load_default_library(flow_root)
+        if flow_root != build_dir and (bridge_lib.parent / "libsimccl_plan.so").is_file():
+            planner_root = bridge_lib.parent
+    planner_lib = load_planner_library(planner_root)
+
+    backend_fields = {"network_backend": network_backend}
+    fabric = layout.fabric
+    engine_args = {
+        "device_count": len(fabric.devices), "npu_count": fabric.npu_count,
+        "bandwidth_policy": bandwidth_policy,
+        "kv_isolated_plane": bool(getattr(args, "kv_isolated_plane", False)),
+    }
+    if network_backend == "ns3":
+        engine = cleanup.enter_context(Ns3PacketEngine(bridge_lib, ns3_config=ns3_config, **engine_args))
+        backend_fields["ns3_config"] = engine.ns3_config.to_document()
+        backend_fields["kv_isolated_plane"] = engine.kv_isolated_plane
+    else:
+        engine = cleanup.enter_context(FlowEngine(bridge_lib, **engine_args))
+    if stage_m and not (engine.supports_flow_batches and engine.supports_completion_batches):
+        raise SystemExit(f"Stage M requires a flowSim bridge with batch support. Rebuild the library at {bridge_lib}.")
+    fabric.start(engine)
+    log = None if summary_only else EventLog(run_id=f"run-{run_dir.name}", config_digest=bundle.digest)
+    if log is not None:
+        log.begin_run(payload={"scenario": scenario_path.name, "stage": bundle.stage})
+    engine.ledger.retain_records = not summary_only
+    clock = UnifiedClock(engine, log=log, flow_prefix="g", collect_details=not summary_only)
+    manager = CommunicationManager(clock=clock, layout=layout, library_path=planner_lib)
+    cleanup.callback(manager.close)
+
+    domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
+    ledger = MemoryLedger(domains, track_audit=not summary_only)
+
     runtimes = build_instance_runtimes(
         instances, manager=manager, ledger=ledger, geometry=geometry, model=model, profile=profile,
     )
@@ -387,14 +394,10 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         snapshot = build_snapshot(clock, pipeline, observer)
         identity = snapshot["digest"], bundle.digest, profile.to_document()
         if packet_forecast_identity is not None:
-            try:
-                if identity != packet_forecast_identity:
-                    raise RuntimeError("packet forecast initial state differs from the live run")
-                forecast = pipeline.run(max_clock_steps=max_clock_steps)
-                return ns3_replay.collect(snapshot, forecast, clock, geometry)
-            finally:
-                manager.close()
-                engine.destroy()
+            if identity != packet_forecast_identity:
+                raise RuntimeError("packet forecast initial state differs from the live run")
+            forecast = pipeline.run(max_clock_steps=max_clock_steps)
+            return ns3_replay.collect(snapshot, forecast, clock, geometry)
         prediction, steps = ns3_replay.predict(args, identity)
         write_json(run_dir / "predictions.json", {
             "network_backend": "ns3", "snapshot": snapshot, "prediction": prediction.to_document(),
@@ -436,8 +439,9 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         )
 
     report = pipeline.run(max_clock_steps=max_clock_steps)
+    drain_end_ns = clock.now_ns()
     if log is not None:
-        log.end_run(clock.now_ns())
+        log.end_run(drain_end_ns)
 
     write_json(
         run_dir / "config_snapshot.json",
@@ -487,7 +491,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         "incomplete": incomplete,
         "cancelled_or_timed_out": failed,
         "tokens": sum(record.emitted for record in report.requests),
-        "simulated_time_ns": clock.now_ns(),
+        "simulated_time_ns": drain_end_ns,
         "clock_steps": clock.step_count,
         "max_clock_steps": max_clock_steps,
         "complete": report.complete,
@@ -502,7 +506,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         if not summary_only:
             write_json(run_dir / "results" / "ledger_audit.json", ledger.audit())
     if summary_only:
-        write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(clock.now_ns()))
+        write_json(run_dir / "results" / "ep_kv_link_summary.json", compact_traffic.to_document(drain_end_ns))
     elif stage_m and network_backend == "ns3":
         from .metrics.ns3_traffic import PacketTraffic
         PacketTraffic(engine, fabric).write_stage_m_details(run_dir / "results", manager.operations, runtimes)
@@ -516,7 +520,7 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
         for domain in (rank.memory_domain for rank in layout.instance_ranks(name))
     }
     summary["slo_goodput"] = slo_goodput(
-        report.requests, slos, analytical, end_ns=clock.now_ns(), demoted=demoted,
+        report.requests, slos, analytical, end_ns=drain_end_ns, demoted=demoted,
         oom_events=pipeline.oom_events,
         decode_peaks={name: value for name, value in ledger.peaks().items() if name in decode_domains},
         steady_start_ns=scheduling.steady_start_ns, steady_end_ns=scheduling.steady_end_ns,
@@ -538,10 +542,6 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
             run_dir / "results" / "prediction_errors.json",
             summary["prediction"],
         )
-
-    manager.close()
-    if not engine.destroyed:
-        engine.destroy()
 
     if violations:
         print(f"inference_sim: {len(violations)} internal violations", file=sys.stderr)
