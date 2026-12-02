@@ -21,6 +21,7 @@ class Case:
     options: tuple[str, ...]
     finished: int
     exit_code: int = 0
+    prefix_cache_mode: str = "off"
 
 
 def read_json(path):
@@ -150,6 +151,35 @@ def build_cases(inputs):
     return cases
 
 
+def build_prefix_smoke_cases(inputs):
+    scenario = stage_m(inputs, [
+        (0, 64, 2, None),
+        (100_000_000, 80, 2, None),
+        (200_000_000, 96, 2, None),
+        (200_000_000, 144, 2, None),
+    ])
+    workload_path = inputs / "workload.json"
+    workload = read_json(workload_path)
+    workload["prefix_block_tokens"] = 16
+    for i, row in enumerate(workload["requests"]):
+        common = [1, 2, 3, 4] if i < 3 else [11, 12, 13, 14]
+        suffix_start = 100 + 10 * i
+        suffix_blocks = row["prompt_tokens"] // 16 - len(common)
+        row["prefix_hashes"] = common + list(range(suffix_start, suffix_start + suffix_blocks))
+    write_json(workload_path, workload)
+
+    cases = {}
+    for mode in ("llm_d_default", "dynamo_ep_aware", "min_ttft", "sglang_cache_aware", "prefix_only"):
+        options = ("--binding-mode", mode, "--bandwidth-mode", "ep_priority")
+        if mode == "dynamo_ep_aware":
+            options += ("--dynamo-overlap-credit", "1.25", "--dynamo-overlap-decay", "0.5")
+        if mode == "min_ttft":
+            options += ("--kv-gate-mode", "srpt", "--length-estimator", "oracle")
+            cases["ns3_min_ttft_srpt"] = Case(scenario, "ns3", (*options, *NS3_OPTIONS), 4, prefix_cache_mode="pd")
+        cases[f"flowsim_{mode}"] = Case(scenario, "flowsim", options, 4, prefix_cache_mode="pd")
+    return cases
+
+
 def validate(name, case, output, log, exit_code):
     def require(condition, message):
         if not condition:
@@ -160,7 +190,9 @@ def validate(name, case, output, log, exit_code):
     require(summary["finished"] == case.finished, f"finished {summary['finished']}, expected {case.finished}")
     require(not summary["violations"] and not summary["incomplete"], "internal violations or unfinished requests")
     totals = summary["ledger"]["totals"]
-    require(totals["occupied_bytes"] == totals["reserved_bytes"] == 0, "KV memory remains allocated")
+    expected_idle_bytes = summary["prefix_cache"]["evictable_bytes"] if case.prefix_cache_mode == "pd" else 0
+    require(totals["occupied_bytes"] == expected_idle_bytes and totals["reserved_bytes"] == 0,
+            "non-evictable KV memory remains allocated")
     require("slo_goodput" in summary, "SLO goodput summary missing")
 
     sched_path = output / "results/scheduling_summary.json"
@@ -199,6 +231,21 @@ def validate(name, case, output, log, exit_code):
             require(scheduling["relocates"] == scheduling["swaps"] == scheduling["gate_blocks"] == 0
                     and config["window_ns"] == 3_000_000, "Stage L option overrides were not respected")
 
+    if case.prefix_cache_mode == "pd":
+        prefix = summary["prefix_cache"]
+        config = read_json(output / "config_snapshot.json")["scheduling"]
+        require(prefix["mode"] == "pd" and prefix["p_hit_tokens"] > 0 and prefix["insertions"] > 0,
+                "expected a warm GPU-local Prefill cache in pd mode")
+        require(config["decode_reserve_mode"] == "dynamic_paged", "expected dynamic prompt admission")
+        if "--kv-gate-mode" in case.options:
+            require(config["kv_gate_mode"] == "srpt" and scheduling["pg_bytes"].get("PG3", 0) > 0,
+                    "expected SRPT to send layer-ready KV on PG3")
+        if config["binding_mode"] == "dynamo_ep_aware":
+            require((config["dynamo_overlap_credit"], config["dynamo_overlap_decay"]) == (1.25, 0.5),
+                    "Dynamo CLI settings were not applied")
+        if config["binding_mode"] == "prefix_only":
+            require(prefix["d_hit_tokens"] > 0, "expected prefix_only to reuse Decode KV")
+
     if "llm_d_topology_aware" in name:
         snapshot = read_json(output / "config_snapshot.json")
         topology = read_json(Path(read_json(case.scenario)["includes"][0]))
@@ -214,4 +261,5 @@ def validate(name, case, output, log, exit_code):
         require(same_leaf == case.finished - int(name.endswith("_soft_spill")), "unexpected cross-leaf placement")
 
     return {"finished": summary["finished"], "simulated_time_ns": summary["simulated_time_ns"],
-            "pg_bytes": scheduling.get("pg_bytes"), "deferrals": scheduling.get("deferrals")}
+            "pg_bytes": scheduling.get("pg_bytes"), "deferrals": scheduling.get("deferrals"),
+            **({"prefix_cache": prefix, "tokens": summary["tokens"]} if case.prefix_cache_mode == "pd" else {})}

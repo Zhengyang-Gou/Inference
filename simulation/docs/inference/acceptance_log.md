@@ -59,3 +59,15 @@ Python 实现已接入现有 flowSim 和 ns-3 桥接。新增 LeastLoaded、Wind
 
 - Decode 执行和候选预测的二维 Attention 表统一使用同 rank 批内平均上下文。39/39 项单测、30/30 个 flowSim 与 ns-3 CLI 用例通过。现有原生库直接复用。[回归报告](../../tests/2026-12-02_14-34-21/publication/report.md)
 - 6P2D 四档的 EP8 Prefill 和 EP16 Decode 每卡 KV 预算分别为 45 GiB、60 GiB，机内链路为单向标称 512 Gbps。Mooncake conv/tool 各生成两份 45 s 连续片段，覆盖可选输入与输出长度上限、长尾对照和前缀哈希保留。四个异长请求在同一 rank 的最短共同 Decode 步长由 32.835 ms 降至 31.869 ms。使用旧拓扑与 `--decode-batch-context max` 时，固定绑定基准的请求、token 和运行摘要逐字节复现。[专项核验](../../tests/2026-12-02_14-39-55/publication/report.md)
+
+## 2026-12-02 论文路由基线与 SRPT KV 门控
+
+- 49/49 项单测与 30/30 个 flowSim 和 ns-3 CLI 回归通过，零失败、零跳过。对照源码哈希与
+  `85fcdd0` 一致的旧回归，30 组 CLI 摘要一致，212 个产物逐字节一致。另有 78 个配置快照、
+  事件日志和调度摘要在核对运行路径、摘要及墙钟字段后逐项一致。
+  [回归报告](../../tests/2026-12-02_20-59-54/publication/report.md)
+  [兼容性对照](../../tests/2026-12-02_20-59-54/legacy_comparison.json)
+- 6P2D、非阻塞 8×50G Leaf-Spine、双端 GPU 本地 LRU 下的 Stage M `pd` 冒烟 6/6 通过。
+  flowSim 覆盖五个新增路由，ns-3 另验收 `min_ttft + srpt`。每组均完成 4 个请求、8 个输出
+  token，零内部违规、零未完成请求，排空后剩余占用均可淘汰。ns-3 用例在 PG3 传输
+  49,283,072 字节 KV，D 侧命中 128 个 token。[冒烟报告](../../tests/2026-12-02_21-01-19/publication/report.md)

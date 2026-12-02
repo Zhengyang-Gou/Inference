@@ -111,8 +111,13 @@ SUPPORTED_KINDS = (
 )
 _SOURCE_TYPES = ("synthetic", "public_model_card", "measured", "derived", "assumed")
 _DTYPES = ("fp32", "fp16", "bf16", "fp8_e4m3", "fp8_e5m2", "int8")
-KV_GATE_MODES = _GATE_MODES = ("ready", "edf", "p_ffls")
-PAPER_BASELINE_BINDING_MODES = ("llm_d_topology_aware", "dynamo_load_aware")
+KV_GATE_MODES = _GATE_MODES = ("ready", "srpt", "edf", "p_ffls")
+DYNAMO_BINDING_MODES = ("dynamo_load_aware", "dynamo_ep_aware")
+_LEGACY_PAPER_BASELINE_BINDING_MODES = ("llm_d_topology_aware", "dynamo_load_aware")
+PAPER_BASELINE_BINDING_MODES = (
+    *_LEGACY_PAPER_BASELINE_BINDING_MODES, "llm_d_default", "dynamo_ep_aware",
+    "min_ttft", "sglang_cache_aware", "prefix_only",
+)
 MACRO_BINDING_MODES = ("least_loaded", "window_joint", *PAPER_BASELINE_BINDING_MODES)
 BINDING_MODES = _BINDING_MODES = ("fixed", "rank_round_robin", *MACRO_BINDING_MODES)
 
@@ -2395,11 +2400,21 @@ class ScenarioBundle:
                 capabilities, binding_modes=("fixed", "rank_round_robin") if self.stage == "M" else ("fixed",),
                 kv_gate_modes=("ready",),
             )
-        elif self.stage == "M" and binding_mode not in PAPER_BASELINE_BINDING_MODES:
-            # Keep existing Stage M scenario digests when neither baseline is selected.
-            capabilities = replace(capabilities, binding_modes=tuple(
-                mode for mode in capabilities.binding_modes if mode not in PAPER_BASELINE_BINDING_MODES
-            ))
+        else:
+            # Preserve the capability lists used by existing scenario digests.
+            if self.stage == "M" and binding_mode not in PAPER_BASELINE_BINDING_MODES:
+                capabilities = replace(capabilities, binding_modes=tuple(
+                    mode for mode in capabilities.binding_modes if mode not in PAPER_BASELINE_BINDING_MODES
+                ))
+            elif binding_mode in _LEGACY_PAPER_BASELINE_BINDING_MODES:
+                capabilities = replace(capabilities, binding_modes=tuple(
+                    mode for mode in capabilities.binding_modes
+                    if mode not in PAPER_BASELINE_BINDING_MODES or mode in _LEGACY_PAPER_BASELINE_BINDING_MODES
+                ))
+            if self.active_policy.kv_gate_mode != "srpt":
+                capabilities = replace(capabilities, kv_gate_modes=tuple(
+                    mode for mode in capabilities.kv_gate_modes if mode != "srpt"
+                ))
         return {
             "schema_version": SCHEMA_VERSION,
             "stage": self.stage,

@@ -250,3 +250,14 @@ class EdfKvScheduler(MicroKvScheduler):
 
     def _urgent_boundary(self, request, now):
         return now + request.urgent_ns + self._network_ns(request)
+
+
+
+class SrptKvScheduler(MicroKvScheduler):
+    def _score(self, request, now):
+        return request.remaining, request.demoted
+
+    def _urgent_boundary(self, request, now):
+        # Remaining work is in bytes. Ready blocks always have positive work,
+        # so SRPT uses the normal tier and inherits demoted-flow service.
+        return 0

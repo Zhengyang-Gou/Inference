@@ -27,7 +27,7 @@ from .bridge import (
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
 from .config import (
-    BINDING_MODES, KV_GATE_MODES, MACRO_BINDING_MODES, MOE_ROUTING_MODES,
+    BINDING_MODES, DYNAMO_BINDING_MODES, KV_GATE_MODES, MACRO_BINDING_MODES, MOE_ROUTING_MODES,
     PAPER_BASELINE_BINDING_MODES, BindingConfig, load_scenario,
 )
 from .execution import ComputeProfile, load_compute_profile
@@ -173,7 +173,8 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     if predict and (scheduling_enabled or reserve_mode != "oracle_full"):
         raise SystemExit("--predict supports fixed or rank-round-robin ready execution with oracle_full memory")
     if gated and kv_after_prefill:
-        raise SystemExit("edf and p_ffls require layer-ready KV transfers")
+        modes = "srpt" if policy.kv_gate_mode == "srpt" else "edf and p_ffls"
+        raise SystemExit(f"{modes} require layer-ready KV transfers")
     block_bytes = policy.kv_block_bytes
     slos = _request_slos(bundle, args)
     slo_overridden = any(getattr(args, name, None) is not None for name in (
@@ -185,6 +186,8 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     scheduling = JointSchedulingConfig(
         window_ns=max(1, round(window_ms * 1e6)),
         length_estimator=getattr(args, "length_estimator", "rolling"),
+        dynamo_overlap_credit=getattr(args, "dynamo_overlap_credit", 1.0),
+        dynamo_overlap_decay=getattr(args, "dynamo_overlap_decay", 0.0),
         open_loop=getattr(args, "open_loop", False),
         local_search_rounds=0 if getattr(args, "no_swap", False) else 2,
         endpoint_gate=not getattr(args, "no_endpoint_gate", False),
@@ -470,6 +473,12 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     if log is not None:
         log.end_run(drain_end_ns)
 
+    scheduling_snapshot = asdict(scheduling)
+    if (policy.binding_mode not in DYNAMO_BINDING_MODES
+            or (policy.binding_mode == "dynamo_load_aware"
+                and (scheduling.dynamo_overlap_credit, scheduling.dynamo_overlap_decay) == (1.0, 0.0))):
+        scheduling_snapshot.pop("dynamo_overlap_credit")
+        scheduling_snapshot.pop("dynamo_overlap_decay")
     write_json(
         run_dir / "config_snapshot.json",
         {
@@ -485,7 +494,7 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
             "kv_transfer_timing": "prefill_done" if kv_after_prefill else "layer_ready",
             "kv_transfer_block_bytes": None if kv_after_prefill else block_bytes,
             **({"scheduling": {
-                **asdict(scheduling), "binding_mode": policy.binding_mode,
+                **scheduling_snapshot, "binding_mode": policy.binding_mode,
                 "kv_gate_mode": policy.kv_gate_mode, "decode_reserve_mode": reserve_mode,
                 "slo_by_request": {key: asdict(value) for key, value in slos.items()},
             }} if scheduling_enabled or reserve_mode != "oracle_full" or slo_overridden else {}),
@@ -658,6 +667,10 @@ def build_parser() -> argparse.ArgumentParser:
                             help="shuffle Decode ranks per round under rank_round_robin")
     run_parser.add_argument("--binding-mode", choices=BINDING_MODES)
     run_parser.add_argument("--kv-gate-mode", choices=KV_GATE_MODES)
+    run_parser.add_argument("--dynamo-overlap-credit", type=_non_negative_float, default=1.0,
+                            help="Dynamo Prefill credit per locally cached token (default: %(default)s)")
+    run_parser.add_argument("--dynamo-overlap-decay", type=_non_negative_float, default=0.0,
+                            help="Dynamo Prefill credit decay per excess active block (default: %(default)s)")
     run_parser.add_argument("--kv-block-bytes", type=_positive_int)
     run_parser.add_argument("--window-ms", type=_positive_float)
     run_parser.add_argument("--slo-ttft-mode", choices=("fixed", "prompt_aware"))

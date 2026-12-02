@@ -18,7 +18,8 @@ from inference_sim.requests.state import RequestRecord
 from inference_sim.resources import MemoryLedger
 from inference_sim.scheduling import (
     AnalyticalPredictor, EdfKvScheduler, JointScheduledPipeline,
-    JointSchedulingConfig, PfflsKvScheduler, SharedSchedulerState, SloSpec, WindowJointBinder,
+    JointSchedulingConfig, PfflsKvScheduler, SharedSchedulerState, SloSpec, SrptKvScheduler,
+    WindowJointBinder,
 )
 from inference_sim.scheduling.macro_binder import PendingRequest
 from inference_sim.scheduling.pipeline import _quantiles
@@ -192,6 +193,23 @@ class MicroTests(unittest.TestCase):
         self.clock.advance(0)
         self.assertEqual([row[1].split("/")[0] for row in self.started], ["before", "later"])
         self.assertNotIn(4, [row[2] for row in self.started])
+
+    def test_srpt_orders_ready_layers_by_remaining_bytes_and_updates_on_completion(self):
+        self.micro = SrptKvScheduler(self.state, self.clock)
+        for key, volume, deadline in (("long", 10*mib, -ms), ("short", 4*mib, 220*ms)):
+            self.micro.register_request(SimpleNamespace(id=key, prompt_tokens=1), (("p", "d", 6.25),),
+                                        0, deadline, False, handoff_ns=220*ms, kv_bytes=volume)
+        self.block("long")
+        first = self.block("short")
+        self.block("short", 1)
+        self.clock.advance(0)
+        self.assertEqual([row[1].split("/")[0] for row in self.started], ["short", "short"])
+        self.assertEqual([row[2] for row in self.started], [3, 3])
+        self.assertEqual(self.micro.requests["short"].remaining, 4*mib)
+        self.micro.on_transfer_complete("short", first, ms)
+        self.clock.advance(ms)
+        self.assertEqual(self.micro.requests["short"].remaining, 2*mib)
+        self.assertEqual(self.started[-1][1].split("/")[0], "long")
 
     def test_telemetry_samples_busy_intervals_only(self):
         port = self.ports["p"]

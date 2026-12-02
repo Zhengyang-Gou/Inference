@@ -83,11 +83,13 @@ def _fits_prompt(rank, size):
 
 
 class ImmediateBinder:
+    predict_network_congestion = True
+
     def bind_window(self, now_ns, pending_requests, state, predictor) -> WindowBindResult:
         start = perf_counter_ns()
         result = WindowBindResult()
         for req in pending_requests:
-            pair = self._select_pair(req, state)
+            pair = self._select_pair(req, state, now_ns=now_ns, predictor=predictor)
             if pair is None:
                 result.deferred.append(req)
                 continue
@@ -96,9 +98,16 @@ class ImmediateBinder:
             d_hit = state.decode_hit_tokens(d, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
             p_start, p_done, ttft, _ = predictor.predict_prefill(state, p, req, now_ns, p_hit_tokens=p_hit)
             step = predictor.predict_decode_step_ns(state.decode_ranks, d, req.prompt_tokens)
+            route = state.routes[p, d]
+            handoff_options = {}
+            if not self.predict_network_congestion:
+                handoff_options["signals"] = {
+                    port: (state.ports[port].line_rate_bytes_per_ns, 0, 1.0)
+                    for src, dst, _ in route for port in (src, dst)
+                }
             _, handoff, _ = predictor.predict_handoff_ns(
-                state, p_start, p_done, state.routes[p, d], (req.prompt_tokens - d_hit) * state.token_bytes,
-                step, now_ns, cached_bytes=max(0, p_hit - d_hit) * state.token_bytes,
+                state, p_start, p_done, route, (req.prompt_tokens - d_hit) * state.token_bytes,
+                step, now_ns, cached_bytes=max(0, p_hit - d_hit) * state.token_bytes, **handoff_options,
             )
             decision = BindDecision(req, p, d, p_done, ttft, handoff, step, 0, True,
                                     p_hit_tokens=p_hit, d_hit_tokens=d_hit)
@@ -110,7 +119,7 @@ class ImmediateBinder:
 
 class LeastLoadedBinder(ImmediateBinder):
     @staticmethod
-    def _select_pair(req, state):
+    def _select_pair(req, state, *, now_ns=None, predictor=None):
         size = req.prompt_tokens * state.shard_token_bytes
         loads = {p: item.tokens + item.running_tokens for p, item in state.prefill_ranks.items()}
         group_loads = {instance: sum(loads[p] for p in ranks) for instance, ranks in state.prefill.items()}

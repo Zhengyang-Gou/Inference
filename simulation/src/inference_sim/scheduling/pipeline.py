@@ -8,7 +8,7 @@ from ..config import PAPER_BASELINE_BINDING_MODES
 from ..contracts import EventClass, EventKind
 from ..requests.pipeline import FixedBindingPipeline, RequestState
 from .macro_binder import BindDecision, LeastLoadedBinder, PendingRequest, WindowJointBinder
-from .micro_kv import EdfKvScheduler, PfflsKvScheduler
+from .micro_kv import EdfKvScheduler, PfflsKvScheduler, SrptKvScheduler
 from .paper_baselines import PaperBaselineBinder
 from .state import SharedSchedulerState
 
@@ -35,6 +35,8 @@ class JointScheduledPipeline(FixedBindingPipeline):
             self.paper_baseline = PaperBaselineBinder(
                 self.fixed_binding_label, self.shared, page_tokens=self.decode_page_tokens,
                 seed=routing_seed, leaf_by_gpu=leaf_by_gpu or {},
+                dynamo_overlap_credit=scheduling.dynamo_overlap_credit,
+                dynamo_overlap_decay=scheduling.dynamo_overlap_decay,
             )
         self.macro = self.paper_baseline
         if self.fixed_binding_label == "least_loaded":
@@ -43,7 +45,9 @@ class JointScheduledPipeline(FixedBindingPipeline):
             self.macro = WindowJointBinder()
         self.micro = None
         if gate_mode != "ready":
-            micro_cls = {"p_ffls": PfflsKvScheduler, "edf": EdfKvScheduler}[gate_mode]
+            micro_cls = {
+                "p_ffls": PfflsKvScheduler, "edf": EdfKvScheduler, "srpt": SrptKvScheduler,
+            }[gate_mode]
             self.micro = micro_cls(self.shared, self.clock, decode_ep_active=self._decode_ep_active)
         self._shared_decode_ports = defaultdict(set)
         if self.micro is not None and not ep_priority and not hasattr(self.clock.engine, "ns3_config"):
