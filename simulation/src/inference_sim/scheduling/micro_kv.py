@@ -34,8 +34,10 @@ class MicroKvScheduler:
         self._sampled_transfers: set[str] = set()
         self._pump_at: int | None = None
 
-    def register_request(self, record, route, p_done_est_ns, kv_deadline_ns, demoted: bool, *, handoff_ns):
-        volume = record.prompt_tokens * self.state.token_bytes
+    def register_request(
+        self, record, route, p_done_est_ns, kv_deadline_ns, demoted: bool, *, handoff_ns, kv_bytes: int | None = None,
+    ):
+        volume = record.prompt_tokens * self.state.token_bytes if kv_bytes is None else kv_bytes
         self.requests[record.id] = _Request(
             route, volume, p_done_est_ns, kv_deadline_ns,
             self.state.config.urgent_slack_ratio * handoff_ns,

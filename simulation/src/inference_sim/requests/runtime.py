@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..communication import CommunicationManager
 from ..config import InstanceConfig, ModelConfig
 from ..contracts import Identity, instance_id, rank_id
 from ..execution import ComputeProfile, StageExecutor
-from ..kv import KvCatalog, KvGeometry
+from ..kv import KvCatalog, KvGeometry, LocalPrefixCache
 from ..resources import MemoryLedger
 
 
@@ -20,6 +20,7 @@ class InstanceRuntime:
     catalog: KvCatalog
     ledger: MemoryLedger
     layers: tuple[int, ...]
+    prefix_cache: LocalPrefixCache | None = None
 
     def rank_for_shard(self, shard: int, *, selected_rank: int | None = None) -> Identity:
         if selected_rank is None and self.instance.parallel.attention_ranks > 1:
@@ -40,8 +41,14 @@ def build_instance_runtimes(
     model: ModelConfig,
     profile: ComputeProfile,
     overlap: str = "across_batches",
+    prefix_cache_mode: str = "off",
+    prefix_block_tokens: int | None = None,
 ) -> dict[str, InstanceRuntime]:
     """Create separate stage queues and KV catalogs over the world's shared ledger."""
+    if prefix_cache_mode not in ("off", "p_only", "pd"):
+        raise ValueError(f"Unknown prefix cache mode: {prefix_cache_mode}")
+    # Each memory domain stores only its GPU's TP shard of the full-layer block.
+    local_geometry = replace(geometry, shards=1, kv_heads=geometry.heads_per_shard)
     layers = tuple(range(model.num_layers))
     runtimes = {}
     for instance in instances:
@@ -65,5 +72,11 @@ def build_instance_runtimes(
             catalog=KvCatalog(ledger, geometry, retain_released=manager.clock.collect_details),
             ledger=ledger,
             layers=layers,
+            prefix_cache=(
+                LocalPrefixCache(ledger, local_geometry, prefix_block_tokens)
+                if prefix_block_tokens is not None and (
+                    prefix_cache_mode == "pd" or (prefix_cache_mode == "p_only" and instance.role == "prefill")
+                ) else None
+            ),
         )
     return runtimes

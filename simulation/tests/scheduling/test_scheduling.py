@@ -256,7 +256,7 @@ class MacroTests(unittest.TestCase):
         scheduled = []
         pipeline._schedule_window = scheduled.append
         record = SimpleNamespace(id="near", terminal=False, prompt_tokens=64, arrival_ns=20 * ms, emitted=0)
-        pipeline._arrive(record, SimpleNamespace())
+        pipeline._arrive(record, SimpleNamespace(prefix_hashes=()))
         self.assertEqual(scheduled, [20 * ms])
         self.assertEqual(pipeline.pending["near"][2], 28 * ms)
 
@@ -276,7 +276,7 @@ class MacroTests(unittest.TestCase):
         pipeline.scheduling = JointSchedulingConfig()
         pipeline.decode_reserve_mode = "dynamic_paged"
         pipeline.decode_page_tokens = 16
-        pending = pipeline._pending_request(OnlineOnly(), 1000*ms, 100*ms, self.slo)
+        pending = pipeline._pending_request(OnlineOnly(), SimpleNamespace(prefix_hashes=()), 1000*ms, 100*ms, self.slo)
         binding = self.binder.bind_window(0, [pending], self.shared, self.predictor)
         self.assertEqual(len(binding.admitted), 1)
         self.assertGreater(pending.reserve_tokens, pending.prompt_tokens)

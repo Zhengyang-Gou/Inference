@@ -34,7 +34,7 @@ from ..contracts import (
 from ..execution.profile import MeasuredComputeProfile
 from ..execution import BatchSpec
 from ..kv import KvGeometry, KvObject, KvTransaction
-from ..kv.transfer import KvTransfer, split_layer_transfer
+from ..kv.transfer import KvTransfer, split_cached_layer_transfer, split_layer_transfer
 from ..metrics.eventlog import EventLog
 from .batching import EpBatchQueue
 from .runtime import InstanceRuntime
@@ -58,12 +58,14 @@ class RequestSpec:
     deadline_ns: int | None = None
     prefill_rank: int | None = None
     decode_rank: int | None = None
+    prefix_hashes: tuple[int, ...] = ()
 
 
 @dataclass
 class PipelineReport:
     requests: list[RequestRecord]
     events: dict[str, Any]
+    prefix_cache_enabled: bool = False
 
     @property
     def complete(self) -> bool:
@@ -71,7 +73,9 @@ class PipelineReport:
 
     def to_document(self) -> dict:
         return {
-            "requests": [record.to_document() for record in self.requests],
+            "requests": [
+                record.to_document(include_prefix_cache=self.prefix_cache_enabled) for record in self.requests
+            ],
             "complete": self.complete,
             "totals": {
                 "requests": len(self.requests),
@@ -102,6 +106,7 @@ class FixedBindingPipeline:
         ep_batching: EpBatchingConfig | None = None,
         fixed_binding_label: str = "fixed",
         decode_reserve_mode: str = "oracle_full",
+        prefix_cache_mode: str | None = None,
     ) -> None:
         self.clock = clock
         self.layout = layout
@@ -126,6 +131,15 @@ class FixedBindingPipeline:
         self.runtimes = dict(runtimes) if runtimes is not None else {
             prefill.instance.id: prefill, decode.instance.id: decode,
         }
+        if prefix_cache_mode is None:
+            prefix_cache_mode = "off"
+            if any(runtime.prefix_cache for runtime in self.runtimes.values()):
+                prefix_cache_mode = "p_only"
+                if any(runtime.prefix_cache for runtime in self.runtimes.values() if runtime.instance.role == "decode"):
+                    prefix_cache_mode = "pd"
+        if prefix_cache_mode != "off" and kv_after_prefill:
+            raise ValueError("prefix caching requires layer-ready KV transfers")
+        self.prefix_cache_mode = prefix_cache_mode
         if ep_batching is not None and any(
             not runtime.instance.parallel.shared_attention_ep for runtime in self.runtimes.values()
         ):
@@ -146,6 +160,9 @@ class FixedBindingPipeline:
         self._transfer_ops: dict[str, KvTransfer] = {}
         self._prefill_tx: dict[str, KvTransaction] = {}
         self._decode_tx: dict[str, KvTransaction] = {}
+        self._prefix_hashes: dict[str, tuple[int, ...]] = {}
+        self._p_pin_refs: dict[str, int] = {}
+        self._p_executing_pins: set[str] = set()
 
         for name, runtime in self.runtimes.items():
             if runtime.instance.role == "prefill":
@@ -291,32 +308,73 @@ class FixedBindingPipeline:
         record.decode_rank = d.rank
         self._bind(record, spec)
 
+    def _pin_prefix(self, runtime: InstanceRuntime, rank: int | None, spec: RequestSpec) -> int:
+        cache = runtime.prefix_cache
+        if cache is None or not spec.prefix_hashes:
+            return 0
+        domains = [self._domain(runtime, shard, rank) for shard in range(self.geometry.shards)]
+        matches = [
+            cache.match_prefix(domain, spec.prefix_hashes, max_tokens=spec.prompt_tokens)
+            for domain in domains
+        ]
+        tokens = min(tokens for tokens, _ in matches)
+        if runtime.instance.role == "prefill":
+            tokens = min(tokens, spec.prompt_tokens - 1)
+        blocks = (tokens + cache.block_tokens - 1) // cache.block_tokens
+        if blocks:
+            for domain, (_, keys) in zip(domains, matches, strict=True):
+                cache.pin_blocks(domain, keys[:blocks], spec.id)
+        return tokens
+
+    def _unpin_prefix(self, runtime: InstanceRuntime, rank: int | None, request_id: str) -> None:
+        if (cache := getattr(runtime, "prefix_cache", None)) is not None:
+            for shard in range(self.geometry.shards):
+                cache.unpin_blocks(self._domain(runtime, shard, rank), request_id)
+
+    def _drop_prefill_pin_ref(self, record: RequestRecord) -> None:
+        remaining = self._p_pin_refs[record.id] - 1
+        if remaining:
+            self._p_pin_refs[record.id] = remaining
+        else:
+            del self._p_pin_refs[record.id]
+            self._unpin_prefix(self.runtimes[record.prefill_instance], record.prefill_rank, record.id)
+
+    def _drop_prefill_execution_pin(self, record: RequestRecord) -> None:
+        if record.id in self._p_executing_pins:
+            self._p_executing_pins.remove(record.id)
+            self._drop_prefill_pin_ref(record)
+
+    def _open_kv(self, transaction: KvTransaction, runtime: InstanceRuntime, rank: int | None,
+                 tokens: int, request_id: str) -> None:
+        domains = [self._domain(runtime, shard, rank) for shard in range(self.geometry.shards)]
+        if (cache := runtime.prefix_cache) is not None:
+            size = len(runtime.layers) * self.geometry.layer_shard_bytes(tokens)
+            for domain in domains:
+                cache.evict_for(domain, size)
+        for layer in runtime.layers:
+            for shard, domain in enumerate(domains):
+                transaction.open(instance=runtime.instance.id, layer=layer, shard=shard,
+                                 domain=domain, tokens=tokens, tag=request_id)
+
     def _reserve_kv(self, spec: RequestSpec) -> None:
-        """Reserve both sides of a request before it enters the prefill queue."""
+        """Pin reusable blocks and reserve private KV before entering Prefill."""
+        record = self.records[spec.id]
         prefill = self.runtimes[spec.prefill_instance]
+        decode = self.runtimes[spec.decode_instance]
         prefill_tx = KvTransaction(prefill.catalog, owner=f"prefill:{prefill.instance.id}:{spec.id}")
         decode_tx = None
         try:
-            for layer in prefill.layers:
-                for shard in range(self.geometry.shards):
-                    prefill_tx.open(
-                        instance=prefill.instance.id, layer=layer, shard=shard,
-                        domain=self._domain(prefill, shard, spec.prefill_rank),
-                        tokens=spec.prompt_tokens, tag=spec.id,
-                    )
+            record.p_hit_tokens = self._pin_prefix(prefill, spec.prefill_rank, spec)
             if spec.max_output_tokens > 1:
-                decode = self.runtimes[spec.decode_instance]
-                decode_tx = KvTransaction(decode.catalog, owner=f"decode:{decode.instance.id}:{spec.id}")
-                capacity_tokens = spec.prompt_tokens
+                record.d_hit_tokens = self._pin_prefix(decode, spec.decode_rank, spec)
+            self._open_kv(prefill_tx, prefill, spec.prefill_rank, spec.prompt_tokens - record.p_hit_tokens, spec.id)
+            if spec.max_output_tokens > 1:
+                capacity_tokens = spec.prompt_tokens - record.d_hit_tokens
                 if self.decode_reserve_mode == "oracle_full":
                     capacity_tokens += spec.max_output_tokens - 1
-                for layer in decode.layers:
-                    for shard in range(self.geometry.shards):
-                        decode_tx.open(
-                            instance=decode.instance.id, layer=layer, shard=shard,
-                            domain=self._domain(decode, shard, spec.decode_rank),
-                            tokens=capacity_tokens, tag=spec.id,
-                        )
+                if capacity_tokens:
+                    decode_tx = KvTransaction(decode.catalog, owner=f"decode:{decode.instance.id}:{spec.id}")
+                    self._open_kv(decode_tx, decode, spec.decode_rank, capacity_tokens, spec.id)
         except Exception:
             for transaction in (decode_tx, prefill_tx):
                 if transaction is None:
@@ -326,8 +384,18 @@ class FixedBindingPipeline:
                 for obj in transaction.objects:
                     if obj.state == "aborted":
                         obj.holders.clear()
+            self._unpin_prefix(prefill, spec.prefill_rank, spec.id)
+            self._unpin_prefix(decode, spec.decode_rank, spec.id)
+            record.p_hit_tokens = 0
+            record.d_hit_tokens = 0
             raise
 
+        if record.p_hit_tokens:
+            self._p_pin_refs[spec.id] = 1
+            self._p_executing_pins.add(spec.id)
+        if spec.prefix_hashes and (prefill.prefix_cache is not None or decode.prefix_cache is not None):
+            self._prefix_hashes[spec.id] = spec.prefix_hashes
+        self._pending_kv_bytes[spec.id] = (spec.prompt_tokens - record.d_hit_tokens) * self.geometry.token_bytes()
         self._prefill_tx[spec.id] = prefill_tx
         for obj in prefill_tx.objects:
             self._kv_by_layer[spec.id, obj.layer, obj.shard] = obj
@@ -349,19 +417,34 @@ class FixedBindingPipeline:
                 raise
             self._abort_oom(record, self.clock.now_ns(), error)
             return
-        self._enqueue_prefill(prefill, record, offset=0)
+        if record.max_output_tokens > 1 and record.p_hit_tokens > record.d_hit_tokens:
+            stride = self.geometry.bytes_per_token_layer_shard
+            for layer in prefill.layers:
+                for shard in range(self.geometry.shards):
+                    self._init_shard_remaining(record, layer, shard)
+                    for transfer in split_cached_layer_transfer(
+                        record.id, layer, shard, start_byte=record.d_hit_tokens * stride,
+                        end_byte=record.p_hit_tokens * stride, block_bytes=self.kv_block_bytes,
+                    ):
+                        # A gated transfer owns the pin even before it reaches the network.
+                        self._p_pin_refs[record.id] += 1
+                        self._submit_layer_transfer(record, transfer)
+        self._enqueue_prefill(prefill, record, offset=record.p_hit_tokens)
 
     def _reports_reservation_failure(self) -> bool:
         return self.decode_reserve_mode == "dynamic_paged"
 
-    def _enqueue_prefill(self, runtime: InstanceRuntime, record: RequestRecord, *, offset: int) -> None:
+    def _enqueue_prefill(
+        self, runtime: InstanceRuntime, record: RequestRecord, *, offset: int, continuation: bool = False,
+    ) -> None:
         key = f"{record.id}/p"
         batch = BatchSpec(
             id=f"{key}{offset}" if offset else key, stage=0, tokens=record.prompt_tokens - offset,
             phase="prefill", attention_rank=record.prefill_rank or 0,
+            context_tokens=record.prompt_tokens if offset and not continuation else None,
             prefill_routing_key=key if self.ep_batching.prefill_tokens_per_rank is not None else None,
         )
-        self._enqueue_batch(runtime, record, batch, continuation=offset > 0)
+        self._enqueue_batch(runtime, record, batch, continuation=continuation)
 
     def _enqueue_batch(
         self,
@@ -432,9 +515,6 @@ class FixedBindingPipeline:
             self._prefill_batch[batch.id] = record, batch
             if record.state is RequestState.PENDING_BINDING:
                 record.move(RequestState.PREFILL_RUNNING, now)
-                self._pending_kv_bytes[record.id] = (
-                    len(runtime.layers) * self.geometry.shards * self.geometry.layer_shard_bytes(record.prompt_tokens)
-                )
         else:
             if record.state is RequestState.DECODE_READY:
                 record.decode_start_ns = now
@@ -456,8 +536,12 @@ class FixedBindingPipeline:
         if priority_group is not None:
             payload["priority_group"] = priority_group
         if len(layers) == 1:
-            identity = self._kv_by_layer[record.id, layers[0], shard].id
-            payload["layer"] = layers[0]
+            layer = layers[0]
+            if transfer.from_prefix_cache:
+                identity = f"kv:{prefill.instance.id}/l{layer}/s{shard}/{record.id}/cached"
+            else:
+                identity = self._kv_by_layer[record.id, layer, shard].id
+            payload["layer"] = layer
         else:
             identity = f"kv:{prefill.instance.id}/all/s{shard}/{record.id}"
             payload["layers"] = list(layers)
@@ -499,9 +583,12 @@ class FixedBindingPipeline:
         if active is None or active[0].terminal:
             return
         record, member = active
-        offset = member.prefill_token_offset * self.geometry.bytes_per_token_layer_shard
-        nbytes = self.geometry.layer_shard_bytes(member.tokens)
-        last_chunk = member.prefill_token_offset + member.tokens == record.prompt_tokens
+        stride = self.geometry.bytes_per_token_layer_shard
+        chunk_start = member.prefill_token_offset
+        chunk_end = chunk_start + member.tokens
+        offset = (chunk_start - record.p_hit_tokens) * stride
+        nbytes = member.tokens * stride
+        last_chunk = chunk_end == record.prompt_tokens
         if last_chunk:
             self._prefill_tx[record.id].commit_layer(layer)
         prefill = self.runtimes[record.prefill_instance]
@@ -519,7 +606,12 @@ class FixedBindingPipeline:
                     kv_block=kv_block_id(obj.id), payload=payload,
                 )
         if record.max_output_tokens > 1 and not self.kv_after_prefill:
-            self._release_layer_for_transfer(record, layer, offset=offset, nbytes=nbytes)
+            transfer_start = max(chunk_start, record.d_hit_tokens)
+            if transfer_start < chunk_end:
+                self._release_layer_for_transfer(
+                    record, layer, offset=(transfer_start - record.p_hit_tokens) * stride,
+                    nbytes=(chunk_end - transfer_start) * stride,
+                )
 
     def _on_prefill_layer(self, batch_id: str, layer: int, ready_ns: int) -> None:
         active = self._prefill_batch.get(batch_id)
@@ -537,7 +629,7 @@ class FixedBindingPipeline:
         next_offset = member.prefill_token_offset + member.tokens
         if next_offset < record.prompt_tokens:
             self._on_prefill_chunk_completed(record, record.prompt_tokens - next_offset, ready_ns)
-            self._enqueue_prefill(prefill, record, offset=next_offset)
+            self._enqueue_prefill(prefill, record, offset=next_offset, continuation=True)
             return
         if self.kv_after_prefill and record.max_output_tokens > 1:
             for shard in range(self.geometry.shards):
@@ -550,6 +642,11 @@ class FixedBindingPipeline:
                 )
         self._emit_first_token(record.id, ready_ns)
 
+    def _init_shard_remaining(self, record: RequestRecord, layer: int, shard: int) -> None:
+        # Oracle capacity includes output KV, but only the missed prompt bytes are transferred.
+        prompt_bytes = (record.prompt_tokens - record.d_hit_tokens) * self.geometry.bytes_per_token_layer_shard
+        self._shard_remaining.setdefault((record.id, layer, shard), prompt_bytes)
+
     def _release_layer_for_transfer(
         self, record: RequestRecord, layer: int, *, offset: int, nbytes: int,
     ) -> None:
@@ -557,7 +654,7 @@ class FixedBindingPipeline:
         prefill = self.runtimes[record.prefill_instance]
         for shard in range(self.geometry.shards):
             obj = self._kv_by_layer[record_id, layer, shard]
-            self._shard_remaining.setdefault((record_id, layer, shard), obj.bytes)
+            self._init_shard_remaining(record, layer, shard)
             for transfer in split_layer_transfer(
                 record_id, obj, offset=offset, nbytes=nbytes, block_bytes=self.kv_block_bytes,
             ):
@@ -576,6 +673,9 @@ class FixedBindingPipeline:
                 payload={"token": 0, "source": "prefill"},
             )
             self._on_first_token_emitted(record, now_ns)
+            self._drop_prefill_execution_pin(record)
+            if not self._pending_kv_bytes[record.id] or record.max_output_tokens == 1:
+                self._promote_prefill_kv(record)
             if record.max_output_tokens == 1:
                 self._finish(record_id, now_ns)
                 return
@@ -595,14 +695,18 @@ class FixedBindingPipeline:
         if not record.terminal:
             self._pending_kv_bytes[record.id] -= transfer.nbytes
         catalog = self.runtimes[record.prefill_instance].catalog
+        if transfer.from_prefix_cache:
+            self._drop_prefill_pin_ref(record)
         for layer in transfer.layers:
             key = (record.id, layer, transfer.shard)
-            source = self._kv_by_layer[key]
-            catalog.end_read(source.id)
+            source = None if transfer.from_prefix_cache else self._kv_by_layer[key]
+            if source is not None:
+                catalog.end_read(source.id)
             if record.terminal:
-                self._release_source(record, source, "request ended")
-                if not source.reads:
-                    self._kv_by_layer.pop(key)
+                if source is not None:
+                    self._release_source(record, source, "request ended")
+                    if not source.reads:
+                        self._kv_by_layer.pop(key)
                 continue
 
             if self.kv_after_prefill:
@@ -615,10 +719,11 @@ class FixedBindingPipeline:
                 self._shard_remaining[key] = remaining
             else:
                 self._shard_remaining.pop(key, None)
-                # Every prompt chunk has written this layer, and its final byte has arrived.
-                self._release_source(record, source, "shard transferred")
+                # Cached reads have no private source object to release.
+                if source is not None:
+                    self._release_source(record, source, "shard transferred")
                 self._decode_tx[record.id].commit_layer(layer, received=True, shard=transfer.shard)
-            identity = destination.id + transfer.suffix
+            identity = destination.id + ("/cached" if transfer.from_prefix_cache else "") + transfer.suffix
             self.clock.schedule_at(
                 now, EventKind.KV_TRANSFER_COMPLETE, request=record.identity,
                 kv_block=kv_block_id(identity),
@@ -626,6 +731,8 @@ class FixedBindingPipeline:
                          "shard_ready": remaining == 0},
             )
         if not record.terminal and self._pending_kv_bytes[record.id] == 0:
+            if record.prefill_done_ns is not None:
+                self._promote_prefill_kv(record)
             self._maybe_start_decode(record.id, now)
         self._on_transfer_completed(transfer, operation, now)
 
@@ -638,6 +745,8 @@ class FixedBindingPipeline:
         # HANDOFF_WAIT is entered at the last prefill layer. Zero pending bytes
         # means all shards were received and their reservations committed.
         if record.state is not RequestState.HANDOFF_WAIT or self._pending_kv_bytes[record_id]:
+            return
+        if not self._promote_decode_kv(record, now_ns):
             return
         record.move(RequestState.DECODE_READY, now_ns)
         self.clock.schedule_at(
@@ -714,13 +823,21 @@ class FixedBindingPipeline:
     def _grow_decode_kv(self, record: RequestRecord, decode: InstanceRuntime, now_ns: int) -> bool:
         # The next step writes the previous output token's KV. Allocate before
         # submitting the step, including the first step after the prompt.
+        return self._reserve_decode_private(record, decode, self.decode_page_tokens, now_ns, note="decode KV page")
+
+    def _reserve_decode_private(
+        self, record: RequestRecord, decode: InstanceRuntime, tokens: int, now_ns: int, *, note: str,
+    ) -> bool:
         ledger = decode.ledger
-        size = self.decode_page_tokens * len(decode.layers) * self.geometry.bytes_per_token_layer_shard
+        size = tokens * len(decode.layers) * self.geometry.bytes_per_token_layer_shard
         reservations = []
+        cache = getattr(decode, "prefix_cache", None)
         try:
             for shard in range(self.geometry.shards):
                 domain = self._domain(decode, shard, record.decode_rank)
-                reservations.append(ledger.reserve(domain, size, record.id, note="decode KV page"))
+                if cache is not None:
+                    cache.evict_for(domain, size)
+                reservations.append(ledger.reserve(domain, size, record.id, note=note))
         except SimulationError as error:
             for reservation in reservations:
                 ledger.rollback(reservation.id)
@@ -765,11 +882,50 @@ class FixedBindingPipeline:
             if obj.state in ("ready", "reserved"):
                 self._release_source(record, obj, "request finished")
 
-    def _release_decode_kv(self, record: RequestRecord) -> None:
-        ledger = self.runtimes[record.decode_instance].ledger
-        for reservation_id in self._decode_growth_res.pop(record.id, ()):
-            ledger.release(reservation_id, reason="request ended")
+    def _promote_prefill_kv(self, record: RequestRecord) -> None:
+        prefill = self.runtimes[record.prefill_instance]
+        cache = prefill.prefix_cache
+        if cache is None or record.id not in self._prefill_tx:
+            return
+        self._release_prefill_kv(record)
+        transaction = self._prefill_tx.pop(record.id)
+        for obj in transaction.objects:
+            self._kv_by_layer.pop((record.id, obj.layer, obj.shard))
+        keys = cache.chain_keys(self._prefix_hashes.get(record.id, ()), max_tokens=record.prompt_tokens)
+        matched_blocks = (record.p_hit_tokens + cache.block_tokens - 1) // cache.block_tokens
+        for shard in range(self.geometry.shards):
+            domain = self._domain(prefill, shard, record.prefill_rank)
+            cache.insert_blocks(domain, keys[matched_blocks:])
+
+    def _promote_decode_kv(self, record: RequestRecord, now_ns: int) -> bool:
+        decode = self.runtimes[record.decode_instance]
+        cache = decode.prefix_cache
+        if cache is None:
+            return True
         transaction = self._decode_tx.get(record.id)
+        if record.d_hit_tokens == record.prompt_tokens and transaction is not None:
+            # There was no transfer to commit the output-only Oracle reservation.
+            transaction.commit()
+        keys = cache.chain_keys(self._prefix_hashes.get(record.id, ()), max_tokens=record.prompt_tokens)
+        new_keys = keys[record.d_hit_tokens // cache.block_tokens:]
+        if not new_keys:
+            return True
+
+        # The newly reusable blocks and the remaining private bytes fit in the
+        # capacity just held by the transaction, including Oracle output KV.
+        self._release_decode_objects(record.id)
+        for shard in range(self.geometry.shards):
+            domain = self._domain(decode, shard, record.decode_rank)
+            cache.insert_blocks(domain, new_keys, holder_id=record.id)
+        private_tokens = record.prompt_tokens - len(keys) * cache.block_tokens
+        if self.decode_reserve_mode == "oracle_full":
+            private_tokens += record.max_output_tokens - 1
+        return not private_tokens or self._reserve_decode_private(
+            record, decode, private_tokens, now_ns, note="decode private KV after prefix promotion",
+        )
+
+    def _release_decode_objects(self, record_id: str) -> None:
+        transaction = self._decode_tx.pop(record_id, None)
         if transaction is None:
             return
         catalog = transaction.catalog
@@ -777,36 +933,44 @@ class FixedBindingPipeline:
             if obj.state == "ready":
                 catalog.drop_holder(obj.id, transaction.owner)
                 catalog.release(obj.id, reason="request finished")
+            self._decode_objects.pop((record_id, obj.layer, obj.shard))
+        if transaction.state == "open":
+            transaction.rollback()
+            for obj in transaction.objects:
+                if obj.state == "aborted":
+                    obj.holders.clear()
+
+    def _release_decode_kv(self, record: RequestRecord) -> None:
+        decode = self.runtimes[record.decode_instance]
+        for reservation_id in self._decode_growth_res.pop(record.id, ()):
+            decode.ledger.release(reservation_id, reason="request ended")
+        self._release_decode_objects(record.id)
+        self._unpin_prefix(decode, record.decode_rank, record.id)
 
     def _cleanup_reservations(self, record: RequestRecord) -> None:
         """Release the request reservations and let in-flight reads settle."""
         for key in tuple(self._shard_remaining):
             if key[0] == record.id:
                 self._shard_remaining.pop(key)
+        self._drop_prefill_execution_pin(record)
         self._release_prefill_kv(record)
         self._release_decode_kv(record)
         prefill = self._prefill_tx.get(record.id)
         if prefill is not None and prefill.state == "open":
             if all(not obj.holders and not obj.reads for obj in prefill.objects):
                 prefill.rollback()
-        decode = self._decode_tx.get(record.id)
-        if decode is not None and decode.state == "open":
-            decode.rollback()
         self._forget_request_kv(record)
 
     def _forget_request_kv(self, record: RequestRecord) -> None:
         # Terminal requests can still have source blocks pinned by submitted reads.
         # The last completion removes those source entries.
         self._pending_kv_bytes.pop(record.id, None)
+        self._prefix_hashes.pop(record.id, None)
         prefill = self._prefill_tx.pop(record.id, None)
         if prefill is not None:
             for obj in prefill.objects:
                 if not obj.reads:
                     self._kv_by_layer.pop((record.id, obj.layer, obj.shard))
-        decode = self._decode_tx.pop(record.id, None)
-        if decode is not None:
-            for obj in decode.objects:
-                self._decode_objects.pop((record.id, obj.layer, obj.shard))
 
     def _expire(self, record: RequestRecord, deadline_ns: int) -> None:
         if record.terminal:
@@ -863,7 +1027,26 @@ class FixedBindingPipeline:
         return PipelineReport(
             requests=[self.records[key] for key in sorted(self.records)],
             events={"violations": []},
+            prefix_cache_enabled=self.prefix_cache_mode != "off",
         )
+
+    def prefix_cache_stats(self) -> dict[str, int | float | str]:
+        records = self.records.values()
+        p_tokens = sum(record.p_hit_tokens for record in records)
+        d_tokens = sum(record.d_hit_tokens for record in records)
+        prompt_tokens = sum(record.prompt_tokens for record in records)
+        decode_prompt_tokens = sum(record.prompt_tokens for record in records if record.max_output_tokens > 1)
+        caches = [runtime.prefix_cache.stats() for runtime in self.runtimes.values() if runtime.prefix_cache]
+        return {
+            "mode": self.prefix_cache_mode,
+            "p_hit_tokens": p_tokens,
+            "d_hit_tokens": d_tokens,
+            "p_hit_rate": p_tokens / prompt_tokens if prompt_tokens else 0.0,
+            "d_hit_rate": d_tokens / decode_prompt_tokens if decode_prompt_tokens else 0.0,
+            "kv_transfer_bytes_saved": d_tokens * self.geometry.token_bytes(),
+            **{key: sum(cache[key] for cache in caches)
+               for key in ("evictions", "evicted_bytes", "insertions", "evictable_bytes")},
+        }
 
     def _domain(self, runtime: InstanceRuntime, shard: int, rank: int | None) -> str:
         return self.layout.ranks[runtime.rank_for_shard(shard, selected_rank=rank)].memory_domain

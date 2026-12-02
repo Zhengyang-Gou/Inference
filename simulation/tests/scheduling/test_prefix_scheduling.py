@@ -1,0 +1,221 @@
+"""Phase 2 prefix-aware placement, estimates, and ordered trace tests."""
+
+from dataclasses import replace
+from io import BytesIO
+import json
+from math import ceil
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from inference_sim.cluster import build_layout
+from inference_sim.config import load_scenario
+from inference_sim.execution import load_compute_profile
+from inference_sim.kv import KvGeometry, LocalPrefixCache
+from inference_sim.requests import RequestSpec
+from inference_sim.requests.runtime import InstanceRuntime
+from inference_sim.resources import MemoryLedger
+from inference_sim.scheduling import AnalyticalPredictor, JointScheduledPipeline, JointSchedulingConfig, SloSpec
+from inference_sim.scheduling.macro_binder import BindDecision, LeastLoadedBinder, PendingRequest, WindowJointBinder, _update
+from inference_sim.scheduling.paper_baselines import PaperBaselineBinder
+from inference_sim.scheduling.state import SharedSchedulerState
+from scripts.generate_workload import _read_trace, sequential_requests, theoretical_prefix_hit_rate
+import test_prefix_cache
+
+MS = 1_000_000
+SCENARIO = Path(__file__).with_name("fixtures") / "scenario.json"
+
+
+class SchedulingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        bundle = load_scenario(SCENARIO, stage="M")
+        cls.layout = build_layout(bundle)
+        cls.instances = tuple(bundle.instance(item.value) for item in cls.layout.instances)
+        model = bundle.model(cls.instances[0].model)
+        cls.geometry = KvGeometry.from_model(model, 1)
+        profile = load_compute_profile(json.loads((SCENARIO.parent / bundle.scenario.compute_profile).read_text()))
+        cls.predictor = AnalyticalPredictor(profile, cls.layout, cls.instances, model, bundle.scenario.ep_batching)
+
+    def setUp(self):
+        ledger = MemoryLedger({name: d.capacity_bytes for name, d in self.layout.memory_domains.items()})
+        runtimes = {row.id: SimpleNamespace(instance=row, ledger=ledger, prefix_cache=LocalPrefixCache(
+            ledger, self.geometry, 16,
+        )) for row in self.instances}
+        for runtime in runtimes.values():
+            runtime.rank_for_shard = InstanceRuntime.rank_for_shard.__get__(runtime)
+        self.shared = SharedSchedulerState(self.layout, runtimes, self.geometry, JointSchedulingConfig())
+        self.ps = self.shared.prefill["prefill0"]
+        self.ds = self.shared.decode[:2]
+        self.shared.prefill = {"prefill0": self.ps}
+        self.shared.decode = self.ds
+        self.shared.reconcile({}, {}, 0)
+        self.req = PendingRequest("r", 0, 64, 128, 1000 * MS, 1000 * MS, SloSpec(), (1, 2, 3, 4))
+        self.binder = WindowJointBinder()
+
+    def seed(self, placement, hashes):
+        cache = self.shared.runtimes[placement.instance].prefix_cache
+        keys = cache.chain_keys(hashes, max_tokens=16 * len(hashes))
+        for domain in placement.domains:
+            cache.insert_blocks(domain, keys)
+
+    def test_prefill_suffix_estimates_are_monotone_and_slo_remains_cold(self):
+        req = replace(self.req, prompt_tokens=1024)
+        p = self.ps[0]
+        base = self.predictor.prefill_base_ns(req.prompt_tokens)
+        values = [self.predictor.predict_prefill(self.shared, p, req, 0, p_hit_tokens=n)[2]
+                  for n in (0, 128, 512, 768, 1023)]
+        self.assertEqual(values[0], base)
+        self.assertGreater(values[-1], 0)
+        self.assertTrue(all(a > b for a, b in zip(values, values[1:])), values)
+        self.assertEqual(self.predictor.prefill_base_ns(req.prompt_tokens), base)
+
+    def test_handoff_zero_and_exact_cold_formula(self):
+        state = self.shared
+        route = state.routes[self.ps[0], self.ds[0]]
+        src, dst, speed = route[0]
+        signals = {src: (0.9 * speed, 1557, 0.3), dst: (0.75 * speed, 2703, 1.4)}
+        start, done, now, step = 77_777, 220_031, 451, 19_997
+        size = 137_987_123
+        rate = 0.75 * speed
+        duration = size / rate
+        drain = 2703 / rate
+        kv = max(done, ceil(done + duration / self.predictor.model.num_layers),
+                 ceil(max(now + drain, start) + duration))
+        cold = (kv, kv - done + ceil(1.5 * step), 1.4 * duration * (2 * 2703 / rate + duration))
+        self.assertEqual(self.predictor.predict_handoff_ns(
+            state, start, done, route, size, step, now, signals=signals, cached_bytes=0,
+        ), cold)
+        self.assertEqual(self.predictor.predict_handoff_ns(state, start, done, route, 0, step, now),
+                         (done, ceil(1.5 * step), 0.0))
+        cached = self.predictor.predict_handoff_ns(
+            state, start, done, route, size, step, now, signals=signals, cached_bytes=size // 2,
+        )
+        self.assertLess(cached[0], cold[0])
+        self.assertEqual(cached[2], cold[2])
+
+    def test_window_joint_selects_prefill_rank_three_and_can_spill(self):
+        state = self.shared
+        warm = self.ps[3]
+        self.assertEqual(self.binder._best(self.req, 0, state, self.predictor).prefill, self.ps[0])
+        self.seed(warm, self.req.prefix_hashes)
+        selected = self.binder._best(self.req, 0, state, self.predictor)
+        self.assertEqual((selected.prefill, selected.p_hit_tokens), (warm, 63))
+        state.prefill_ranks[warm].tokens = 20_000
+        overflow = self.binder._best(self.req, 0, state, self.predictor)
+        self.assertEqual((overflow.prefill, overflow.p_hit_tokens), (self.ps[0], 0))
+
+    def test_uniform_decode_dedup_preserves_hit_even_with_equal_memory_cost(self):
+        state = self.shared
+        d0, warm = self.ds
+        self.assertTrue(state.uniform_dest_ports)
+        self.assertEqual(state.port_signals()[state.uniform_dest_ports[d0]],
+                         state.port_signals()[state.uniform_dest_ports[warm]])
+        w1, w2, w3, _, w5 = state.config.weights
+        state.config = replace(state.config, weights=(w1, w2, w3, 0, w5))
+        self.seed(warm, self.req.prefix_hashes)
+        selected = self.binder._best(self.req, 0, state, self.predictor)
+        self.assertEqual((selected.decode, selected.d_hit_tokens), (warm, 64))
+        self.assertEqual(self.binder._price(self.req, selected.prefill, warm, 0,
+                                            state, self.predictor).d_hit_tokens, 64)
+        # Forecast uses the observed full context but zero network or prompt bytes.
+        previous_bytes = state.decode_ranks[warm].physical_bytes
+        _update(state, selected, 1, forecast=True)
+        self.assertEqual(state.decode_ranks[warm].contexts, (64,))
+        self.assertEqual(state.decode_ranks[warm].physical_bytes, previous_bytes)
+        self.assertEqual(state.forecast_backlog, {})
+        _update(state, selected, -1, forecast=True)
+        rank = state.decode_ranks[warm]
+        rank.effective_bytes = rank.capacity_bytes
+        self.assertEqual(self.binder._best(self.req, 0, state, self.predictor).decode, d0)
+
+    def test_least_loaded_uses_hits_for_forecasts_but_keeps_load_order(self):
+        self.seed(self.ps[3], self.req.prefix_hashes)
+        self.seed(self.ds[0], self.req.prefix_hashes[:1])
+        choice, = LeastLoadedBinder().bind_window(0, [self.req], self.shared, self.predictor).admitted
+        self.assertEqual((choice.prefill, choice.p_hit_tokens, choice.d_hit_tokens), (self.ps[0], 0, 16))
+
+    def paper(self, mode):
+        return PaperBaselineBinder(mode, self.shared, page_tokens=16, seed=29, leaf_by_gpu={})
+
+    def test_llm_d_weights_prefix_and_queue_with_legacy_cold_order(self):
+        p0, warm = self.ps[0], self.ps[3]
+        self.seed(warm, self.req.prefix_hashes)
+        binder = self.paper("llm_d_topology_aware")
+        binder.track_load(warm, self.ds[0], 64)
+        self.assertEqual(binder._select_pair(self.req, self.shared)[0], warm)
+        self.shared.runtimes[warm.instance].prefix_cache = None
+        binder = self.paper("llm_d_topology_aware")
+        binder.track_load(warm, self.ds[0], 64)
+        self.assertEqual(binder._select_pair(self.req, self.shared)[0], p0)
+
+    def test_dynamo_prices_and_tracks_missed_prefill_tokens_and_decode_blocks(self):
+        warm_p, warm_d = self.ps[3], self.ds[1]
+        self.seed(warm_p, self.req.prefix_hashes)
+        self.seed(warm_d, self.req.prefix_hashes[:3])
+        binder = self.paper("dynamo_load_aware")
+        binder.track_load(warm_p, warm_d, 16)
+        pick, = binder.bind_window(0, [self.req], self.shared, self.predictor).admitted
+        self.assertEqual((pick.prefill, pick.p_hit_tokens), (warm_p, 63))
+        self.assertEqual((pick.decode, pick.d_hit_tokens), (warm_d, 48))
+        self.assertEqual((binder._prefill_load[warm_p], binder._decode_blocks[warm_d]), (17, 2))
+
+
+class MicroCacheTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        test_prefix_cache.PipelineTests.setUpClass()
+
+    def test_pffls_registers_actual_missing_bytes_and_handles_changed_hits(self):
+        for expected, actual in ((16, 16), (64, 64), (16, 64), (64, 16), (16, 32)):
+            with self.subTest(expected=expected, actual=actual):
+                fixture = test_prefix_cache.PipelineTests()
+                fixture.stack()
+                fixture.seed(fixture.decode, (1, 2, 3, 4)[:actual // 16])
+                request = RequestSpec("r", 0, 64, 2, "prefill0", "decode0",
+                                      prefill_rank=0, decode_rank=0, prefix_hashes=(1, 2, 3, 4))
+                slo = SloSpec()
+                pipe = JointScheduledPipeline(
+                    clock=fixture.clock, layout=fixture.layout, model=fixture.bundle.model(fixture.prefill.instance.model),
+                    geometry=fixture.geometry, prefill=fixture.prefill, decode=fixture.decode,
+                    scheduling=JointSchedulingConfig(), predictor=None, slos={"r": slo}, gate_mode="p_ffls",
+                )
+                record = pipe.submit(request)
+                p, d = pipe.shared.prefill["prefill0"][0], pipe.shared.decode[0]
+                decision = BindDecision(PendingRequest("r", 0, 64, 64, 1000 * MS, 1000 * MS, slo),
+                                        p, d, 10 * MS, 10 * MS, 10 * MS, MS, 0, True, d_hit_tokens=expected)
+                pipe._register(record, decision)
+                if expected == 64:
+                    self.assertNotIn("r", pipe.micro.requests)
+                else:
+                    self.assertEqual(pipe.micro.requests["r"].remaining, (64 - expected) * fixture.token_bytes)
+                pipe._reserve_kv(request)
+                self.assertEqual(record.d_hit_tokens, actual)
+                if actual == 64:
+                    self.assertNotIn("r", pipe.micro.requests)
+                else:
+                    self.assertEqual(pipe.micro.requests["r"].remaining, (64 - actual) * fixture.token_bytes)
+                self.assertFalse(pipe.micro.pending)
+
+
+class TraceSliceTests(unittest.TestCase):
+    def test_filtered_offset_timestamps_and_chain_theory(self):
+        rows = [
+            (16, 1, 0, [8]), (0, 1, 1, []), (130, 1, 2, [7]),
+            (32, 1, 3, [1, 2]), (32, 1, 4, [9, 2]), (33, 1, 10, [1, 2]), (16, 1, 11, [7]),
+        ]
+        raw = b"".join((json.dumps(dict(input_length=p, output_length=o, timestamp=t, hash_ids=h)) + "\n").encode()
+                       for p, o, t, h in rows)
+        with patch.object(Path, "open", return_value=BytesIO(raw)):
+            _, _, samples, _, excluded = _read_trace(
+                Path("trace.jsonl"), 128, 32, preserve_prefix_hashes=True, selection=range(1, 4),
+            )
+        self.assertEqual(excluded, {"zero_length": 1, "over_context": 1})
+        self.assertEqual(samples, [(32, 1, (1, 2), 3), (32, 1, (9, 2), 4), (33, 1, (1, 2), 10)])
+        requests = sequential_requests(samples, 1000)
+        self.assertEqual([r.arrival for r in requests], [0, 142, 999])
+        self.assertEqual(sequential_requests([(*s[:3], s[3] * 1000) for s in samples], 1000), requests)
+        self.assertEqual(theoretical_prefix_hit_rate(requests, 16), 32 / 97)
+        self.assertEqual([r.arrival for r in sequential_requests([(*s[:3], 7) for s in samples], 1000)],
+                         [0, 333, 666])

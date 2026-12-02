@@ -4,10 +4,12 @@ from collections import Counter, defaultdict
 from math import ceil
 from time import perf_counter_ns
 
+from ..config import PAPER_BASELINE_BINDING_MODES
 from ..contracts import EventClass, EventKind
 from ..requests.pipeline import FixedBindingPipeline, RequestState
 from .macro_binder import BindDecision, LeastLoadedBinder, PendingRequest, WindowJointBinder
 from .micro_kv import EdfKvScheduler, PfflsKvScheduler
+from .paper_baselines import PaperBaselineBinder
 from .state import SharedSchedulerState
 
 
@@ -20,17 +22,25 @@ def _quantiles(samples, points):
 
 
 class JointScheduledPipeline(FixedBindingPipeline):
-    def __init__(self, *, scheduling, predictor, slos, gate_mode="ready", ep_priority=False, **kwargs):
+    paper_baseline: PaperBaselineBinder | None = None
+
+    def __init__(self, *, scheduling, predictor, slos, gate_mode="ready", ep_priority=False,
+                 routing_seed=0, leaf_by_gpu=None, **kwargs):
         super().__init__(**kwargs)
         self.scheduling = scheduling
         self.predictor = predictor
         self.slos = slos
         self.shared = SharedSchedulerState(self.layout, self.runtimes, self.geometry, scheduling)
-        self.macro = {
-            "least_loaded": LeastLoadedBinder, "window_joint": WindowJointBinder,
-        }.get(self.fixed_binding_label)
-        if self.macro is not None:
-            self.macro = self.macro()
+        if self.fixed_binding_label in PAPER_BASELINE_BINDING_MODES:
+            self.paper_baseline = PaperBaselineBinder(
+                self.fixed_binding_label, self.shared, page_tokens=self.decode_page_tokens,
+                seed=routing_seed, leaf_by_gpu=leaf_by_gpu or {},
+            )
+        self.macro = self.paper_baseline
+        if self.fixed_binding_label == "least_loaded":
+            self.macro = LeastLoadedBinder()
+        elif self.fixed_binding_label == "window_joint":
+            self.macro = WindowJointBinder()
         self.micro = None
         if gate_mode != "ready":
             micro_cls = {"p_ffls": PfflsKvScheduler, "edf": EdfKvScheduler}[gate_mode]
@@ -69,21 +79,27 @@ class JointScheduledPipeline(FixedBindingPipeline):
         prompt = record.prompt_tokens
         ttft = slo.ttft_budget_ns(self.predictor.prefill_base_ns(prompt))
         admit_max = record.arrival_ns + ttft - self.predictor.prefill_base_ns(prompt)
-        if self.scheduling.length_estimator == "oracle":
+        if self.paper_baseline is None and self.scheduling.length_estimator == "oracle":
             self._oracle_remaining[record.id] = max(0, spec.max_output_tokens - 1)
-        req = self._pending_request(record, ttft, admit_max, slo)
+        req = self._pending_request(record, spec, ttft, admit_max, slo)
         if self.macro is None:
             self._sync(now)
             p = self.shared.prefill[record.prefill_instance][record.prefill_rank or 0]
             d = next(p for p in self.shared.decode
                      if (p.instance, p.rank) == (record.decode_instance, record.decode_rank or 0))
-            p_start, p_done, predicted_ttft, _ = self.predictor.predict_prefill(self.shared, p, req, now)
+            p_hit = self.shared.prefill_hit_tokens(p, req.prefix_hashes, prompt) if req.prefix_hashes else 0
+            d_hit = self.shared.decode_hit_tokens(d, req.prefix_hashes, prompt) if req.prefix_hashes else 0
+            p_start, p_done, predicted_ttft, _ = self.predictor.predict_prefill(
+                self.shared, p, req, now, p_hit_tokens=p_hit,
+            )
             step = self.predictor.predict_decode_step_ns(self.shared.decode_ranks, d, prompt)
             route = self.shared.routes.get((p, d))
             _, handoff, _ = self.predictor.predict_handoff_ns(
-                self.shared, p_start, p_done, route or (), prompt * self.shared.token_bytes, step, now,
+                self.shared, p_start, p_done, route, (prompt - d_hit) * self.shared.token_bytes,
+                step, now, cached_bytes=max(0, p_hit - d_hit) * self.shared.token_bytes,
             ) if route else (p_done, 0, 0.0)
-            decision = BindDecision(req, p, d, p_done, predicted_ttft, handoff, step, 0, True)
+            decision = BindDecision(req, p, d, p_done, predicted_ttft, handoff, step, 0, True,
+                                    p_hit_tokens=p_hit, d_hit_tokens=d_hit)
             self._register(record, decision)
             self._bind(record, spec)
             return
@@ -91,12 +107,13 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self.pending[record.id] = spec, ttft, admit_max, slo
         window = self.scheduling.window_ns
         urgent = admit_max - now <= window
-        self._schedule_window(now if self.fixed_binding_label == "least_loaded" or urgent else now + window)
+        wait_for_window = self.fixed_binding_label == "window_joint" and not urgent
+        self._schedule_window(now + window if wait_for_window else now)
 
-    def _pending_request(self, record, ttft, admit_max, slo) -> PendingRequest:
-        remaining = self._estimated_growth(record)
+    def _pending_request(self, record, spec, ttft, admit_max, slo) -> PendingRequest:
+        remaining = 0 if self.paper_baseline is not None else self._estimated_growth(record)
         return PendingRequest(record.id, record.arrival_ns, record.prompt_tokens,
-                              record.prompt_tokens + remaining, ttft, admit_max, slo)
+                              record.prompt_tokens + remaining, ttft, admit_max, slo, spec.prefix_hashes)
 
     def _estimated_growth(self, record) -> int:
         # The KV written by a Decode step corresponds to the previous token.
@@ -112,20 +129,35 @@ class JointScheduledPipeline(FixedBindingPipeline):
         prefill = {}
         contexts = defaultdict(list)
         growth = Counter()
+        paper = self.paper_baseline
+        if paper is not None:
+            paper.clear_load()
         for record_id, decision in self.active.items():
             record = self.records[record_id]
             if record.terminal:
                 continue
-            if record_id in self._prefill_remaining:
+            prefill_active = record_id in self._prefill_remaining
+            if paper is not None:
+                paper.track_load(
+                    decision.prefill, decision.decode, record.prompt_tokens,
+                    prefill_active=prefill_active, prefill_running=record_id in self._running_prefill,
+                    p_hit_tokens=record.p_hit_tokens, d_hit_tokens=record.d_hit_tokens,
+                )
+            if prefill_active:
                 tokens, count, until, running, weight = prefill.get(decision.prefill, (0, 0, 0, 0, 0.0))
                 running_tokens, done = self._running_prefill.get(record_id, (0, 0))
                 queued = self._prefill_remaining[record_id] - running_tokens
                 prefill[decision.prefill] = (tokens + queued, count + 1, max(until, done),
                                               running + running_tokens, weight + 1 / decision.request.ttft_budget_ns)
-            if record.max_output_tokens > 1:
+            # A pair chosen by a paper baseline remains active until a terminal
+            # event, including requests that turn out to finish on Prefill.
+            if paper is not None or record.max_output_tokens > 1:
                 contexts[decision.decode].append(record.prompt_tokens + record.emitted)
-                if self.decode_reserve_mode == "dynamic_paged":
+                if paper is None and self.decode_reserve_mode == "dynamic_paged":
                     pages = self._decode_growth_res.get(record_id, ())
+                    runtime = self.runtimes[record.decode_instance]
+                    if getattr(runtime, "prefix_cache", None) is not None:
+                        pages = [res for res in pages if runtime.ledger.reservation(res).note == "decode KV page"]
                     allocated = len(pages) // self.geometry.shards * self.decode_page_tokens
                     growth[decision.decode] += max(
                         0, (self._estimated_growth(record) - allocated) * self.shared.shard_token_bytes,
@@ -152,8 +184,8 @@ class JointScheduledPipeline(FixedBindingPipeline):
             return
         started = perf_counter_ns()
         self._sync(now)
-        requests = [self._pending_request(self.records[key], ttft, admit_max, slo)
-                    for key, (_, ttft, admit_max, slo) in self.pending.items()]
+        requests = [self._pending_request(self.records[key], spec, ttft, admit_max, slo)
+                    for key, (spec, ttft, admit_max, slo) in self.pending.items()]
         result = self.macro.bind_window(now, requests, self.shared, self.predictor)
         self.window_solve_ns.append(result.solve_wall_ns)
         self.window_decision_ns.append(perf_counter_ns() - started)
@@ -192,20 +224,45 @@ class JointScheduledPipeline(FixedBindingPipeline):
 
     def _register(self, record, decision):
         self.active[record.id] = self.decisions[record.id] = decision
-        self._prefill_remaining[record.id] = record.prompt_tokens
-        if self.micro is not None:
-            route = self.shared.routes.get((decision.prefill, decision.decode))
-            if route:
-                handoff = decision.request.slo.handoff_ns
-                self.micro.register_request(
-                    record, route, decision.p_done_ns, decision.p_done_ns + handoff - ceil(1.5 * decision.decode_step_ns),
-                    decision.demoted, handoff_ns=handoff,
-                )
+        self._prefill_remaining[record.id] = record.prompt_tokens - decision.p_hit_tokens
+        if self.micro is not None and record.max_output_tokens > 1:
+            tx_bytes = (record.prompt_tokens - decision.d_hit_tokens) * self.geometry.token_bytes()
+            self._register_micro(record, decision, tx_bytes)
+
+    def _register_micro(self, record, decision, tx_bytes):
+        route = self.shared.routes.get((decision.prefill, decision.decode))
+        if route and tx_bytes:
+            handoff = decision.request.slo.handoff_ns
+            self.micro.register_request(
+                record, route, decision.p_done_ns, decision.p_done_ns + handoff - ceil(1.5 * decision.decode_step_ns),
+                decision.demoted, handoff_ns=handoff, kv_bytes=tx_bytes,
+            )
+
+    def _reserve_kv(self, spec):
+        super()._reserve_kv(spec)
+        record = self.records[spec.id]
+        decision = self.active[spec.id]
+        self._prefill_remaining[spec.id] = record.prompt_tokens - record.p_hit_tokens
+        # Reservations may observe a different cache than the binder did.
+        # Reconcile before Prefill submits the first cached transfer.
+        if self.micro is not None and record.max_output_tokens > 1 and record.d_hit_tokens != decision.d_hit_tokens:
+            tx_bytes = self._pending_kv_bytes[spec.id]
+            request = self.micro.requests.get(spec.id)
+            if not tx_bytes:
+                self.micro.retire_request(spec.id)
+            elif request is None:
+                self._register_micro(record, decision, tx_bytes)
+            else:
+                request.remaining = tx_bytes
 
     def _reports_reservation_failure(self) -> bool:
         return True
 
     def _register_batch_member(self, runtime, record, batch):
+        if batch.phase == "prefill" and record.state is RequestState.PENDING_BINDING:
+            decision = self.active[record.id]
+            if record.p_hit_tokens != decision.p_hit_tokens:
+                self._prefill_remaining[record.id] = record.prompt_tokens - record.p_hit_tokens
         super()._register_batch_member(runtime, record, batch)
         if batch.phase == "prefill":
             now = self.clock.now_ns()
@@ -271,6 +328,9 @@ class JointScheduledPipeline(FixedBindingPipeline):
         if self.micro is not None:
             catalog = self.runtimes[record.prefill_instance].catalog
             for transfer in self.micro.discard_request(record.id):
+                if transfer.from_prefix_cache:
+                    self._drop_prefill_pin_ref(record)
+                    continue
                 for layer in transfer.layers:
                     catalog.end_read(self._kv_by_layer[record.id, layer, transfer.shard].id)
         super()._cleanup_reservations(record)

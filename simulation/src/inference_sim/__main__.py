@@ -26,7 +26,10 @@ from .bridge import (
 )
 from .cluster import build_layout
 from .communication import CommunicationManager, load_planner_library
-from .config import BINDING_MODES, KV_GATE_MODES, MOE_ROUTING_MODES, BindingConfig, load_scenario
+from .config import (
+    BINDING_MODES, KV_GATE_MODES, MACRO_BINDING_MODES, MOE_ROUTING_MODES,
+    PAPER_BASELINE_BINDING_MODES, BindingConfig, load_scenario,
+)
 from .execution import ComputeProfile, load_compute_profile
 from .kv import KvGeometry
 from .network import NetworkObserver
@@ -131,6 +134,12 @@ def run(args: argparse.Namespace, *, packet_forecast_identity: tuple | None = No
 def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identity: tuple | None):
     network_backend = getattr(args, "network_backend", "flowsim")
     predict = getattr(args, "predict", False)
+    prefix_cache_mode = getattr(args, "prefix_cache_mode", "off")
+    kv_after_prefill = getattr(args, "kv_after_prefill", False)
+    if prefix_cache_mode != "off" and predict:
+        raise SystemExit("--prefix-cache-mode p_only/pd does not support --predict")
+    if prefix_cache_mode != "off" and kv_after_prefill:
+        raise SystemExit("--prefix-cache-mode p_only/pd requires layer-ready transfers and cannot use --kv-after-prefill")
     ns3_overrides = _ns3_overrides(args)
     if network_backend == "flowsim" and ns3_overrides:
         raise SystemExit("--ns3-* options require --network-backend ns3")
@@ -152,15 +161,17 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         kv_block_bytes=block_override,
     )
     policy = bundle.active_policy
-    macro = policy.binding_mode in ("least_loaded", "window_joint")
+    macro = policy.binding_mode in MACRO_BINDING_MODES
     gated = policy.kv_gate_mode != "ready"
     reserve_mode = getattr(args, "decode_reserve_mode", None) or (
         "dynamic_paged" if macro or gated else "oracle_full"
     )
+    if policy.binding_mode in PAPER_BASELINE_BINDING_MODES and reserve_mode != "dynamic_paged":
+        raise SystemExit(f"{policy.binding_mode} requires dynamic_paged KV reservation")
     scheduling_enabled = macro or gated
     if predict and (scheduling_enabled or reserve_mode != "oracle_full"):
         raise SystemExit("--predict supports fixed or rank-round-robin ready execution with oracle_full memory")
-    if gated and getattr(args, "kv_after_prefill", False):
+    if gated and kv_after_prefill:
         raise SystemExit("edf and p_ffls require layer-ready KV transfers")
     block_bytes = policy.kv_block_bytes
     slos = _request_slos(bundle, args)
@@ -195,7 +206,6 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     if max_clock_steps < 1:
         raise SystemExit("--max-clock-steps requires a positive integer")
 
-    kv_after_prefill = getattr(args, "kv_after_prefill", False)
     layout = build_layout(bundle)
     profile_path = Path(args.profile).resolve() if args.profile else None
     if profile_path is None and bundle.scenario.compute_profile:
@@ -304,8 +314,10 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     domains = {name: domain.capacity_bytes for name, domain in layout.memory_domains.items()}
     ledger = MemoryLedger(domains, track_audit=not summary_only)
 
+    workload = bundle.active_workload
     runtimes = build_instance_runtimes(
         instances, manager=manager, ledger=ledger, geometry=geometry, model=model, profile=profile,
+        prefix_cache_mode=prefix_cache_mode, prefix_block_tokens=workload.prefix_block_tokens,
     )
     prefill_runtime = runtimes[prefill_id]
     decode_runtime = runtimes[decode_id]
@@ -321,6 +333,16 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     pipeline_class = JointScheduledPipeline if scheduling_enabled else FixedBindingPipeline
     scheduling_options = dict(scheduling=scheduling, predictor=analytical, slos=slos,
                               gate_mode=policy.kv_gate_mode, ep_priority=bandwidth_policy.mode == "ep_priority")
+    if policy.binding_mode in PAPER_BASELINE_BINDING_MODES:
+        scheduling_options["routing_seed"] = bundle.scenario.seed
+    if policy.binding_mode == "llm_d_topology_aware":
+        scheduling_options["leaf_by_gpu"] = {
+            f"{node.id}/gpu{gpu}": nic.leaf
+            for topology in bundle.topologies.values()
+            for node in topology.nodes
+            for nic in node.nics
+            for gpu in nic.gpus
+        }
     pipeline = pipeline_class(
         **(scheduling_options if scheduling_enabled else {}),
         clock=clock,
@@ -336,9 +358,9 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         ep_batching=bundle.scenario.ep_batching,
         fixed_binding_label=policy.binding_mode,
         decode_reserve_mode=reserve_mode,
+        prefix_cache_mode=prefix_cache_mode,
     )
 
-    workload = bundle.active_workload
     timeout_ns = getattr(args, "request_timeout_ns", None)
 
     if round_robin:
@@ -385,6 +407,7 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
             deadline_ns=None if timeout_ns is None else arrival + timeout_ns,
             prefill_rank=binding.prefill_rank if binding else None,
             decode_rank=binding.decode_rank if binding else None,
+            prefix_hashes=request.prefix_hashes,
         )
         pipeline.submit(spec)
 
@@ -497,7 +520,10 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         "complete": report.complete,
         "violations": violations,
         "ledger": ledger.snapshot(),
-        "requests_detail": [record.to_document() for record in report.requests],
+        "requests_detail": [
+            record.to_document(include_prefix_cache=report.prefix_cache_enabled) for record in report.requests
+        ],
+        "prefix_cache": pipeline.prefix_cache_stats(),
     }
     if current_stage:
         summary["engine"] = engine.stats()
@@ -601,6 +627,8 @@ def build_parser() -> argparse.ArgumentParser:
                             help="class_fair weight of a flowsim KV connection or the ns-3 KV priority group")
     run_parser.add_argument("--kv-queue-delay-ns", type=int, default=0,
                             help="flowSim-only EP startup delay when its path already carries active KV")
+    run_parser.add_argument("--prefix-cache-mode", choices=("off", "p_only", "pd"), default="off",
+                            help="reuse complete GPU-local prefix blocks on Prefill or on both Prefill and Decode")
     run_parser.add_argument("--kv-after-prefill", action="store_true",
                             help="send one full-prompt KV flow per shard after prefill")
     run_parser.add_argument("--kv-isolated-plane", action="store_true",

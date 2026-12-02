@@ -112,7 +112,9 @@ SUPPORTED_KINDS = (
 _SOURCE_TYPES = ("synthetic", "public_model_card", "measured", "derived", "assumed")
 _DTYPES = ("fp32", "fp16", "bf16", "fp8_e4m3", "fp8_e5m2", "int8")
 KV_GATE_MODES = _GATE_MODES = ("ready", "edf", "p_ffls")
-BINDING_MODES = _BINDING_MODES = ("fixed", "rank_round_robin", "least_loaded", "window_joint")
+PAPER_BASELINE_BINDING_MODES = ("llm_d_topology_aware", "dynamo_load_aware")
+MACRO_BINDING_MODES = ("least_loaded", "window_joint", *PAPER_BASELINE_BINDING_MODES)
+BINDING_MODES = _BINDING_MODES = ("fixed", "rank_round_robin", *MACRO_BINDING_MODES)
 
 _MISSING = object()
 
@@ -643,6 +645,7 @@ class RequestConfig:
     prompt_tokens: int
     max_output_tokens: int
     slo: str | None
+    prefix_hashes: tuple[int, ...] = ()
 
     def to_document(self) -> dict:
         doc = {
@@ -653,6 +656,8 @@ class RequestConfig:
         }
         if self.slo is not None:
             doc["slo"] = self.slo
+        if self.prefix_hashes:
+            doc["prefix_hashes"] = list(self.prefix_hashes)
         return doc
 
 
@@ -666,6 +671,7 @@ class WorkloadConfig:
     slo: str | None
     requests: tuple[RequestConfig, ...]
     description: str = ""
+    prefix_block_tokens: int | None = None
 
     def arrival_ns(self, request: RequestConfig) -> int:
         return time_to_ns(request.arrival, self.time_unit, path=f"workload.{request.id}.arrival")
@@ -685,6 +691,8 @@ class WorkloadConfig:
             doc["slo"] = self.slo
         if self.description:
             doc["description"] = self.description
+        if self.prefix_block_tokens is not None:
+            doc["prefix_block_tokens"] = self.prefix_block_tokens
         return doc
 
 
@@ -888,6 +896,7 @@ _WORKLOAD_FIELDS = _HEADER_FIELDS + (
     "arrival_model",
     "slo",
     "requests",
+    "prefix_block_tokens",
 )
 _SLO_FIELDS = _HEADER_FIELDS + ("ttft_ms", "itl_ms", "handoff_itl_ms",
                                 "ttft_mode", "ttft_min_ms", "ttft_scale")
@@ -1541,6 +1550,10 @@ def parse_workload(doc: Mapping[str, Any], ctx: _Ctx) -> WorkloadConfig | None:
     )
     slo = _string(doc["slo"], ctx.child("slo")) if "slo" in doc else None
 
+    prefix_block_tokens = None
+    if "prefix_block_tokens" in doc:
+        prefix_block_tokens = _integer(doc["prefix_block_tokens"], ctx.child("prefix_block_tokens"), minimum=1)
+
     requests: list[RequestConfig] = []
     requests_raw = _required(doc, "requests", ctx)
     if requests_raw is not _MISSING:
@@ -1552,7 +1565,10 @@ def parse_workload(doc: Mapping[str, Any], ctx: _Ctx) -> WorkloadConfig | None:
                 req_doc = _require_object(item, req_ctx)
                 if req_doc is None:
                     continue
-                _reject_extra(req_doc, ("id", "arrival", "prompt_tokens", "max_output_tokens", "slo"), req_ctx)
+                _reject_extra(
+                    req_doc, ("id", "arrival", "prompt_tokens", "max_output_tokens", "slo", "prefix_hashes"),
+                    req_ctx,
+                )
                 ident_raw = _required(req_doc, "id", req_ctx)
                 arrival_raw = _required(req_doc, "arrival", req_ctx)
                 prompt_raw = _required(req_doc, "prompt_tokens", req_ctx)
@@ -1608,6 +1624,18 @@ def parse_workload(doc: Mapping[str, Any], ctx: _Ctx) -> WorkloadConfig | None:
                             str(exc.diagnostics[0]),
                         )
                         continue
+                prefix_hashes = []
+                if "prefix_hashes" in req_doc:
+                    hashes = _require_list(req_doc["prefix_hashes"], req_ctx.child("prefix_hashes"))
+                    if hashes and "prefix_block_tokens" not in doc:
+                        ctx.child("prefix_block_tokens").error(
+                            ErrorCode.CONFIG_MISSING_FIELD, f"{ctx.path}.prefix_block_tokens",
+                            "prefix_block_tokens is required when requests provide prefix_hashes",
+                        )
+                    for j, raw in enumerate(hashes or ()):
+                        value = _integer(raw, req_ctx.index("prefix_hashes", j), minimum=0)
+                        if value is not None:
+                            prefix_hashes.append(value)
                 requests.append(
                     RequestConfig(
                         id=req_id,
@@ -1615,6 +1643,7 @@ def parse_workload(doc: Mapping[str, Any], ctx: _Ctx) -> WorkloadConfig | None:
                         prompt_tokens=prompt_tokens,
                         max_output_tokens=max_output_tokens,
                         slo=req_slo,
+                        prefix_hashes=tuple(prefix_hashes),
                     )
                 )
 
@@ -1629,6 +1658,7 @@ def parse_workload(doc: Mapping[str, Any], ctx: _Ctx) -> WorkloadConfig | None:
         slo=slo,
         requests=tuple(requests),
         description=_parse_description(doc, ctx),
+        prefix_block_tokens=prefix_block_tokens,
     )
 
 
@@ -2358,12 +2388,18 @@ class ScenarioBundle:
 
     def snapshot(self) -> dict:
         capabilities = self.capabilities
-        if self.active_policy.binding_mode in ("fixed", "rank_round_robin") and self.active_policy.kv_gate_mode == "ready":
+        binding_mode = self.active_policy.binding_mode
+        if binding_mode in ("fixed", "rank_round_robin") and self.active_policy.kv_gate_mode == "ready":
             # Legacy ready runs include this snapshot in their event-log digest.
             capabilities = replace(
                 capabilities, binding_modes=("fixed", "rank_round_robin") if self.stage == "M" else ("fixed",),
                 kv_gate_modes=("ready",),
             )
+        elif self.stage == "M" and binding_mode not in PAPER_BASELINE_BINDING_MODES:
+            # Keep existing Stage M scenario digests when neither baseline is selected.
+            capabilities = replace(capabilities, binding_modes=tuple(
+                mode for mode in capabilities.binding_modes if mode not in PAPER_BASELINE_BINDING_MODES
+            ))
         return {
             "schema_version": SCHEMA_VERSION,
             "stage": self.stage,

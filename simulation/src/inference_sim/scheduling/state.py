@@ -264,7 +264,28 @@ class SharedSchedulerState:
             contexts, growth = decode_work.get(d, ((), 0))
             self.decode_ranks[d] = DecodeRankState(used, capacity, used + growth, tuple(contexts))
 
+    @property
+    def prefix_cache_enabled(self) -> bool:
+        return any(getattr(runtime, "prefix_cache", None) is not None for runtime in self.runtimes.values())
+
+    def _prefix_hit_tokens(self, placement: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
+        cache = getattr(self.runtimes[placement.instance], "prefix_cache", None)
+        if cache is None or not prefix_hashes:
+            return 0
+        return min(cache.match_prefix(domain, prefix_hashes, max_tokens=prompt_tokens)[0]
+                   for domain in placement.domains)
+
+    def prefill_hit_tokens(self, p: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
+        return min(self._prefix_hit_tokens(p, prefix_hashes, prompt_tokens), prompt_tokens - 1)
+
+    def decode_hit_tokens(self, d: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
+        return min(self._prefix_hit_tokens(d, prefix_hashes, prompt_tokens), prompt_tokens)
+
     def _physical(self, placement: Placement) -> tuple[int, int]:
-        ledger = self.runtimes[placement.instance].ledger
-        domains = tuple(ledger.domain(domain) for domain in placement.domains)
-        return max(d.occupied_bytes + d.reserved_bytes for d in domains), min(d.capacity_bytes for d in domains)
+        runtime = self.runtimes[placement.instance]
+        domains = tuple(runtime.ledger.domain(domain) for domain in placement.domains)
+        cache = getattr(runtime, "prefix_cache", None)
+        # Idle cache can be reclaimed by any new reservation on this GPU.
+        used = max(d.occupied_bytes + d.reserved_bytes - (cache.evictable_bytes_of(d.domain) if cache else 0)
+                   for d in domains)
+        return used, min(d.capacity_bytes for d in domains)

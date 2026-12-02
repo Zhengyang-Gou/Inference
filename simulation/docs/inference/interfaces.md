@@ -2,7 +2,7 @@
 
 ## 当前运行入口
 
-`python -m inference_sim run` 使用 `--network-backend flowsim|ns3` 与相应的 `--build-dir`。Stage K/L/M 可按场景能力使用 `--binding-mode fixed|rank_round_robin|least_loaded|window_joint` 和 `--kv-gate-mode ready|edf|p_ffls`。EDF 与 P-FFLS 需要逐层 KV 传输。`--predict` 用于 `ready`、`oracle_full` 的固定或轮询基线。
+`python -m inference_sim run` 使用 `--network-backend flowsim|ns3` 与相应的 `--build-dir`。Stage K/L/M 可按场景能力使用 `--binding-mode fixed|rank_round_robin|least_loaded|window_joint` 和 `--kv-gate-mode ready|edf|p_ffls`。Stage M 还可通过 `--binding-mode llm_d_topology_aware` 或 `--binding-mode dynamo_load_aware` 启用[论文路由基线](../../configs/policies/README.md#论文路由基线)。EDF 与 P-FFLS 需要逐层 KV 传输。`--predict` 用于 `ready`、`oracle_full` 的固定或轮询基线。
 
 `config_snapshot.json` 记录生效参数，`run_summary.json` 记录请求与 `slo_goodput`。启用宏观绑定或 KV 调度时，`results/scheduling_summary.json` 记录准入、暂缓、端点门控和优先级统计。完整参数以 `python -m inference_sim run --help` 为准。[快速开始](../CN/getting_started/quickstart.md) · [调度回归](../../tests/README.md) · [阶段验收记录](acceptance_log.md)
 
@@ -414,7 +414,7 @@ token_bytes                 = layers * shards * bytes_per_token_layer_shard
 
 ### 11.5 边界
 
-- 不做前缀匹配、不做 KV 重分片、不做跨实例去重。
+- 本节的 `KvCatalog` 管理对象和账本。GPU 本地前缀匹配见 [本地前缀缓存与在线调度](#15-本地前缀缓存与在线调度)。
 - 账本在内存中，无持久化或恢复。
 - 容量来自 C 阶段的内存域；账本不改变布局。
 - 证据：`simulation/tests/2026-11-17_20-24-28/`（18 用例、95 断言、独立复算 41 项）。
@@ -488,3 +488,27 @@ Stage M 常规运行写出逐请求、逐 token、账本峰值和聚合链路指
 预测使用已分配的 P/D 绑定。flowSim 在影子引擎上复用请求管线，ns-3 在独立进程中重放同一场景。预测输出 TTFT、首二 token 间隔及后续最大 ITL。覆盖范围和历史验收证据见 [阶段验收记录](acceptance_log.md)。
 
 预测通过只读快照读取决策时已知的布局、链路和请求状态。影子执行维护自己的时钟、网络和显存账本。
+
+
+## 15. 本地前缀缓存与在线调度
+
+`--prefix-cache-mode` 支持 `off`、`p_only` 和 `pd`。Workload 用 `prefix_block_tokens`
+声明块长，每条请求可带 `prefix_hashes`。在线调度只读查询候选 GPU 的完整连续前缀，TP
+命中取各分片的最小值。Prefill 至少执行 1 token，Decode 可以全命中。绑定提交后由请求管线重新查询并 pin，
+实际命中变化会同步更新 Prefill 排队工作和 KV 门控的剩余字节。
+
+`window_joint` 在每个 Prefill 实例内比较队列最轻和前缀命中最长的可行 rank。解析预测用
+缺失后缀估算 Prefill，用 Decode 缺失字节估算交接，并允许 P 已就绪的缓存区间领先于后缀发送。
+TTFT SLO 预算仍按完整 prompt 计算。Decode 的 Attention 仍读取完整上下文。
+`least_loaded` 沿用负载排序，容量校验与诊断预测使用缺失量。
+
+论文基线中，llm-d 的 P 侧采用 **前缀 2.0、队列 1.0** 的权重，D 侧保留拓扑和 KV 利用率评分。
+Dynamo 的 P 侧比较活跃未命中 token 与新到未命中 token 之和，D 侧比较未命中的完整 16-token 页。
+[llm-d v1.0.0 权重](https://github.com/llm-d/llm-d-router/blob/v1.0.0/deploy/config/pd-topology-epp-config.yaml)
+· [Dynamo v1.4.0 评分实现](https://github.com/ai-dynamo/dynamo/blob/v1.4.0/lib/kv-router/src/scheduling/selector.rs)
+· [模拟器基线配方](../../configs/policies/README.md#论文路由基线)
+
+`scripts/generate_workload.py --sequential-slice --trace-offset N` 从第 N 条有效 trace 记录起连续截取
+`round(duration × rps)` 条。单调时间戳缩放至仿真注入窗口，同时间戳或缺少有效时间戳时等间隔放置。
+与 `--preserve-prefix-hashes` 同用时，manifest 的 `theoretical_prefix_hit_rate` 表示忽略显存与路由限制、
+按顺序复用此前完整块的 token 比例，分母为完整 prompt token 总数。

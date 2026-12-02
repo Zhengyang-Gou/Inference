@@ -110,14 +110,16 @@ class AnalyticalPredictor:
             remaining -= tokens
         return ns
 
-    def predict_prefill(self, state, p, req, now_ns: int) -> tuple[int, int, int, float]:
+    def predict_prefill(
+        self, state, p, req, now_ns: int, *, p_hit_tokens: int = 0,
+    ) -> tuple[int, int, int, float]:
         work = state.prefill_ranks[p]
         ranks = state.prefill[p.instance]
         group_tokens, group_weight, running_until = state.prefill_group_work[p.instance]
         # Pending work on other ranks can run in parallel, while EP ties a
         # wave to the busiest participating rank.
         queued_tokens = max(work.tokens, ceil(group_tokens / len(ranks)))
-        own_ns = self.prefill_remaining_ns(p.instance, req.prompt_tokens, 0)
+        own_ns = self.prefill_remaining_ns(p.instance, req.prompt_tokens - p_hit_tokens, p_hit_tokens)
         queued_ns = self.prefill_remaining_ns(p.instance, queued_tokens, 0) if queued_tokens else 0
         start = max(now_ns, running_until) + queued_ns
         done = start + own_ns
@@ -215,10 +217,17 @@ class AnalyticalPredictor:
             + self.profile.aux_op_ns("lm_head", rank_tokens)
         )
 
-    def predict_handoff_ns(self, state, p_start, p_done, route, kv_bytes, dec_step_ns, now_ns, *, signals=None):
+    def predict_handoff_ns(
+        self, state, p_start, p_done, route, kv_bytes, dec_step_ns, now_ns, *, signals=None, cached_bytes=0,
+    ):
+        decode_ns = ceil(1.5 * dec_step_ns)
+        if kv_bytes == 0:
+            return p_done, decode_ns, 0.0
         kv_done = p_done
         net_cost = 0.0
         shard_bytes = kv_bytes / len(route)
+        cached_shard = cached_bytes / len(route)
+        computed_shard = shard_bytes - cached_shard
         for src, dst, path_rate in route:
             if signals is None:
                 src_rate, src_backlog = state.effective_res_bw(src), state.effective_backlog(src)
@@ -230,8 +239,10 @@ class AnalyticalPredictor:
             rate = min(path_rate, src_rate, dst_rate)
             drain = max(src_backlog, dst_backlog) / rate
             duration = shard_bytes / rate
-            kv_done = max(kv_done, ceil(p_done + duration / self.model.num_layers),
-                          ceil(max(now_ns + drain, p_start) + duration))
+            cached_dur = cached_shard / rate
+            computed_dur = computed_shard / rate
+            kv_done = max(kv_done, ceil(p_done + computed_dur / self.model.num_layers),
+                          ceil(max(now_ns + drain + cached_dur, p_start) + computed_dur))
             tau = dst_backlog / dst_rate
             net_cost = max(net_cost, pressure * duration * (2 * tau + duration))
-        return kv_done, kv_done - p_done + ceil(1.5 * dec_step_ns), net_cost
+        return kv_done, kv_done - p_done + decode_ns, net_cost

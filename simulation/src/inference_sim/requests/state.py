@@ -86,6 +86,8 @@ class RequestRecord:
     history: list[str] = field(default_factory=list)
     prefill_rank: int | None = None
     decode_rank: int | None = None
+    p_hit_tokens: int = 0
+    d_hit_tokens: int = 0
 
     def __post_init__(self) -> None:
         if not isinstance(self.id, str) or not self.id:
@@ -184,7 +186,7 @@ class RequestRecord:
         self.cancel_reason = reason
         self.finish_ns = now_ns
 
-    def to_document(self) -> dict:
+    def to_document(self, *, include_prefix_cache: bool = False) -> dict:
         return {
             "id": self.id,
             "request": self.identity.token,
@@ -195,6 +197,8 @@ class RequestRecord:
             "decode_instance": self.decode_instance,
             **({"prefill_rank": self.prefill_rank, "decode_rank": self.decode_rank}
                if self.prefill_rank is not None else {}),
+            **({"p_hit_tokens": self.p_hit_tokens, "d_hit_tokens": self.d_hit_tokens}
+               if include_prefix_cache or self.p_hit_tokens or self.d_hit_tokens else {}),
             "state": self.state.value,
             "emitted_tokens": self.emitted,
             "token_ns": list(self.token_ns),

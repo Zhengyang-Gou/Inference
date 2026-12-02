@@ -85,6 +85,28 @@ def build_cases(inputs):
                                             "--bandwidth-mode", "ep_priority", "--full-telemetry", *net), 5,
                 )
 
+    for mode in ("llm_d_topology_aware", "dynamo_load_aware"):
+        options = ("--binding-mode", mode, "--full-telemetry", "--bandwidth-mode", "ep_priority")
+        cases[f"flowsim_{mode}"] = Case(round_robin, "flowsim", options, 5)
+        packet_options = (*options, "--kv-gate-mode", "p_ffls", "--kv-block-bytes", "1048576", *NS3_OPTIONS)
+        cases[f"ns3_{mode}"] = Case(round_robin, "ns3", packet_options, 5)
+    spill = stage_m(inputs / "topology_soft_spill", [(0, 64, 2, None)] * 9)
+    spill_doc = read_json(spill)
+    topology = read_json(Path(spill_doc["includes"][0]))
+    model = read_json(Path(spill_doc["includes"][1]))
+    token_bytes = 2 * model["num_kv_heads"] * model["head_dim"] * model["num_layers"] * 2
+    for node in topology["nodes"]:
+        for index, gpu in enumerate(node["gpus"]):
+            if node["id"] == "d0":
+                gpu["memory_bytes"] = 256 * token_bytes
+            elif node["id"] != "d1" and (node["id"], index) != ("p0", 0):
+                gpu["memory_bytes"] = 63 * token_bytes
+    spill_doc["includes"][0] = str(write_json(spill.parent / "topology.json", topology))
+    write_json(spill, spill_doc)
+    cases["flowsim_llm_d_topology_aware_soft_spill"] = Case(
+        spill, "flowsim", ("--binding-mode", "llm_d_topology_aware"), 9,
+    )
+
     cases["oom_page"] = Case(
         stage_m(inputs / "oom_page", [(0, 64, 3, None)], fixed=True, decode_tokens=64),
         "flowsim", ("--decode-reserve-mode", "dynamic_paged", "--request-timeout-ns", "120000000000"), 0, 4,
@@ -176,6 +198,20 @@ def validate(name, case, output, log, exit_code):
             config = read_json(output / "config_snapshot.json")["scheduling"]
             require(scheduling["relocates"] == scheduling["swaps"] == scheduling["gate_blocks"] == 0
                     and config["window_ns"] == 3_000_000, "Stage L option overrides were not respected")
+
+    if "llm_d_topology_aware" in name:
+        snapshot = read_json(output / "config_snapshot.json")
+        topology = read_json(Path(read_json(case.scenario)["includes"][0]))
+        leaves = {
+            f"gpu:{node['id']}/gpu{index}": nic["leaf"]
+            for node in topology["nodes"] for nic in node["nics"] for index in nic["gpus"]
+        }
+        by_rank = {(row["instance"], row["local_rank"]): leaves[row["gpu"]] for row in snapshot["layout"]["ranks"]}
+        same_leaf = sum(
+            by_rank[row["prefill_instance"], row["prefill_rank"]] == by_rank[row["decode_instance"], row["decode_rank"]]
+            for row in summary["requests_detail"]
+        )
+        require(same_leaf == case.finished - int(name.endswith("_soft_spill")), "unexpected cross-leaf placement")
 
     return {"finished": summary["finished"], "simulated_time_ns": summary["simulated_time_ns"],
             "pg_bytes": scheduling.get("pg_bytes"), "deferrals": scheduling.get("deferrals")}

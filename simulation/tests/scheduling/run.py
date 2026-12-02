@@ -12,7 +12,7 @@ import unittest
 SUITE = Path(__file__).resolve().parent
 SIM = SUITE.parents[1]
 REPO = SIM.parent
-sys.path.insert(0, str(SIM / "src"))
+sys.path[:0] = [str(SIM / "src"), str(SIM)]
 
 from inference_sim.bridge import load_default_library, load_ns3_library
 from inference_sim.communication import load_planner_library
@@ -21,6 +21,8 @@ from inference_sim.metrics.runinfo import CommandRecord, build_meta, collect_env
 from inference_sim.metrics.source_manifest import build_source_manifest, hash_file, hash_files
 
 from cases import build_cases, validate
+import test_prefix_cache
+import test_prefix_scheduling
 import test_scheduling
 
 
@@ -59,7 +61,7 @@ def run_case(item, run, build_dir):
     command = [
         sys.executable, "-B", "-m", "inference_sim", "run", "--scenario", str(case.scenario),
         "--build-dir", str(build_dir / case.backend), "--run-dir", str(output),
-        "--network-backend", case.backend, *case.options,
+        "--network-backend", case.backend, "--prefix-cache-mode", "off", *case.options,
     ]
     record = execute(command, log, timeout=240)
     result = {"expected_exit": case.exit_code, "exit": record.exit_code, "log": str(log.relative_to(run))}
@@ -71,10 +73,12 @@ def run_case(item, run, build_dir):
 
 
 def unit_tests(run):
+    suite = unittest.TestSuite(
+        unittest.defaultTestLoader.loadTestsFromModule(module)
+        for module in (test_scheduling, test_prefix_cache, test_prefix_scheduling)
+    )
     with (run / "logs/unit.log").open("w", encoding="utf-8") as stream:
-        result = unittest.TextTestRunner(stream=stream, verbosity=2).run(
-            unittest.defaultTestLoader.loadTestsFromModule(test_scheduling)
-        )
+        result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     if samples := getattr(test_scheduling.MacroTests, "solver_latency", None):
         write_json(run / "results/solver_latency.json", samples)
     return {
@@ -99,7 +103,7 @@ def main():
     commands = []
     summary = {"status": "failed", "build_dir": str(builds), "unit": {}, "cases": {}}
     source_files = subprocess.check_output(
-        ["git", "ls-files", "--", "simulation/src", "simulation/configs", "simulation/profiles",
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", "simulation/src", "simulation/configs", "simulation/profiles",
          "simulation/scripts", "simulation/astra-sim-alibabacloud", "simulation/SimCCL"],
         cwd=REPO, text=True,
     ).splitlines()

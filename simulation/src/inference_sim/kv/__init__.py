@@ -17,6 +17,8 @@ from .catalog import (
     KvTransaction,
 )
 
+from .prefix_cache import LocalPrefixCache
+
 __all__ = [
     "ABORTED",
     "READY",
@@ -26,6 +28,7 @@ __all__ = [
     "KvGeometry",
     "KvObject",
     "KvTransaction",
+    "LocalPrefixCache",
     "ReservationPlan",
     "plan_decode",
     "plan_prefill",
