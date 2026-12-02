@@ -206,7 +206,12 @@ class SchedulingTests(unittest.TestCase):
         pick, = binder.bind_window(0, [self.req], self.shared, self.predictor).admitted
         self.assertEqual((pick.prefill, pick.p_hit_tokens), (warm_p, 63))
         self.assertEqual((pick.decode, pick.d_hit_tokens), (warm_d, 48))
-        self.assertEqual((binder._prefill_load[warm_p], binder._decode_blocks[warm_d]), (17, 2))
+        # Active Decode load tracks full prompt blocks (1 prior + 4 active = 5)
+        # so cached requests cannot pile endlessly onto one D rank as zero load.
+        self.assertEqual((binder._prefill_load[warm_p], binder._decode_blocks[warm_d]), (17, 5))
+        # A subsequent identical request now sees warm_d cost 5+1=6 > cold ds[0] cost 0+4=4.
+        second, = binder.bind_window(0, [replace(self.req, id="r2")], self.shared, self.predictor).admitted
+        self.assertEqual(second.decode, self.ds[0])
 
 
 class MicroCacheTests(unittest.TestCase):

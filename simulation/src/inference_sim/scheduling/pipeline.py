@@ -141,7 +141,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
                 paper.track_load(
                     decision.prefill, decision.decode, record.prompt_tokens,
                     prefill_active=prefill_active, prefill_running=record_id in self._running_prefill,
-                    p_hit_tokens=record.p_hit_tokens, d_hit_tokens=record.d_hit_tokens,
+                    p_hit_tokens=record.p_hit_tokens,
                 )
             if prefill_active:
                 tokens, count, until, running, weight = prefill.get(decision.prefill, (0, 0, 0, 0, 0.0))
@@ -149,19 +149,18 @@ class JointScheduledPipeline(FixedBindingPipeline):
                 queued = self._prefill_remaining[record_id] - running_tokens
                 prefill[decision.prefill] = (tokens + queued, count + 1, max(until, done),
                                               running + running_tokens, weight + 1 / decision.request.ttft_budget_ns)
-            # A pair chosen by a paper baseline remains active until a terminal
-            # event, including requests that turn out to finish on Prefill.
-            if paper is not None or record.max_output_tokens > 1:
-                contexts[decision.decode].append(record.prompt_tokens + record.emitted)
-                if paper is None and self.decode_reserve_mode == "dynamic_paged":
-                    pages = self._decode_growth_res.get(record_id, ())
-                    runtime = self.runtimes[record.decode_instance]
-                    if getattr(runtime, "prefix_cache", None) is not None:
-                        pages = [res for res in pages if runtime.ledger.reservation(res).note == "decode KV page"]
-                    allocated = len(pages) // self.geometry.shards * self.decode_page_tokens
-                    growth[decision.decode] += max(
-                        0, (self._estimated_growth(record) - allocated) * self.shared.shard_token_bytes,
-                    )
+            # Keep every non-terminal active request visible on its bound D rank
+            # without peeking at future max_output_tokens.
+            contexts[decision.decode].append(record.prompt_tokens + record.emitted)
+            if paper is None and self.decode_reserve_mode == "dynamic_paged":
+                pages = self._decode_growth_res.get(record_id, ())
+                runtime = self.runtimes[record.decode_instance]
+                if getattr(runtime, "prefix_cache", None) is not None:
+                    pages = [res for res in pages if runtime.ledger.reservation(res).note == "decode KV page"]
+                allocated = len(pages) // self.geometry.shards * self.decode_page_tokens
+                growth[decision.decode] += max(
+                    0, (self._estimated_growth(record) - allocated) * self.shared.shard_token_bytes,
+                )
         self.shared.reconcile(prefill, {d: (values, growth[d]) for d, values in contexts.items()}, now)
 
     def _schedule_window(self, when):
@@ -225,7 +224,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
     def _register(self, record, decision):
         self.active[record.id] = self.decisions[record.id] = decision
         self._prefill_remaining[record.id] = record.prompt_tokens - decision.p_hit_tokens
-        if self.micro is not None and record.max_output_tokens > 1:
+        if self.micro is not None:
             tx_bytes = (record.prompt_tokens - decision.d_hit_tokens) * self.geometry.token_bytes()
             self._register_micro(record, decision, tx_bytes)
 
@@ -245,7 +244,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self._prefill_remaining[spec.id] = record.prompt_tokens - record.p_hit_tokens
         # Reservations may observe a different cache than the binder did.
         # Reconcile before Prefill submits the first cached transfer.
-        if self.micro is not None and record.max_output_tokens > 1 and record.d_hit_tokens != decision.d_hit_tokens:
+        if self.micro is not None and record.d_hit_tokens != decision.d_hit_tokens:
             tx_bytes = self._pending_kv_bytes[spec.id]
             request = self.micro.requests.get(spec.id)
             if not tx_bytes:

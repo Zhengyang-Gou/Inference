@@ -36,7 +36,7 @@ class PaperBaselineBinder(ImmediateBinder):
 
     def track_load(
         self, p, d, prompt_tokens, *, prefill_active=True, prefill_running=False,
-        p_hit_tokens=0, d_hit_tokens=0,
+        p_hit_tokens=0,
     ):
         if self.topology_aware:
             if prefill_active and not prefill_running:
@@ -47,8 +47,9 @@ class PaperBaselineBinder(ImmediateBinder):
             # Dynamo's default static prefill model retains the whole prompt
             # until the first output token, including across prefill chunks.
             self._prefill_load[p] += prompt_tokens - p_hit_tokens
-        # v1.4.0 tracks complete prompt blocks. Output block tracking is off.
-        self._decode_blocks[d] += (prompt_tokens - d_hit_tokens) // self.page_tokens
+        # v1.4.0 tracks full active prompt blocks on Decode (independent of
+        # prefix hits); output block tracking is off.
+        self._decode_blocks[d] += prompt_tokens // self.page_tokens
 
     def _affinity(self, prefill, decode):
         host, leaf = self._topology[prefill]
@@ -113,5 +114,5 @@ class PaperBaselineBinder(ImmediateBinder):
             self._decode_picks,
         )
         # A later request at the same decision time sees this admission.
-        self.track_load(p, d, req.prompt_tokens, p_hit_tokens=p_hits[p], d_hit_tokens=d_hits[d])
+        self.track_load(p, d, req.prompt_tokens, p_hit_tokens=p_hits[p])
         return p, d

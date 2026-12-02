@@ -35,10 +35,10 @@ Stage M 的 6P2D 场景可在策略文件中设置 `binding.mode`，或在 `infe
 
 - P 成本为 `1.0 × (活跃未命中 token + 新请求未命中 token) / 页大小`。派发时计入
   各请求的缺失 token，到 P 产生首 token 或请求终止时移除。分块 Prefill 的中间进度保留这一项。
-- D 成本为 `活跃未命中 prompt 块 + 新请求未命中 prompt 块`，每条请求按 16-token 页向下取整。
-  绑定后到请求终态前均纳入 D 计数。尾块及输出 KV 页由内存账本管理。两侧成本使用已知的 prompt
-  和本地命中。温度为 0，场景 seed 决定等分选择。
+- D 成本为 `活跃完整 prompt 块 + 新请求未命中 prompt 块`，每条请求按 16-token 页向下取整。
+  绑定后到请求终态前均按完整 prompt 块计入活跃 D 负载（不因缓存命中归零），尾块及输出 KV 页
+  由内存账本管理。两侧成本使用已知的 prompt 和本地命中。温度为 0，场景 seed 决定等分选择。
 - `off` 模式的缺失量是完整 prompt。Phase 2 使用 v1.4.0 负载评分中的本地重叠项，
-  取 1.0 倍 Prefill 负载。本适配使用 GPU 本地缓存，D 侧以未命中完整块追踪负载。
+  取 1.0 倍 Prefill 负载。本适配使用 GPU 本地缓存，活跃 D 负载按完整 prompt 块追踪以防热卡雪崩。
   [负载评分实现](https://github.com/ai-dynamo/dynamo/blob/v1.4.0/lib/kv-router/src/scheduling/selector.rs)
   · [分离式路由](https://github.com/ai-dynamo/dynamo/blob/v1.4.0/lib/llm/src/kv_router/prefill_router/mod.rs)
