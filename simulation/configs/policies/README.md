@@ -58,8 +58,9 @@ Prefill 实例和一个跨节点的 DP16+EP16 Decode 实例。用 `binding.mode`
 - `dynamo_load_aware` 的 `active[p]` 是该 rank 已分配请求的未命中 prompt token 数。每条请求从
   派发计入，到 P 产生首 token 或请求终止时移除，分块 Prefill 的中间进度保留这一项。
   默认参数的 P 成本为 `(活跃未命中 token + 新请求未命中 token) / page_tokens`。
-- `dynamo_ep_aware` 把 `active[p]` 替换为所在实例所有 rank 的活跃负载均值
-  `sum(rank_active[r] for r in group_ranks) / len(group_ranks)`，保留本 rank 的命中 credit。
+- `dynamo_ep_aware` 把 `active[p]` 替换为单 rank 活跃负载与所在实例所有 rank 均值的较大值
+  `max(rank_active[p], sum(rank_active[r] for r in group_ranks) / len(group_ranks))`，
+  既感知同 EP 实例拥塞又不稀释本 rank 积压，保留本 rank 的命中 credit。
   相同成本先选单 rank 活跃负载较小者，再由场景 seed 决定。`dynamo_load_aware` 的等分直接用场景 seed。
 - 两者的 D 成本均为 `active_decode_blocks[d] + (prompt_tokens − d_hit) // page_tokens`。
   每条已绑定且未终止的请求以 `prompt_tokens // page_tokens` 贡献活跃块，P/D 页大小默认 16 token。

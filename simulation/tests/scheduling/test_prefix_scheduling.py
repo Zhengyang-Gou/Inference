@@ -286,6 +286,10 @@ class SchedulingTests(unittest.TestCase):
                     binder.track_load(p, self.ds[0], 128 if p in self.ps else 16)
         self.assertEqual(rank_binder._select_pair(self.req, self.shared)[0], warm)
         self.assertEqual(group_binder._select_pair(self.req, self.shared)[0], cold)
+        # Do not dilute a single hot rank's own backlog by averaging over idle siblings.
+        hot_binder = self.paper("dynamo_ep_aware")
+        hot_binder.track_load(warm, self.ds[0], 128)
+        self.assertNotEqual(hot_binder._select_pair(self.req, self.shared)[0], warm)
 
     def test_min_ttft_uses_ep_predictor_and_physical_decode_load(self):
         self.add_second_prefill_group()

@@ -111,7 +111,7 @@ class PaperBaselineBinder(ImmediateBinder):
                 group_loads = {
                     name: sum(active[p] for p in ranks) / len(ranks) for name, ranks in state.prefill.items()
                 }
-                active = {p: group_loads[p.instance] for p in p_hits}
+                active = {p: max(active[p], group_loads[p.instance]) for p in p_hits}
             min_active = min(active[p] for p in p_hits)
 
             def cost(p):
