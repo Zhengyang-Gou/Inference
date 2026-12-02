@@ -24,7 +24,11 @@ Stage M 使用显式 NIC。以下四份配置使用相同的拓扑 ID，可在�
 
 ### 每 GPU 独享单网卡（8 NIC/节点，单卡线速 50 / 100 / 200 / 400 Gbps）
 
-以下四份配置为每张 GPU 分配 1 张独享 NIC（无同机多卡共享单口），保持相同拓扑 ID 与 Leaf–Spine 上联配置，可直接替换场景 `includes`：
+以下四份 6P2D 配置为每张 GPU 分配 1 张独享 NIC，保持相同拓扑 ID 和 Leaf–Spine 上联配置。GPU 至机内交换结构的有向链路使用 PCIe Gen5 x16 标称单向 512 Gbps，NIC 和 Leaf–Spine 带宽独立配置。[PCI-SIG PCIe 5.0 带宽说明](https://pcisig.com/faq?field_category_value%5B%5D=pci_express_5.0&keys=)
+
+`memory_bytes` 是扣除权重和运行时预留之后可由 KV 账本使用的容量。按 80 GiB H800、FP8 权重和 BF16 KV 的部署预算，EP8 Prefill 预留 35 GiB，KV 可用 45 GiB。EP16 Decode 预留 20 GiB，KV 可用 60 GiB。按部署实例判定角色，其中 d0、d1 承载 Decode，d2、d3 承载 Prefill。[Qwen3-235B-A22B-FP8 模型卡](https://huggingface.co/Qwen/Qwen3-235B-A22B-FP8)
+
+可以在场景的 `includes` 中切换以下配置。
 
 | 每节点 NIC 配置 | 每 GPU 独享线速 | 每节点单方向接入 | 配置文件 |
 | --- | ---: | ---: | --- |

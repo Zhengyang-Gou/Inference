@@ -31,6 +31,7 @@ from .config import (
     PAPER_BASELINE_BINDING_MODES, BindingConfig, load_scenario,
 )
 from .execution import ComputeProfile, load_compute_profile
+from .execution.profile import MeasuredComputeProfile
 from .kv import KvGeometry
 from .network import NetworkObserver
 from .metrics import EventLog, write_json
@@ -211,6 +212,9 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     if profile_path is None and bundle.scenario.compute_profile:
         profile_path = (scenario_path.parent / bundle.scenario.compute_profile).resolve()
     profile = _profile(profile_path)
+    decode_batch_context = getattr(args, "decode_batch_context", None)
+    if decode_batch_context is not None and isinstance(profile, MeasuredComputeProfile):
+        profile = replace(profile, decode_batch_context=decode_batch_context)
 
     try:
         default_mode = "class_fair" if stage_m and network_backend == "flowsim" else "per_flow"
@@ -611,6 +615,8 @@ def build_parser() -> argparse.ArgumentParser:
                             help="ns-3 data PG arbitration (derived from --bandwidth-mode by default)")
     run_parser.add_argument("--stage", help="capability stage (default: stage declared by the scenario)")
     run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
+    run_parser.add_argument("--decode-batch-context", choices=("mean", "max"),
+                            help="Decode 2D grid context (default: profile setting or mean, max for padded replay)")
     run_parser.add_argument("--max-clock-steps", type=int,
                             help="clock step limit (default: 100,000,000 for Stage M, 1,000,000 otherwise)")
     telemetry = run_parser.add_mutually_exclusive_group()

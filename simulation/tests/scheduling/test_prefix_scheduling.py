@@ -71,6 +71,53 @@ class SchedulingTests(unittest.TestCase):
         self.assertTrue(all(a > b for a, b in zip(values, values[1:])), values)
         self.assertEqual(self.predictor.prefill_base_ns(req.prompt_tokens), base)
 
+    def test_ragged_decode_2d_uses_mean_and_replays_legacy_max(self):
+        profile = self.predictor.profile
+        contexts = (2048, 2048, 2048, 32768)
+        queries = tuple((1, ctx) for ctx in contexts)
+        mean = sum(contexts) // len(contexts)
+        expected = profile.batched_decode_2d.interpolate(len(contexts), mean)
+        self.assertEqual(profile.attention_batch_ns("decode", queries), expected)
+        self.assertEqual(self.predictor.decode_rank_cost(contexts), expected)
+        self.assertEqual(profile.attention_batch_ns("decode", ((1, mean),) * len(contexts)), expected)
+
+        legacy = replace(profile, decode_batch_context="max")
+        restored = load_compute_profile(legacy.to_document())
+        self.assertEqual(restored.decode_batch_context, "max")
+        self.assertEqual(restored.attention_batch_ns("decode", queries),
+                         legacy.batched_decode_2d.interpolate(len(contexts), max(contexts)))
+        self.assertGreater(restored.attention_batch_ns("decode", queries), expected)
+
+    def test_decode_candidate_snapshot_matches_direct_price_in_both_modes(self):
+        original = self.predictor.profile
+        states = {
+            self.ds[0]: SimpleNamespace(contexts=(2048, 32768)),
+            self.ds[1]: SimpleNamespace(contexts=(4096, 32768)),
+        }
+        for mode in ("mean", "max"):
+            with self.subTest(mode=mode):
+                profile = replace(original, decode_batch_context=mode)
+                predictor = AnalyticalPredictor(profile, self.layout, self.instances,
+                                                 self.predictor.model, self.predictor.ep_batching)
+                snapshot = predictor.decode_base_snapshot(states)
+                self.assertEqual(predictor.decode_options(states, 8192, base_snapshot=snapshot), {
+                    rank: predictor.predict_decode_step_ns(states, rank, 8192) for rank in states
+                })
+
+    def test_mean_decode_fallback_uses_each_context_outside_the_batch_grid(self):
+        original = self.predictor.profile
+        grid = original.batched_decode_2d
+        profile = replace(original, batched_decode_2d=replace(grid, x=grid.x[:2], ns=grid.ns[:2]))
+        predictor = AnalyticalPredictor(profile, self.layout, self.instances,
+                                        self.predictor.model, self.predictor.ep_batching)
+        contexts = (1024, 2048, 8192)
+        expected = sum(profile.attention_batch_ns("decode", ((1, ctx),)) for ctx in contexts)
+        self.assertEqual(profile.attention_batch_ns("decode", tuple((1, ctx) for ctx in contexts)), expected)
+        self.assertEqual(predictor.decode_rank_cost(contexts), expected)
+        states = {self.ds[0]: SimpleNamespace(contexts=contexts[:2])}
+        self.assertEqual(predictor.decode_options(states, contexts[-1])[self.ds[0]],
+                         predictor.predict_decode_step_ns(states, self.ds[0], contexts[-1]))
+
     def test_handoff_zero_and_exact_cold_formula(self):
         state = self.shared
         route = state.routes[self.ps[0], self.ds[0]]
@@ -200,6 +247,25 @@ class MicroCacheTests(unittest.TestCase):
 
 
 class TraceSliceTests(unittest.TestCase):
+    def test_token_caps_apply_before_the_slice_and_keep_inclusive_limits(self):
+        rows = [(32, 6, 0), (33, 6, 1), (32, 7, 2), (16, 6, 3), (32, 6, 4), (2, 2, 5)]
+        raw = b"".join((json.dumps(dict(input_length=p, output_length=o, timestamp=t)) + "\n").encode()
+                       for p, o, t in rows)
+        with patch.object(Path, "open", return_value=BytesIO(raw)):
+            ordinary, long, selected, _, excluded = _read_trace(
+                Path("trace.jsonl"), 128, 32, preserve_prefix_hashes=False, selection=range(1, 3),
+                max_prompt_tokens=32, max_output_tokens=6,
+            )
+        self.assertEqual(selected, [(16, 6, (), 3), (32, 6, (), 4)])
+        self.assertEqual((ordinary, long), ([(16, 6, ())], [(32, 6, ())]))
+        self.assertEqual(excluded, {"zero_length": 0, "over_context": 0,
+                                    "over_prompt_limit": 1, "over_output_limit": 1})
+        with patch.object(Path, "open", return_value=BytesIO(raw)):
+            _, _, unfiltered, _, _ = _read_trace(
+                Path("trace.jsonl"), 128, 32, preserve_prefix_hashes=False, selection=range(1, 3),
+            )
+        self.assertEqual(unfiltered, [(33, 6, (), 1), (32, 7, (), 2)])
+
     def test_filtered_offset_timestamps_and_chain_theory(self):
         rows = [
             (16, 1, 0, [8]), (0, 1, 1, []), (130, 1, 2, [7]),

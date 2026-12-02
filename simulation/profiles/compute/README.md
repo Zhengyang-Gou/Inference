@@ -5,7 +5,7 @@
 - `qwen3-235b-h800-bf16.json` 是 Qwen3 64 GPU 场景的默认 `MeasuredComputeProfile`，与 `qwen3-235b-a800-bf16.json` 同构，来自单张 NVIDIA H800 PCIe（SM90，80GB HBM2e，350W，PyTorch 2.12.1 + CUDA 13.0）的 BF16 TP1 稳频 CUDA-event 实测中位数（实测峰值 548.51 TFLOP/s BF16、1.676 TB/s HBM）。完整原始测量归档于 [H800 全量与超精细测量](../../tests/2026-11-26_23-06-51/)。
   - 上述两个 Qwen3 实测 profile 均包含：
     - 一维核心表：`attention_prefill`（1～65,536，103 点）、`attention_decode`（1～131,072，93 点）、`experts`（EP32，1～32,768，140 点）。
-    - `batched_decode_2d`：按 `batch_size`（1～128）与批内最长 `context_tokens`（128～131,072）双线性插值；上下文低于 128 时按下界夹紧。
+    - `batched_decode_2d`：按 `batch_size`（1～128）与单 rank 批内平均 `context_tokens`（128～131,072，均值舍入到整 token）做双线性插值。上下文低于 128 时按下界夹紧，超出二维表时按各请求的一维 Attention 代价求和。历史填充口径可用 `--decode-batch-context max` 重放。
     - `batched_prefill_2d`：按 `batch_size`（1～8）与等效 `seq_len`（128～4,096）双线性插值；长度低于 128 时与 `attention_prefill[bs]` 间平滑插值。
     - `chunked_prefill_2d`：按 `chunk_len`（128～8,192）与 `prefix_len`（0～49,152）双线性插值；带前缀且分块长度低于 128 的尾块在 `(1, attention_decode[prefix+1])` 与二维最小分块点间平滑插值。
     - `experts_by_local_count`：按每 rank 本地专家数（1、2、8、16、32、64，叠加默认 EP32=4）选表，支持 EP2～EP128 任意部署。

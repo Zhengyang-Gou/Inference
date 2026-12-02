@@ -49,18 +49,30 @@ def parse_windows(specs, duration_ns: int, *, option: str, upper: float = math.i
     return windows
 
 
-def read_lengths(path: Path, max_context: int, long_prompt_tokens: int, *, preserve_prefix_hashes=False):
+def read_lengths(
+    path: Path, max_context: int, long_prompt_tokens: int, *, preserve_prefix_hashes=False,
+    max_prompt_tokens: int | None = None, max_output_tokens: int | None = None,
+):
     ordinary, long, _, digest, excluded = _read_trace(
         path, max_context, long_prompt_tokens, preserve_prefix_hashes=preserve_prefix_hashes,
+        max_prompt_tokens=max_prompt_tokens, max_output_tokens=max_output_tokens,
     )
     return ordinary, long, digest, excluded
 
 
-def _read_trace(path, max_context, long_prompt_tokens, *, preserve_prefix_hashes, selection=None):
+def _read_trace(
+    path, max_context, long_prompt_tokens, *, preserve_prefix_hashes, selection=None,
+    max_prompt_tokens=None, max_output_tokens=None,
+):
     digest = sha256()
     ordinary, long, sequence = [], [], []
     usable = 0
     excluded = {"zero_length": 0, "over_context": 0}
+    for name, limit in (("prompt", max_prompt_tokens), ("output", max_output_tokens)):
+        if limit is not None:
+            if type(limit) is not int or limit <= 0:
+                raise ValueError(f"--max-{name}-tokens must be a positive integer")
+            excluded[f"over_{name}_limit"] = 0
     with path.open("rb") as stream:
         for line_no, raw in enumerate(stream, 1):
             digest.update(raw)
@@ -84,6 +96,10 @@ def _read_trace(path, max_context, long_prompt_tokens, *, preserve_prefix_hashes
                 excluded["zero_length"] += 1
             elif prompt + output > max_context:
                 excluded["over_context"] += 1
+            elif max_prompt_tokens is not None and prompt > max_prompt_tokens:
+                excluded["over_prompt_limit"] += 1
+            elif max_output_tokens is not None and output > max_output_tokens:
+                excluded["over_output_limit"] += 1
             else:
                 index = usable
                 usable += 1
@@ -226,9 +242,11 @@ def generate(args: argparse.Namespace) -> Path:
     prefill = next(instance for deployment in bundle.deployments.values()
                    for instance in deployment.instances if instance.role == "prefill")
     context_limit = bundle.model(prefill.model).max_context_tokens
+    max_prompt_tokens = getattr(args, "max_prompt_tokens", None)
+    max_output_tokens = getattr(args, "max_output_tokens", None)
     ordinary, long, sequence, trace_hash, excluded = _read_trace(
         args.trace, context_limit, args.long_prompt_tokens, preserve_prefix_hashes=preserve_hashes,
-        selection=selection,
+        selection=selection, max_prompt_tokens=max_prompt_tokens, max_output_tokens=max_output_tokens,
     )
     if sequential:
         requests = sequential_requests(sequence, duration_ns)
@@ -277,6 +295,10 @@ def generate(args: argparse.Namespace) -> Path:
         "output_tokens": sum(r.max_output_tokens for r in requests), "prefix_model": "trace" if preserve_hashes else "cold",
         **({"prefix_block_tokens": block_tokens} if block_tokens is not None else {}),
     }
+    if max_prompt_tokens is not None:
+        manifest["max_prompt_tokens"] = max_prompt_tokens
+    if max_output_tokens is not None:
+        manifest["max_output_tokens"] = max_output_tokens
     if sequential:
         manifest["trace_offset"] = trace_offset
         manifest["effective_rps"] = len(requests) * NS_PER_SECOND / duration_ns
@@ -310,6 +332,8 @@ def main() -> None:
     parser.add_argument("--rps", type=float, required=True, help="baseline request rate per second")
     parser.add_argument("--rate-burst", nargs=3, action="append", default=[], metavar=("START_S", "END_S", "RPS"),
                         help="replace the rate in a half-open window; repeatable")
+    parser.add_argument("--max-prompt-tokens", type=int, help="drop trace rows above this input length")
+    parser.add_argument("--max-output-tokens", type=int, help="drop trace rows above this output length")
     parser.add_argument("--long-prompt-tokens", type=int, default=8192, help="minimum input length of the long pool")
     parser.add_argument("--long-fraction", type=float, help="baseline probability of drawing from the long pool")
     parser.add_argument("--long-burst", nargs=3, action="append", default=[],

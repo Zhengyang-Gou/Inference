@@ -4,7 +4,7 @@
   "schema_version": 1,
   "source": {
     "type": "synthetic",
-    "reference": "64 GPU experiment topology with 8 dedicated 100 Gbps NICs per node (1 NIC per GPU, 800 Gbps/node)"
+    "reference": "64 GPU experiment topology with 8 dedicated 100 Gbps NICs per node (1 NIC per GPU, 800 Gbps/node). H800 PCIe Gen5 x16 nominal 512 Gbps per direction, 6P2D KV budgets P=45 GiB and D=60 GiB"
   },
   "switches": [
     "leaf0",
@@ -31,35 +31,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         }
       ],
       "nics": [
@@ -143,35 +143,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         }
       ],
       "nics": [
@@ -255,35 +255,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         }
       ],
       "nics": [
@@ -367,35 +367,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 64424509440
         }
       ],
       "nics": [
@@ -479,35 +479,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         }
       ],
       "nics": [
@@ -591,35 +591,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         }
       ],
       "nics": [
@@ -703,35 +703,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         }
       ],
       "nics": [
@@ -815,35 +815,35 @@
       "gpus": [
         {
           "index": 0,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 1,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 2,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 3,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 4,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 5,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 6,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         },
         {
           "index": 7,
-          "memory_bytes": 85899345920
+          "memory_bytes": 48318382080
         }
       ],
       "nics": [
@@ -924,769 +924,769 @@
   ],
   "links": [
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu0",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu1",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu2",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu3",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu4",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu5",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu6",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric0",
       "latency_us": 0.25,
       "src": "p0/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p0/gpu7",
       "latency_us": 0.25,
       "src": "fabric0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu0",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu1",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu2",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu3",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu4",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu5",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu6",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric1",
       "latency_us": 0.25,
       "src": "d0/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d0/gpu7",
       "latency_us": 0.25,
       "src": "fabric1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu0",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu1",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu2",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu3",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu4",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu5",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu6",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric2",
       "latency_us": 0.25,
       "src": "p1/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p1/gpu7",
       "latency_us": 0.25,
       "src": "fabric2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu0",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu1",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu2",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu3",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu4",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu5",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu6",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric3",
       "latency_us": 0.25,
       "src": "d1/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d1/gpu7",
       "latency_us": 0.25,
       "src": "fabric3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu0",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu1",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu2",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu3",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu4",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu5",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu6",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric4",
       "latency_us": 0.25,
       "src": "p2/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p2/gpu7",
       "latency_us": 0.25,
       "src": "fabric4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu0",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu1",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu2",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu3",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu4",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu5",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu6",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric5",
       "latency_us": 0.25,
       "src": "d2/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d2/gpu7",
       "latency_us": 0.25,
       "src": "fabric5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu0",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu1",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu2",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu3",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu4",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu5",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu6",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric6",
       "latency_us": 0.25,
       "src": "p3/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "p3/gpu7",
       "latency_us": 0.25,
       "src": "fabric6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu0"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu0",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu1"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu1",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu2"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu2",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu3"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu3",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu4"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu4",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu5"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu5",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu6"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu6",
       "latency_us": 0.25,
       "src": "fabric7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "fabric7",
       "latency_us": 0.25,
       "src": "d3/gpu7"
     },
     {
-      "bandwidth_gbps": 1280,
+      "bandwidth_gbps": 512,
       "dst": "d3/gpu7",
       "latency_us": 0.25,
       "src": "fabric7"

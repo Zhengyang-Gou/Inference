@@ -512,3 +512,7 @@ Dynamo 的 P 侧比较活跃未命中 token 与新到未命中 token 之和，D 
 `round(duration × rps)` 条。单调时间戳缩放至仿真注入窗口，同时间戳或缺少有效时间戳时等间隔放置。
 与 `--preserve-prefix-hashes` 同用时，manifest 的 `theoretical_prefix_hit_rate` 表示忽略显存与路由限制、
 按顺序复用此前完整块的 token 比例，分母为完整 prompt token 总数。
+
+生成 workload 时可用 `--max-prompt-tokens 32768 --max-output-tokens 600` 过滤输入或输出超限的 trace 行。
+过滤发生在顺序截取（含 `--trace-offset`）或泊松长度抽样之前，等于上限的行保留。
+生成 manifest 记录实际开启的上限和剔除行数。省略两个上限可保留长尾。

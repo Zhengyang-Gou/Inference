@@ -54,3 +54,8 @@ Python 实现已接入现有 flowSim 和 ns-3 桥接。新增 LeastLoaded、Wind
 
 - 35/35 项单测与 30/30 项 `off` CLI 用例通过。对照 Phase 1 封板，绑定、请求、token 和运行摘要 30/30 一致。[回归报告](../../tests/2026-12-02_11-09-36/publication/report.md) [逐用例对照](../../tests/2026-12-02_11-09-36/phase1_off_comparison.json)
 - Mooncake 和 Qwen Coder 连续截取通过。6P2D Mooncake 使用 2 秒、3 req/s 的六条连续请求，四种绑定策略在 flowSim 与 ns-3 的 8/8 组 `pd` 验收中均完成，内部违规与账本不变量错误均为 0。`window_joint + p_ffls` 两端的 D 命中率均为 11.34%，各节省 492,830,720 字节。[双后端报告](../../tests/2026-12-02_11-05-52/publication/report.md)
+
+## 2026-12-02 Decode 批内上下文与 6P2D 资源口径
+
+- Decode 执行和候选预测的二维 Attention 表统一使用同 rank 批内平均上下文。39/39 项单测、30/30 个 flowSim 与 ns-3 CLI 用例通过。现有原生库直接复用。[回归报告](../../tests/2026-12-02_14-34-21/publication/report.md)
+- 6P2D 四档的 EP8 Prefill 和 EP16 Decode 每卡 KV 预算分别为 45 GiB、60 GiB，机内链路为单向标称 512 Gbps。Mooncake conv/tool 各生成两份 45 s 连续片段，覆盖可选输入与输出长度上限、长尾对照和前缀哈希保留。四个异长请求在同一 rank 的最短共同 Decode 步长由 32.835 ms 降至 31.869 ms。使用旧拓扑与 `--decode-batch-context max` 时，固定绑定基准的请求、token 和运行摘要逐字节复现。[专项核验](../../tests/2026-12-02_14-39-55/publication/report.md)

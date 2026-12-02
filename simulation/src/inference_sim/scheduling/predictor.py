@@ -15,6 +15,7 @@ class AnalyticalPredictor:
         self.model = model
         self.ep_batching = ep_batching
         self.measured = isinstance(profile, MeasuredComputeProfile)
+        self._decode_mean = self.measured and profile.decode_batch_context == "mean"
         self.moe = model.moe
         self.instances = {instance.id: instance for instance in instances}
         self.prefill_instance = next(i.id for i in instances if i.role == "prefill")
@@ -128,20 +129,26 @@ class AnalyticalPredictor:
         return start, done, done - req.arrival_ns, ext
 
     @lru_cache(maxsize=8192)
-    def _decode_2d_cost(self, batch_size: int, max_context: int) -> int:
-        grid = self.profile.batched_decode_2d
-        if grid.x[0] <= batch_size <= grid.x[-1] and max_context <= grid.y[-1]:
-            ns = grid.interpolate(batch_size, max(max_context, grid.y[0]))
-            if ns is not None:
-                return ns
-        return self._attention("decode", ((1, max_context),) * batch_size)
+    def _decode_2d_cost(self, batch_size: int, context: int) -> int | None:
+        cost = self.profile.decode_grid_ns(batch_size, context)
+        if cost is None and not self._decode_mean:
+            # Preserve the padded fallback in the legacy predictor.
+            return self._attention("decode", ((1, context),) * batch_size)
+        return cost
+
+    def _decode_grid_context(self, context_load: int, batch_size: int) -> int:
+        if self._decode_mean:
+            return self.profile.decode_grid_context(context_load, batch_size)
+        return min(context_load, self.profile.attention_decode[-1][0])
 
     def decode_rank_cost(self, contexts: tuple[int, ...]) -> int:
         if not contexts:
             return 0
         if self.measured and self.profile.batched_decode_2d is not None and len(contexts) > 1:
-            top = self.profile.attention_decode[-1][0]
-            return self._decode_2d_cost(len(contexts), min(max(contexts), top))
+            load = sum(contexts) if self._decode_mean else max(contexts)
+            cost = self._decode_2d_cost(len(contexts), self._decode_grid_context(load, len(contexts)))
+            if cost is not None:
+                return cost
         return self._decode_rank_cost_exact(contexts)
 
     @lru_cache(maxsize=8192)
@@ -171,35 +178,37 @@ class AnalyticalPredictor:
         top_attention = attention[biggest]
         other_attention = attention[ordered[1]] if len(ordered) > 1 else 0
         sizes = {rank: len(items) for rank, items in contexts.items()}
-        max_ctxs = {rank: (max(items) if items else 0) for rank, items in contexts.items()}
-        return group, contexts, biggest, top_attention, other_attention, sizes, max_ctxs, sum(sizes.values()), max(sizes.values())
+        loads = {rank: sum(items) if self._decode_mean else max(items, default=0) for rank, items in contexts.items()}
+        return group, contexts, biggest, top_attention, other_attention, sizes, loads, sum(sizes.values()), max(sizes.values())
 
     def decode_options(self, decode_states, tokens: int, *, base_snapshot=None) -> dict:
         snap = base_snapshot if base_snapshot is not None else self.decode_base_snapshot(decode_states)
         if snap is None:
             return {rank: self.predict_decode_step_ns(decode_states, rank, tokens) for rank in decode_states}
-        group, contexts, biggest, top_attention, other_attention, sizes, max_ctxs, total_now, top_size = snap
+        group, contexts, biggest, top_attention, other_attention, sizes, loads, total_now, top_size = snap
         total = total_now + 1
         use_2d = self.measured and self.profile.batched_decode_2d is not None
-        top_ctx_cap = self.profile.attention_decode[-1][0] if use_2d else 0
         options = {}
         estimates = {}
         for rank, items in contexts.items():
             peer_attention = other_attention if rank == biggest else top_attention
             new_size = sizes[rank] + 1
             if use_2d and new_size > 1:
-                new_max = min(max(max_ctxs[rank], tokens), top_ctx_cap)
-                key = (new_size, new_max, peer_attention)
-                if key not in estimates:
-                    step = max(peer_attention, self._decode_2d_cost(new_size, new_max))
-                    estimates[key] = self._decode_total_ns(group, total, max(top_size, new_size), step)
-                options[rank] = estimates[key]
-            else:
-                key = (items, peer_attention)
-                if key not in estimates:
-                    step = max(peer_attention, self.decode_rank_cost((*items, tokens)))
-                    estimates[key] = self._decode_total_ns(group, total, max(top_size, new_size), step)
-                options[rank] = estimates[key]
+                load = loads[rank] + tokens if self._decode_mean else max(loads[rank], tokens)
+                context = self._decode_grid_context(load, new_size)
+                cost = self._decode_2d_cost(new_size, context)
+                if cost is not None:
+                    key = (new_size, context, peer_attention)
+                    if key not in estimates:
+                        step = max(peer_attention, cost)
+                        estimates[key] = self._decode_total_ns(group, total, max(top_size, new_size), step)
+                    options[rank] = estimates[key]
+                    continue
+            key = (items, peer_attention)
+            if key not in estimates:
+                step = max(peer_attention, self._decode_rank_cost_exact((*items, tokens)))
+                estimates[key] = self._decode_total_ns(group, total, max(top_size, new_size), step)
+            options[rank] = estimates[key]
         return options
 
     @lru_cache(maxsize=8192)

@@ -216,9 +216,26 @@ class MeasuredComputeProfile:
     post_norm_and_router: _TimingCurve | None = None
     ep_combine_post: _TimingCurve | None = None
     lm_head: _TimingCurve | None = None
+    decode_batch_context: str = "mean"
     includes_communication = False
 
     source = "measured"
+
+    def __post_init__(self) -> None:
+        if self.decode_batch_context not in ("mean", "max"):
+            raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.decode_batch_context",
+                                         "expected mean or max", repr(self.decode_batch_context))])
+
+    def decode_grid_context(self, context_load: int, batch_size: int) -> int:
+        """Convert a sum of contexts (mean mode) or their maximum to a grid coordinate."""
+        return (context_load + batch_size // 2) // batch_size if self.decode_batch_context == "mean" else context_load
+
+    def decode_grid_ns(self, batch_size: int, context_tokens: int) -> int | None:
+        grid = self.batched_decode_2d
+        if grid is None:
+            return None
+        # Below the smallest measured context, the batch is still weight-read bound.
+        return grid.interpolate(batch_size, max(context_tokens, grid.y[0]))
 
     def segment_ns(
         self, segment: str, tokens: int, *, phase: str = "prefill", context_tokens: int | None = None,
@@ -253,15 +270,12 @@ class MeasuredComputeProfile:
             return total
 
         if self.batched_decode_2d is not None and len(normalized) > 1:
-            # The measured batch has a common KV length. Model padding to the longest context.
-            context = max(context for _, context in normalized)
-            grid = self.batched_decode_2d
-            if grid.x[0] <= len(normalized) <= grid.x[-1] and context <= grid.y[-1]:
-                # Short contexts below the smallest 2D knot are still weight-read bound;
-                # clamp to the lower context knot instead of falling back to bs * single-request sum.
-                ns = grid.interpolate(len(normalized), max(context, grid.y[0]))
-                if ns is not None:
-                    return ns
+            # The homogeneous grid represents the average KV read work in a ragged batch.
+            counts = [context for _, context in normalized]
+            load = sum(counts) if self.decode_batch_context == "mean" else max(counts)
+            ns = self.decode_grid_ns(len(counts), self.decode_grid_context(load, len(counts)))
+            if ns is not None:
+                return ns
         return sum(self._interpolate(self.attention_decode, context, "attention_decode")
                    for _, context in normalized)
 
@@ -379,6 +393,7 @@ class MeasuredComputeProfile:
             "model": self.model,
             "device": self.device,
             "description": self.description,
+            "decode_batch_context": self.decode_batch_context,
             "source": self.source,
             "includes_communication": self.includes_communication,
         }
@@ -477,7 +492,8 @@ def _load_measured(document: Mapping[str, Any]) -> MeasuredComputeProfile:
     tables = ("attention_prefill", "attention_decode", "experts")
     source = document.get("source", "measured")
     optional_tables = (*_ATTENTION_GRID_AXES, "experts_by_local_count", *_AUX_CURVES)
-    extra = set(document) - {*strings, *tables, *optional_tables, "kind", "source", "includes_communication"}
+    extra = set(document) - {*strings, *tables, *optional_tables, "kind", "source",
+                             "includes_communication", "decode_batch_context"}
     if extra or source != "measured":
         raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile",
                                      "invalid fields or source for a measured compute profile",
@@ -498,7 +514,8 @@ def _load_measured(document: Mapping[str, Any]) -> MeasuredComputeProfile:
         if name in document:
             options[name] = _load_curve(document[name], f"profile.{name}")
     points_by_name = {name: _load_curve(document.get(name), f"profile.{name}") for name in tables}
-    return MeasuredComputeProfile(**metadata, **points_by_name, **options)
+    return MeasuredComputeProfile(**metadata, **points_by_name, **options,
+                                  decode_batch_context=document.get("decode_batch_context", "mean"))
 
 
 _PROFILE_FIELDS = {
