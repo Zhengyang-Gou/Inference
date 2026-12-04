@@ -22,7 +22,11 @@ class AnalyticalPredictor:
         self._ep_network = {}
         self._ep_cross_ratio = {}
         self._prefill_caps = {}
+        self._prefill_wave_caps = {}
         self._equivalent_prefill = {}
+        chunk_cap = ep_batching.prefill_chunk_tokens if ep_batching else None
+        rank_budget = ep_batching.prefill_tokens_per_rank if ep_batching else None
+        self._prefill_work_conserving = chunk_cap is not None and rank_budget is not None
         fabric = layout.fabric
         for instance in instances:
             ep = instance.parallel.ep
@@ -44,23 +48,24 @@ class AnalyticalPredictor:
                 self._ep_cross_ratio[instance.id] = (
                     len(cross_paths) / len(all_paths) if cross_paths and all_paths else 1.0
                 )
-            cap = ep_batching.prefill_tokens_per_rank if ep_batching else None
+            cap = rank_budget
+            if cap is None and chunk_cap is not None:
+                cap = chunk_cap * ep_batching.prefill_requests_per_rank
             if cap and self.measured and self.moe is not None and ep > 1:
                 table = profile.expert_table(self.moe.experts // ep, ep_size=ep)
                 cap = max(1, _max_tokens_for_expert_budget(table[-1][0], self.moe, ep, cap))
-            self._prefill_caps[instance.id] = cap
+            self._prefill_wave_caps[instance.id] = cap
+            self._prefill_caps[instance.id] = min(cap, chunk_cap) if chunk_cap is not None else cap
         equivalents = {}
         for instance in instances:
             if instance.role == "prefill":
-                key = (instance.parallel, self._prefill_caps[instance.id], self._ep_network.get(instance.id))
+                solo_cap = self._solo_prefill_cap(instance.id)
+                key = (instance.parallel, solo_cap, self._ep_network.get(instance.id))
                 self._equivalent_prefill[instance.id] = equivalents.setdefault(key, instance.id)
 
     @lru_cache(maxsize=8192)
     def _attention(self, phase: str, contexts: tuple[tuple[int, int], ...]) -> int:
         if self.measured:
-            if phase == "decode":
-                top = self.profile.attention_decode[-1][0]
-                contexts = tuple((tokens, min(context, top)) for tokens, context in contexts)
             return self.profile.attention_batch_ns(phase, contexts)
         return sum(self.profile.segment_ns("attention", tokens, phase=phase, context_tokens=context)
                    for tokens, context in contexts)
@@ -97,12 +102,20 @@ class AnalyticalPredictor:
     def prefill_remaining_ns(self, instance: str, remaining: int, prefix: int) -> int:
         return self._prefill_ns(self._equivalent_prefill[instance], remaining, prefix)
 
+    def _solo_prefill_cap(self, instance: str) -> int | None:
+        if self._prefill_work_conserving:
+            return self._prefill_wave_caps[instance]
+        return self._prefill_caps[instance]
+
     @lru_cache(maxsize=8192)
     def _prefill_ns(self, instance: str, remaining: int, prefix: int) -> int:
         if remaining <= 0:
             return 0
-        cap = self._prefill_caps[instance] or remaining
-        ns = self.profile.aux_op_ns("lm_head", 1)
+        cap = self._solo_prefill_cap(instance) or remaining
+        return self.profile.aux_op_ns("lm_head", 1) + self._prefill_steps_ns(instance, remaining, prefix, cap)
+
+    def _prefill_steps_ns(self, instance: str, remaining: int, prefix: int, cap: int) -> int:
+        ns = 0
         while remaining:
             tokens = min(cap, remaining)
             prefix += tokens
@@ -117,6 +130,16 @@ class AnalyticalPredictor:
         work = state.prefill_ranks[p]
         ranks = state.prefill[p.instance]
         group_tokens, group_weight, running_until = state.prefill_group_work[p.instance]
+        if self.ep_batching is not None and self.ep_batching.prefill_chunk_tokens is not None:
+            peers = tuple(state.prefill_ranks[rank] for rank in ranks if rank != p)
+            running_loads = (work.running_tokens, *(peer.running_tokens for peer in peers))
+            busiest = max(running_loads)
+            if busiest and running_until > now_ns:
+                running_until += (self._layer_tail(p.instance, sum(running_loads), busiest)
+                                  - self._layer_tail(p.instance, busiest, busiest))
+            return self._predict_chunked_prefill(
+                p.instance, req, p_hit_tokens, work, peers, group_weight, max(now_ns, running_until),
+            )
         # Pending work on other ranks can run in parallel, while EP ties a
         # wave to the busiest participating rank.
         queued_tokens = max(work.tokens, ceil(group_tokens / len(ranks)))
@@ -128,31 +151,110 @@ class AnalyticalPredictor:
         ext = own_ns * (work.ttft_weight + 0.5 * (group_weight - work.ttft_weight))
         return start, done, done - req.arrival_ns, ext
 
+    def _predict_chunked_prefill(self, instance, req, prefix, work, peers, group_weight, start):
+        remaining = req.prompt_tokens - prefix
+        own_ns = self.prefill_remaining_ns(instance, remaining, prefix)
+        cap = self._prefill_caps[instance]
+        wave_cap = self._prefill_wave_caps[instance]
+        first_chunk = min(remaining, cap)
+        if not first_chunk:
+            return start, start, start - req.arrival_ns, 0.0
+
+        # Only wait behind an older wave when it fills the rank's token or
+        # request slots. Otherwise the candidate can use the remaining tokens.
+        older_tokens = work.tokens
+        older_wave = min(older_tokens, work.requests * cap, wave_cap)
+        if older_wave and (older_wave == wave_cap or work.requests >= self.ep_batching.prefill_requests_per_rank):
+            ahead = max(older_wave, older_tokens - (wave_cap - first_chunk))
+            wait_step = wave_cap if self._prefill_work_conserving else older_wave
+            start += self._prefill_queue_ns(instance, ahead, wait_step)
+            older_tokens -= ahead
+
+        room = wave_cap - min(older_wave, older_tokens)
+        shared_step = min(first_chunk, room)
+        shared_per_wave = min(older_tokens, older_wave, wave_cap - shared_step)
+        solo_cap = self._solo_prefill_cap(instance)
+        shared_tail = 0
+        if self._prefill_work_conserving:
+            # Give older requests first use of the spare tokens. Once their
+            # work drains, subsequent waves can use the full rank budget.
+            shared_step = min(remaining, max(shared_step, wave_cap - older_tokens))
+            shared_per_wave = min(older_tokens, wave_cap - shared_step)
+            if shared_per_wave:
+                older_waves = ceil(older_tokens / shared_per_wave)
+                shared_tail = min(remaining - shared_step, (older_waves - 1) * cap)
+
+        solo_tail = remaining - shared_step - shared_tail
+        if shared_step != min(remaining, solo_cap) or shared_tail:
+            equivalent = self._equivalent_prefill[instance]
+            context = prefix + shared_step
+            own_ns = (self.profile.aux_op_ns("lm_head", 1)
+                      + self._prefill_steps_ns(equivalent, shared_step, prefix, shared_step)
+                      + self._prefill_steps_ns(equivalent, shared_tail, context, cap)
+                      + self._prefill_steps_ns(equivalent, solo_tail, context + shared_tail, solo_cap))
+        waves = 1 + ceil(shared_tail / cap) + ceil(solo_tail / solo_cap)
+        shared_ns = 0
+        same_rank_weight = 0.0
+        if shared_per_wave:
+            shared_tokens = min(older_tokens, waves * shared_per_wave)
+            shared_ns = self._prefill_queue_ns(instance, shared_tokens, shared_per_wave, shared_step)
+            same_rank_weight = work.ttft_weight * shared_tokens / (waves * shared_per_wave)
+
+        # Attention is paced by the slowest populated rank. Expert compute and
+        # dispatch/combine also see the aggregate tokens across those ranks.
+        peer_loads = tuple(
+            min(ceil(peer.tokens / waves),
+                wave_cap if self._prefill_work_conserving else min(wave_cap, peer.requests * cap))
+            for peer in peers if peer.tokens and peer.requests
+        )
+        if peer_loads:
+            local = shared_step + shared_per_wave
+            peer = max(peer_loads)
+            total = local + sum(peer_loads)
+            peer_tail = (self._layer_tail(instance, total, max(local, peer))
+                         - self._layer_tail(instance, local, local))
+            typical_context = prefix + (remaining + shared_step) // 2
+            local_attention = self._attention("prefill", ((shared_step, typical_context),))
+            peer_attention = self._attention("prefill", self._queue_contexts(instance, peer))
+            shared_ns += waves * (peer_tail + self.model.num_layers * max(0, peer_attention - local_attention))
+
+        done = start + own_ns + shared_ns
+        ext = own_ns * (same_rank_weight + 0.5 * (group_weight - work.ttft_weight))
+        return start, done, done - req.arrival_ns, ext
+
+    def _prefill_queue_ns(self, instance, tokens, wave_tokens, own_tokens=0):
+        full, tail = divmod(tokens, wave_tokens)
+        return (full * self._prefill_queue_wave_ns(instance, wave_tokens, own_tokens)
+                + self._prefill_queue_wave_ns(instance, tail, own_tokens))
+
+    @lru_cache(maxsize=4096)
+    def _prefill_queue_wave_ns(self, instance, tokens, own_tokens):
+        if not tokens:
+            return 0
+        contexts = self._queue_contexts(instance, tokens)
+        combined = tokens + own_tokens
+        tail_ns = self._layer_tail(instance, combined, combined)
+        embedding_ns = self.profile.aux_op_ns("embedding", combined)
+        if own_tokens:
+            tail_ns -= self._layer_tail(instance, own_tokens, own_tokens)
+            embedding_ns -= self.profile.aux_op_ns("embedding", own_tokens)
+        return self.model.num_layers * self._attention("prefill", contexts) + tail_ns + embedding_ns
+
+    def _queue_contexts(self, instance, tokens):
+        # Queue counters have no individual prefix lengths. Approximate the
+        # corresponding rank's attention with a batch of capped fresh chunks.
+        chunk = self._prefill_caps[instance]
+        full, tail = divmod(tokens, chunk)
+        return ((chunk, chunk),) * full + (((tail, tail),) if tail else ())
+
     @lru_cache(maxsize=8192)
     def _decode_2d_cost(self, batch_size: int, context: int) -> int | None:
-        cost = self.profile.decode_grid_ns(batch_size, context)
-        if cost is None and not self._decode_mean:
-            # Preserve the padded fallback in the legacy predictor.
-            return self._attention("decode", ((1, context),) * batch_size)
-        return cost
+        return self.profile.decode_grid_ns(batch_size, context)
 
-    def _decode_grid_context(self, context_load: int, batch_size: int) -> int:
-        if self._decode_mean:
-            return self.profile.decode_grid_context(context_load, batch_size)
-        return min(context_load, self.profile.attention_decode[-1][0])
-
+    @lru_cache(maxsize=8192)
     def decode_rank_cost(self, contexts: tuple[int, ...]) -> int:
         if not contexts:
             return 0
-        if self.measured and self.profile.batched_decode_2d is not None and len(contexts) > 1:
-            load = sum(contexts) if self._decode_mean else max(contexts)
-            cost = self._decode_2d_cost(len(contexts), self._decode_grid_context(load, len(contexts)))
-            if cost is not None:
-                return cost
-        return self._decode_rank_cost_exact(contexts)
-
-    @lru_cache(maxsize=8192)
-    def _decode_rank_cost_exact(self, contexts: tuple[int, ...]) -> int:
         return self._attention("decode", tuple((1, context) for context in contexts))
 
     def predict_decode_step_ns(self, decode_states, add_rank=None, add_tokens: int = 0) -> int:
@@ -182,6 +284,8 @@ class AnalyticalPredictor:
         return group, contexts, biggest, top_attention, other_attention, sizes, loads, sum(sizes.values()), max(sizes.values())
 
     def decode_options(self, decode_states, tokens: int, *, base_snapshot=None) -> dict:
+        if self.measured:
+            self.profile.validate_decode_context(tokens)
         snap = base_snapshot if base_snapshot is not None else self.decode_base_snapshot(decode_states)
         if snap is None:
             return {rank: self.predict_decode_step_ns(decode_states, rank, tokens) for rank in decode_states}
@@ -195,7 +299,7 @@ class AnalyticalPredictor:
             new_size = sizes[rank] + 1
             if use_2d and new_size > 1:
                 load = loads[rank] + tokens if self._decode_mean else max(loads[rank], tokens)
-                context = self._decode_grid_context(load, new_size)
+                context = self.profile.decode_grid_context(load, new_size)
                 cost = self._decode_2d_cost(new_size, context)
                 if cost is not None:
                     key = (new_size, context, peer_attention)
@@ -206,7 +310,7 @@ class AnalyticalPredictor:
                     continue
             key = (items, peer_attention)
             if key not in estimates:
-                step = max(peer_attention, self._decode_rank_cost_exact((*items, tokens)))
+                step = max(peer_attention, self.decode_rank_cost((*items, tokens)))
                 estimates[key] = self._decode_total_ns(group, total, max(top_size, new_size), step)
             options[rank] = estimates[key]
         return options

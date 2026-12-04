@@ -25,7 +25,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
     paper_baseline: PaperBaselineBinder | None = None
 
     def __init__(self, *, scheduling, predictor, slos, gate_mode="ready", ep_priority=False,
-                 routing_seed=0, leaf_by_gpu=None, **kwargs):
+                 routing_seed=0, **kwargs):
         super().__init__(**kwargs)
         self.scheduling = scheduling
         self.predictor = predictor
@@ -34,7 +34,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         if self.fixed_binding_label in PAPER_BASELINE_BINDING_MODES:
             self.paper_baseline = PaperBaselineBinder(
                 self.fixed_binding_label, self.shared, page_tokens=self.decode_page_tokens,
-                seed=routing_seed, leaf_by_gpu=leaf_by_gpu or {},
+                seed=routing_seed,
                 dynamo_overlap_credit=scheduling.dynamo_overlap_credit,
                 dynamo_overlap_decay=scheduling.dynamo_overlap_decay,
             )

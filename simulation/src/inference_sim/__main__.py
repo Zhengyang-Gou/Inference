@@ -160,6 +160,8 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         scenario_path, stage=getattr(args, "stage", None), binding_mode=binding_override,
         kv_gate_mode=gate_override,
         kv_block_bytes=block_override,
+        prefill_tokens_per_rank=getattr(args, "prefill_tokens_per_rank", None),
+        prefill_chunk_tokens=getattr(args, "prefill_chunk_tokens", None),
     )
     policy = bundle.active_policy
     macro = policy.binding_mode in MACRO_BINDING_MODES
@@ -342,14 +344,6 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
                               gate_mode=policy.kv_gate_mode, ep_priority=bandwidth_policy.mode == "ep_priority")
     if policy.binding_mode in PAPER_BASELINE_BINDING_MODES:
         scheduling_options["routing_seed"] = bundle.scenario.seed
-    if policy.binding_mode == "llm_d_topology_aware":
-        scheduling_options["leaf_by_gpu"] = {
-            f"{node.id}/gpu{gpu}": nic.leaf
-            for topology in bundle.topologies.values()
-            for node in topology.nodes
-            for nic in node.nics
-            for gpu in nic.gpus
-        }
     pipeline = pipeline_class(
         **(scheduling_options if scheduling_enabled else {}),
         clock=clock,
@@ -474,9 +468,7 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         log.end_run(drain_end_ns)
 
     scheduling_snapshot = asdict(scheduling)
-    if (policy.binding_mode not in DYNAMO_BINDING_MODES
-            or (policy.binding_mode == "dynamo_load_aware"
-                and (scheduling.dynamo_overlap_credit, scheduling.dynamo_overlap_decay) == (1.0, 0.0))):
+    if policy.binding_mode not in DYNAMO_BINDING_MODES:
         scheduling_snapshot.pop("dynamo_overlap_credit")
         scheduling_snapshot.pop("dynamo_overlap_decay")
     write_json(
@@ -626,6 +618,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--profile", default=None, help="compute profile JSON (default: synthetic)")
     run_parser.add_argument("--decode-batch-context", choices=("mean", "max"),
                             help="Decode 2D grid context (default: profile setting or mean, max for padded replay)")
+    run_parser.add_argument("--prefill-tokens-per-rank", type=_positive_int,
+                            help="override the total Prefill tokens per rank and wave")
+    run_parser.add_argument("--prefill-chunk-tokens", type=_positive_int,
+                            help="override the Prefill tokens per request and wave")
     run_parser.add_argument("--max-clock-steps", type=int,
                             help="clock step limit (default: 100,000,000 for Stage M, 1,000,000 otherwise)")
     telemetry = run_parser.add_mutually_exclusive_group()

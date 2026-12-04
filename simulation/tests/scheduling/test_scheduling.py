@@ -1,5 +1,6 @@
 import heapq
 import json
+import tempfile
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,11 +10,13 @@ from unittest.mock import MagicMock, Mock, patch
 from inference_sim import __main__ as cli
 from inference_sim.bridge import UnifiedClock
 from inference_sim.cluster import build_layout
-from inference_sim.config import load_scenario
+from inference_sim.config import EpBatchingConfig, load_scenario
 from inference_sim.contracts import ErrorCode, SimulationError
-from inference_sim.execution import load_compute_profile
+from inference_sim.execution import BatchSpec, load_compute_profile
+from inference_sim.execution.experts import expert_token_route
 from inference_sim.kv import KvGeometry
 from inference_sim.kv.transfer import KvTransfer
+from inference_sim.requests.batching import EpBatchQueue, _expert_bound
 from inference_sim.requests.state import RequestRecord
 from inference_sim.resources import MemoryLedger
 from inference_sim.scheduling import (
@@ -23,7 +26,7 @@ from inference_sim.scheduling import (
 )
 from inference_sim.scheduling.macro_binder import PendingRequest
 from inference_sim.scheduling.pipeline import _quantiles
-from inference_sim.scheduling.state import PortTelemetry
+from inference_sim.scheduling.state import Placement, PortTelemetry, PrefillRankState
 
 sim = Path(__file__).resolve().parents[2]
 scenario = Path(__file__).with_name("fixtures") / "scenario.json"
@@ -52,6 +55,267 @@ class Clock:
             self.time, _, callback = heapq.heappop(self.events)
             callback()
         self.time = now
+
+
+class PrefillChunkTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.bundle = load_scenario(scenario, stage="M")
+        cls.layout = build_layout(cls.bundle)
+        cls.instances = tuple(cls.bundle.instance(i.value) for i in cls.layout.instances)
+        cls.instance = next(i for i in cls.instances if i.role == "prefill")
+        cls.model = cls.bundle.model(cls.instance.model)
+        cls.moe = replace(cls.model.moe, routing_mode="legacy_cyclic")
+        cls.profile = load_compute_profile(json.loads(profile_path.read_text()))
+
+    def enqueue(self, queue, key, prompt, *, offset=0, rank=0, continuation=False):
+        record = SimpleNamespace(id=key, terminal=False, prompt_tokens=prompt)
+        member = BatchSpec(id=key, stage=0, tokens=prompt - offset, phase="prefill",
+                           attention_rank=rank, context_tokens=prompt if offset else None)
+        queue.enqueue(record, member, continuation=continuation)
+
+    def test_same_rank_short_request_fits_first_wave(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        for continuation in (False, True):
+            for budget in (None, _expert_bound(4096, self.moe, 8)):
+                with self.subTest(continuation=continuation, expert_budget=budget):
+                    queue = EpBatchQueue()
+                    offset = 1024 if continuation else 0
+                    self.enqueue(queue, "long", 24576, offset=offset, continuation=continuation)
+                    self.enqueue(queue, "short", 512)
+                    wave = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+                    self.assertEqual(
+                        [(r.id, m.tokens, m.context_tokens, m.prefill_token_offset, m.final_prefill_chunk)
+                         for r, m in wave],
+                        [("long", 3584, offset + 3584, offset, False), ("short", 512, 512, 0, True)],
+                    )
+                    self.assertFalse(queue.has_pending)
+
+    def test_long_request_uses_full_rank_budget_when_alone(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        for budget in (None, _expert_bound(4096, self.moe, 8)):
+            with self.subTest(expert_budget=budget):
+                queue = EpBatchQueue()
+                self.enqueue(queue, "long", 24576)
+                (_, member), = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+                self.assertEqual((member.tokens, member.context_tokens, member.final_prefill_chunk),
+                                 (4096, 4096, False))
+
+    def test_backfill_preserves_admission_order_on_a_full_rank(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        for budget in (None, _expert_bound(4096, self.moe, 8)):
+            with self.subTest(expert_budget=budget):
+                queue = EpBatchQueue()
+                self.enqueue(queue, "long", 24576)
+                for i in range(4):
+                    self.enqueue(queue, f"short-{i}", 1024)
+                wave = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+                self.assertEqual([(r.id, m.tokens, m.final_prefill_chunk) for r, m in wave],
+                                 [("long", 1024, False), *((f"short-{i}", 1024, True) for i in range(3))])
+                (waiting, _), = queue.pending
+                self.assertEqual(waiting.id, "short-3")
+
+    def test_backfill_when_request_limit_blocks_waiting_short(self):
+        config = EpBatchingConfig(prefill_requests_per_rank=1, prefill_tokens_per_rank=4096,
+                                  prefill_chunk_tokens=1024)
+        for budget in (None, _expert_bound(4096, self.moe, 8)):
+            with self.subTest(expert_budget=budget):
+                queue = EpBatchQueue()
+                self.enqueue(queue, "long", 24576)
+                self.enqueue(queue, "short", 512)
+                (record, member), = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+                self.assertEqual((record.id, member.tokens), ("long", 4096))
+                self.assertEqual(queue.pending[0][0].id, "short")
+
+    def test_expert_budget_backfill_round_robins_ranks(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        queue = EpBatchQueue()
+        for rank in range(2):
+            for member in range(2):
+                self.enqueue(queue, f"{rank}-{member}", 1536, rank=rank)
+        budget = _expert_bound(5120, self.moe, 8)
+        wave = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+        self.assertEqual([(r.id, m.tokens, m.final_prefill_chunk) for r, m in wave],
+                         [("0-0", 1536, True), ("0-1", 1024, False),
+                          ("1-0", 1536, True), ("1-1", 1024, False)])
+        self.assertEqual(sum(_expert_bound(m.tokens, self.moe, 8) for _, m in wave), budget)
+
+    def test_expert_budget_backfill_fairly_splits_lone_long_requests(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        queue = EpBatchQueue()
+        for rank in range(2):
+            self.enqueue(queue, f"long-{rank}", 24576, rank=rank)
+        budget = _expert_bound(6000, self.moe, 8)
+        wave = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+        tokens = {r.id: m.tokens for r, m in wave}
+        self.assertLessEqual(sum(_expert_bound(m.tokens, self.moe, 8) for _, m in wave), budget)
+        self.assertGreater(tokens["long-0"], 2500)
+        self.assertGreater(tokens["long-1"], 2500)
+        self.assertLessEqual(abs(tokens["long-0"] - tokens["long-1"]), 64)
+
+    def test_budget_backfill_leaves_room_when_another_request_is_eligible(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1025)
+        queue = EpBatchQueue()
+        self.enqueue(queue, "long", 24576)
+        self.enqueue(queue, "short", 512)
+        budget = _expert_bound(1025, self.moe, 8)
+        # There is no room for another member's minimum expert assignment,
+        # but the selected member could grow within its rounded expert bound.
+        self.assertEqual(_expert_bound(1040, self.moe, 8), budget)
+        (record, member), = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+        self.assertEqual((record.id, member.tokens), ("long", 1025))
+        self.assertEqual(queue.pending[0][0].id, "short")
+
+    def test_expert_fair_share_then_refill_respects_expert_budget(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        queue = EpBatchQueue()
+        self.enqueue(queue, "long", 24576, offset=1024, continuation=True)
+        self.enqueue(queue, "cached", 1024, offset=512)
+        self.enqueue(queue, "peer", 128, rank=1)
+        # Rank 0 starts below 1024 at the fair split. Rank 1 leaves
+        # sufficient budget to extend the long chunk and take the cached one.
+        limit = _expert_bound(1728, self.moe, 8)
+        wave = queue.take_batch(self.instance, config, self.moe, expert_limit=limit)
+        self.assertEqual(
+            [(r.id, m.tokens, m.context_tokens, m.final_prefill_chunk) for r, m in wave],
+            [("long", 1088, 2112, False), ("cached", 512, 1024, True), ("peer", 128, 128, True)],
+        )
+        self.assertLessEqual(sum(_expert_bound(m.tokens, self.moe, 8) for _, m in wave), limit)
+
+    def test_second_level_can_be_used_without_rank_budget(self):
+        config = EpBatchingConfig(prefill_chunk_tokens=1024)
+        for budget in (None, _expert_bound(1536, self.moe, 8)):
+            with self.subTest(expert_budget=budget):
+                queue = EpBatchQueue()
+                self.enqueue(queue, "long", 24576)
+                self.enqueue(queue, "short", 512)
+                wave = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+                self.assertEqual([(r.id, m.tokens) for r, m in wave], [("long", 1024), ("short", 512)])
+
+    def test_disabled_cap_preserves_legacy_selection_and_document(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=None)
+        self.assertEqual(config.to_document(), {
+            "prefill_requests_per_rank": 16, "decode_requests_per_rank": 32, "prefill_tokens_per_rank": 4096,
+        })
+        for budget in (None, _expert_bound(4096, self.moe, 8)):
+            with self.subTest(expert_budget=budget):
+                queue = EpBatchQueue()
+                self.enqueue(queue, "long", 24576, continuation=True)
+                self.enqueue(queue, "short", 512)
+                wave = queue.take_batch(self.instance, config, self.moe, expert_limit=budget)
+                self.assertEqual([(r.id, m.tokens, m.final_prefill_chunk) for r, m in wave],
+                                 [("long", 4096, False)])
+                self.assertEqual(queue.pending[0][0].id, "short")
+
+    def test_scenario_and_cli_share_chunk_validation(self):
+        with self.assertRaisesRegex(ValueError, "must not exceed"):
+            EpBatchingConfig(prefill_tokens_per_rank=1024, prefill_chunk_tokens=2048)
+        with self.assertRaisesRegex(SimulationError, "must not exceed"):
+            load_scenario(scenario, stage="M", prefill_tokens_per_rank=1024, prefill_chunk_tokens=2048)
+        args = cli.build_parser().parse_args([
+            "run", "--scenario", str(scenario), "--run-dir", "unused", "--build-dir", "unused",
+            "--prefill-tokens-per-rank", "2048", "--prefill-chunk-tokens", "1024",
+        ])
+        overrides = {"prefill_tokens_per_rank": args.prefill_tokens_per_rank,
+                     "prefill_chunk_tokens": args.prefill_chunk_tokens}
+        bundle = load_scenario(scenario, stage="M", **overrides)
+        snapshot = bundle.snapshot()["scenario"]["run"]["ep_batching"]
+        self.assertEqual({name: snapshot[name] for name in overrides}, overrides)
+
+        document = json.loads(scenario.read_text())
+        document["includes"] = [str((scenario.parent / name).resolve()) for name in document["includes"]]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "scenario.json"
+            for invalid in (0, -1, 1.5, True, 4097):
+                with self.subTest(invalid=invalid):
+                    document["run"]["ep_batching"] = {
+                        "prefill_tokens_per_rank": 4096, "prefill_chunk_tokens": invalid,
+                    }
+                    path.write_text(json.dumps(document))
+                    with self.assertRaisesRegex(SimulationError, "prefill_chunk_tokens"):
+                        load_scenario(path, stage="M")
+            document["run"]["ep_batching"] = {"prefill_chunk_tokens": 1024}
+            path.write_text(json.dumps(document))
+            self.assertEqual(load_scenario(path, stage="M").scenario.ep_batching,
+                             EpBatchingConfig(prefill_chunk_tokens=1024))
+
+    def test_predictor_base_is_independent_of_work_conserving_chunk_cap(self):
+        instance = self.instance.id
+        for requests in (1, 16):
+            config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_requests_per_rank=requests)
+            legacy = AnalyticalPredictor(self.profile, self.layout, self.instances, self.model, config)
+            active = AnalyticalPredictor(self.profile, self.layout, self.instances, self.model,
+                                         replace(config, prefill_chunk_tokens=1024))
+            for prompt in (512, 2560, 4096, 9728, 24576):
+                with self.subTest(prompt=prompt, requests=requests):
+                    self.assertEqual(active.prefill_base_ns(prompt), legacy.prefill_base_ns(prompt))
+                    self.assertEqual(active.prefill_remaining_ns(instance, prompt - 512, 512),
+                                     legacy.prefill_remaining_ns(instance, prompt - 512, 512))
+
+    def test_predictor_chunk_only_uses_strict_steps(self):
+        config = EpBatchingConfig(prefill_chunk_tokens=1024)
+        predictor = AnalyticalPredictor(self.profile, self.layout, self.instances, self.model, config)
+        instance = self.instance.id
+        head = self.profile.aux_op_ns("lm_head", 1)
+        self.assertEqual(predictor.prefill_base_ns(2560),
+                         head + predictor._prefill_steps_ns(instance, 2560, 0, 1024))
+
+    def test_predictor_backfills_after_short_request_and_prices_long_solo_tail(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        predictor = AnalyticalPredictor(self.profile, self.layout, self.instances, self.model, config)
+        instance = self.instance.id
+        placement = Placement(instance, 0, (), ())
+        rank = PrefillRankState(0, 0, tokens=512, requests=1)
+        state = SimpleNamespace(prefill_ranks={placement: rank}, prefill={instance: (placement,)},
+                                prefill_group_work={instance: (512, 0.0, 0)})
+        request = SimpleNamespace(prompt_tokens=8192, arrival_ns=0)
+        equivalent = predictor._equivalent_prefill[instance]
+        start, done, _, _ = predictor.predict_prefill(state, placement, request, 0)
+        expected = (predictor._prefill_steps_ns(equivalent, 3584, 0, 3584)
+                    + predictor._prefill_steps_ns(equivalent, 4608, 3584, 4096)
+                    + self.profile.aux_op_ns("lm_head", 1)
+                    + predictor._prefill_queue_wave_ns(instance, 512, 3584))
+        self.assertEqual((start, done), (0, expected))
+
+    def test_predictor_keeps_short_requests_in_shared_wave_and_prices_peers(self):
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        predictor = AnalyticalPredictor(self.profile, self.layout, self.instances, self.model, config)
+        instance = self.instance.id
+        placement = Placement(instance, 0, (), ())
+        rank = PrefillRankState(0, 0, tokens=24576, requests=1, ttft_weight=.1)
+        state = SimpleNamespace(prefill_ranks={placement: rank}, prefill={instance: (placement,)},
+                                prefill_group_work={instance: (24576, .1, 100)})
+        request = SimpleNamespace(prompt_tokens=512, arrival_ns=0)
+        start, done, _, externality = predictor.predict_prefill(state, placement, request, 0)
+        self.assertEqual(start, 100)
+        self.assertGreater(done, start + predictor.prefill_base_ns(512))
+        self.assertGreater(externality, 0)
+        rank.tokens, rank.requests = 3800, 4
+        state.prefill_group_work[instance] = (3800, .1, 100)
+        self.assertEqual(predictor.predict_prefill(state, placement, request, 0)[0], 100)
+        rank.tokens = 8192
+        state.prefill_group_work[instance] = (8192, .1, 100)
+        self.assertGreater(predictor.predict_prefill(state, placement, request, 0)[0], 100)
+
+        peer = Placement(instance, 1, (), ())
+        empty = PrefillRankState(0, 0)
+        state.prefill_ranks = {placement: empty, peer: empty}
+        state.prefill[instance] = (placement, peer)
+        state.prefill_group_work[instance] = (0, 0.0, 100)
+        _, idle_done, _, _ = predictor.predict_prefill(state, placement, request, 0)
+        state.prefill_ranks[peer] = PrefillRankState(0, 0, tokens=4096, requests=4, ttft_weight=.3)
+        state.prefill_group_work[instance] = (4096, .3, 100)
+        start, busy_done, _, _ = predictor.predict_prefill(state, placement, request, 0)
+        self.assertEqual(start, 100)
+        self.assertGreater(busy_done, idle_done)
+
+    def test_mixed_attention_uses_each_members_context(self):
+        # The measured profile prices each continuation at its own prefix length.
+        attention = self.profile.attention_batch_ns
+        members = ((1024, 2048), (512, 1024), (512, 512))
+        self.assertEqual(attention("prefill", members),
+                         sum(attention("prefill", (member,)) for member in members))
+        self.assertNotEqual(attention("prefill", members), attention("prefill", ((2048, 2048),)))
 
 
 class ClockTests(unittest.TestCase):
@@ -341,6 +605,27 @@ class MacroTests(unittest.TestCase):
             samples[str(count)] = _quantiles(times[5:], (50, 95, 99))
         type(self).solver_latency = samples
         self.assertLess(samples["1"]["p99"], 1000)
+
+
+class ExpertRoutingTests(unittest.TestCase):
+    def test_scattered_routes_are_invariant_to_absolute_token_partition(self):
+        moe = load_scenario(scenario, stage="M").model("qwen3-235b-a22b").moe
+        for ep in (8, 16):
+            for start, chunks in ((0, (64, 64)), (0, (30, 98)), (0, (1024, 1024)),
+                                  (4070, (30, 98)), (0, (512, 512, 1024, 2048))):
+                with self.subTest(ep=ep, offset=start, chunks=chunks):
+                    count = sum(chunks)
+                    expected = expert_token_route(moe, "request/p", 17, count, ep, token_offset=start)
+                    offset = start
+                    compute, comm, active = [0] * ep, [0] * ep, 0
+                    for tokens in chunks:
+                        local, remote, mask = expert_token_route(moe, "request/p", 17, tokens, ep, token_offset=offset)
+                        compute = [a + b for a, b in zip(compute, local, strict=True)]
+                        comm = [a + b for a, b in zip(comm, remote, strict=True)]
+                        active |= mask
+                        offset += tokens
+                    self.assertEqual((tuple(compute), tuple(comm), active), expected)
+                    self.assertEqual(sum(compute), count * moe.top_k)
 
 
 class PhysicalMemoryTests(unittest.TestCase):

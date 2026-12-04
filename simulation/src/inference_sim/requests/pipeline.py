@@ -15,6 +15,7 @@ than as a fabricated success.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from typing import Any, Mapping
 
@@ -153,6 +154,7 @@ class FixedBindingPipeline:
         self.records: dict[str, RequestRecord] = {}
         self._prefill_batch: dict[str, tuple[RequestRecord, BatchSpec]] = {}
         self._decode_batch: dict[str, str] = {}       # batch id -> request id
+        self._decode_continuations: dict[str, list[str]] = defaultdict(list)
         self._pending_kv_bytes: dict[str, int] = {}
         self._shard_remaining: dict[tuple[str, int, int], int] = {}
         self._kv_by_layer: dict[tuple[str, int, int], KvObject] = {}
@@ -171,8 +173,8 @@ class FixedBindingPipeline:
                     runtime.executor.add_attention_hook(self._on_prefill_kv_written)
             else:
                 runtime.executor.add_layer_hook(self._on_decode_layer)
-            if name in self._ep_queues:
-                runtime.executor.add_batch_hook(lambda runtime=runtime: self._complete_ep_batch(runtime))
+            if runtime.instance.role == "decode" or name in self._ep_queues:
+                runtime.executor.add_batch_hook(lambda runtime=runtime: self._complete_batch(runtime))
         prefill.executor.manager.add_completion_listener(self._on_operation_done)
 
     # ------------------------------------------------------------------ #
@@ -442,7 +444,7 @@ class FixedBindingPipeline:
             id=f"{key}{offset}" if offset else key, stage=0, tokens=record.prompt_tokens - offset,
             phase="prefill", attention_rank=record.prefill_rank or 0,
             context_tokens=record.prompt_tokens if offset and not continuation else None,
-            prefill_routing_key=key if self.ep_batching.prefill_tokens_per_rank is not None else None,
+            prefill_routing_key=key,
         )
         self._enqueue_batch(runtime, record, batch, continuation=continuation)
 
@@ -521,10 +523,15 @@ class FixedBindingPipeline:
                 record.move(RequestState.DECODING, now)
             self._decode_batch[batch.id] = record.id
 
-    def _complete_ep_batch(self, runtime: InstanceRuntime) -> None:
-        queue = self._ep_queues[runtime.instance.id]
-        queue.running = False
-        self._schedule_ep_batch(runtime, queue)
+    def _complete_batch(self, runtime: InstanceRuntime) -> None:
+        # All terminal-layer member callbacks have emitted tokens and released
+        # completed requests' KV. Keep the EP queue closed during next-step admission.
+        now = self.clock.now_ns()
+        for record_id in self._decode_continuations.pop(runtime.instance.id, ()):
+            self._start_decode_step(record_id, now)
+        if (queue := self._ep_queues.get(runtime.instance.id)) is not None:
+            queue.running = False
+            self._schedule_ep_batch(runtime, queue)
 
     def _start_transfer(self, transfer: KvTransfer, *, priority_group: int | None = None) -> Operation:
         record = self.records[transfer.request]
@@ -798,7 +805,7 @@ class FixedBindingPipeline:
         if record.emitted >= record.max_output_tokens:
             self._finish(record_id, ready_ns)
         else:
-            self._start_decode_step(record_id, ready_ns)
+            self._decode_continuations[record.decode_instance].append(record_id)
 
     # ------------------------------------------------------------------ #
     # Terminal states
@@ -891,11 +898,15 @@ class FixedBindingPipeline:
         transaction = self._prefill_tx.pop(record.id)
         for obj in transaction.objects:
             self._kv_by_layer.pop((record.id, obj.layer, obj.shard))
-        keys = cache.chain_keys(self._prefix_hashes.get(record.id, ()), max_tokens=record.prompt_tokens)
-        matched_blocks = (record.p_hit_tokens + cache.block_tokens - 1) // cache.block_tokens
+        hashes = self._prefix_hashes.get(record.id, ())
+        keys = cache.chain_keys(hashes, max_tokens=record.prompt_tokens)
         for shard in range(self.geometry.shards):
             domain = self._domain(prefill, shard, record.prefill_rank)
-            cache.insert_blocks(domain, keys[matched_blocks:])
+            # A hit that was unpinned after compute may have been evicted while
+            # the transfer drained. Do not recreate any missing cached ancestors.
+            resident, _ = cache.match_prefix(domain, hashes, max_tokens=record.prompt_tokens)
+            if resident >= record.p_hit_tokens:
+                cache.insert_blocks(domain, keys)
 
     def _promote_decode_kv(self, record: RequestRecord, now_ns: int) -> bool:
         decode = self.runtimes[record.decode_instance]
@@ -907,8 +918,7 @@ class FixedBindingPipeline:
             # There was no transfer to commit the output-only Oracle reservation.
             transaction.commit()
         keys = cache.chain_keys(self._prefix_hashes.get(record.id, ()), max_tokens=record.prompt_tokens)
-        new_keys = keys[record.d_hit_tokens // cache.block_tokens:]
-        if not new_keys:
+        if len(keys) <= record.d_hit_tokens // cache.block_tokens:
             return True
 
         # The newly reusable blocks and the remaining private bytes fit in the
@@ -916,7 +926,7 @@ class FixedBindingPipeline:
         self._release_decode_objects(record.id)
         for shard in range(self.geometry.shards):
             domain = self._domain(decode, shard, record.decode_rank)
-            cache.insert_blocks(domain, new_keys, holder_id=record.id)
+            cache.insert_blocks(domain, keys, holder_id=record.id)
         private_tokens = record.prompt_tokens - len(keys) * cache.block_tokens
         if self.decode_reserve_mode == "oracle_full":
             private_tokens += record.max_output_tokens - 1

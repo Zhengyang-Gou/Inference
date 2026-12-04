@@ -112,11 +112,9 @@ SUPPORTED_KINDS = (
 _SOURCE_TYPES = ("synthetic", "public_model_card", "measured", "derived", "assumed")
 _DTYPES = ("fp32", "fp16", "bf16", "fp8_e4m3", "fp8_e5m2", "int8")
 KV_GATE_MODES = _GATE_MODES = ("ready", "srpt", "edf", "p_ffls")
-DYNAMO_BINDING_MODES = ("dynamo_load_aware", "dynamo_ep_aware")
-_LEGACY_PAPER_BASELINE_BINDING_MODES = ("llm_d_topology_aware", "dynamo_load_aware")
+DYNAMO_BINDING_MODES = ("dynamo_ep_aware",)
 PAPER_BASELINE_BINDING_MODES = (
-    *_LEGACY_PAPER_BASELINE_BINDING_MODES, "llm_d_default", "dynamo_ep_aware",
-    "min_ttft", "sglang_cache_aware", "prefix_only",
+    "llm_d_default", "dynamo_ep_aware", "min_ttft", "sglang_cache_aware",
 )
 MACRO_BINDING_MODES = ("least_loaded", "window_joint", *PAPER_BASELINE_BINDING_MODES)
 BINDING_MODES = _BINDING_MODES = ("fixed", "rank_round_robin", *MACRO_BINDING_MODES)
@@ -815,6 +813,15 @@ class EpBatchingConfig:
     prefill_requests_per_rank: int = 16
     decode_requests_per_rank: int = 32
     prefill_tokens_per_rank: int | None = None
+    prefill_chunk_tokens: int | None = None
+
+    def __post_init__(self) -> None:
+        chunk = self.prefill_chunk_tokens
+        if chunk is not None and (type(chunk) is not int or chunk < 1):
+            raise ValueError("prefill_chunk_tokens must be a positive integer")
+        budget = self.prefill_tokens_per_rank
+        if chunk is not None and budget is not None and chunk > budget:
+            raise ValueError("prefill_chunk_tokens must not exceed prefill_tokens_per_rank")
 
     def to_document(self) -> dict:
         doc = {
@@ -823,6 +830,8 @@ class EpBatchingConfig:
         }
         if self.prefill_tokens_per_rank is not None:
             doc["prefill_tokens_per_rank"] = self.prefill_tokens_per_rank
+        if self.prefill_chunk_tokens is not None:
+            doc["prefill_chunk_tokens"] = self.prefill_chunk_tokens
         return doc
 
 
@@ -1824,6 +1833,27 @@ def parse_policy(doc: Mapping[str, Any], ctx: _Ctx) -> PolicyConfig | None:
     )
 
 
+def _parse_ep_batching(raw, ctx: _Ctx) -> EpBatchingConfig | None:
+    doc = _require_object(raw, ctx)
+    if doc is None:
+        return None
+    defaults = EpBatchingConfig()
+    fields = ("prefill_requests_per_rank", "decode_requests_per_rank",
+              "prefill_tokens_per_rank", "prefill_chunk_tokens")
+    _reject_extra(doc, fields, ctx)
+    values = {
+        name: _integer(doc[name], ctx.child(name), minimum=1) if name in doc else getattr(defaults, name)
+        for name in fields
+    }
+    try:
+        return EpBatchingConfig(**values)
+    except ValueError as error:
+        ctx.child("prefill_chunk_tokens").error(
+            ErrorCode.CONFIG_OUT_OF_RANGE, f"{ctx.path}.prefill_chunk_tokens", str(error),
+        )
+        return None
+
+
 def parse_scenario(doc: Mapping[str, Any], ctx: _Ctx) -> ScenarioConfig | None:
     header = _parse_header(doc, ctx, "scenario", _SCENARIO_FIELDS)
     if header is None:
@@ -1907,20 +1937,7 @@ def parse_scenario(doc: Mapping[str, Any], ctx: _Ctx) -> ScenarioConfig | None:
             if "compute_profile" in run_doc:
                 compute_profile = _string(run_doc["compute_profile"], ctx.child("run").child("compute_profile"))
             if "ep_batching" in run_doc:
-                batching_ctx = ctx.child("run").child("ep_batching")
-                batching_doc = _require_object(run_doc["ep_batching"], batching_ctx)
-                if batching_doc is not None:
-                    defaults = EpBatchingConfig()
-                    fields = (
-                        "prefill_requests_per_rank", "decode_requests_per_rank", "prefill_tokens_per_rank",
-                    )
-                    _reject_extra(batching_doc, fields, batching_ctx)
-                    values = {
-                        name: _integer(batching_doc[name], batching_ctx.child(name), minimum=1)
-                        if name in batching_doc else getattr(defaults, name)
-                        for name in fields
-                    }
-                    ep_batching = EpBatchingConfig(**values)
+                ep_batching = _parse_ep_batching(run_doc["ep_batching"], ctx.child("run").child("ep_batching"))
             timeout_raw = _optional(
                 run_doc, "drain_timeout_ms", 60000.0, ctx.child("run"), "schema default"
             )
@@ -2406,11 +2423,6 @@ class ScenarioBundle:
                 capabilities = replace(capabilities, binding_modes=tuple(
                     mode for mode in capabilities.binding_modes if mode not in PAPER_BASELINE_BINDING_MODES
                 ))
-            elif binding_mode in _LEGACY_PAPER_BASELINE_BINDING_MODES:
-                capabilities = replace(capabilities, binding_modes=tuple(
-                    mode for mode in capabilities.binding_modes
-                    if mode not in PAPER_BASELINE_BINDING_MODES or mode in _LEGACY_PAPER_BASELINE_BINDING_MODES
-                ))
             if self.active_policy.kv_gate_mode != "srpt":
                 capabilities = replace(capabilities, kv_gate_modes=tuple(
                     mode for mode in capabilities.kv_gate_modes if mode != "srpt"
@@ -2707,6 +2719,8 @@ def load_scenario(
     binding_mode: str | None = None,
     kv_gate_mode: str | None = None,
     kv_block_bytes: int | None = None,
+    prefill_tokens_per_rank: int | None = None,
+    prefill_chunk_tokens: int | None = None,
 ) -> ScenarioBundle:
     """Load a scenario, its includes, run cross-checks and the capability gate."""
 
@@ -2752,6 +2766,18 @@ def load_scenario(
         )
     if ctx.diagnostics:
         raise SimulationError(ctx.diagnostics, context=str(scenario_path))
+
+    batching_overrides = {
+        key: value for key, value in (("prefill_tokens_per_rank", prefill_tokens_per_rank),
+                                      ("prefill_chunk_tokens", prefill_chunk_tokens)) if value is not None
+    }
+    if batching_overrides:
+        existing = scenario.ep_batching or EpBatchingConfig()
+        batching = _parse_ep_batching(existing.to_document() | batching_overrides,
+                                     ctx.child("run").child("ep_batching"))
+        if ctx.diagnostics:
+            raise SimulationError(ctx.diagnostics, context=str(scenario_path))
+        scenario = replace(scenario, ep_batching=batching)
 
     if binding_mode is not None and binding_mode != "fixed":
         scenario = replace(scenario, bindings=())

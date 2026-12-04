@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict, defaultdict
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import blake2b
 from itertools import islice
 
@@ -19,6 +19,9 @@ class CachedBlock:
     reservation_id: str
     nbytes: int
     refcount: int = 0
+    parent: Key | None = None
+    children: set[Key] = field(default_factory=set)
+    pinned_descendants: int = 0
 
 
 class LocalPrefixCache:
@@ -57,10 +60,23 @@ class LocalPrefixCache:
             matched.append(key)
         return len(matched) * self.block_tokens, tuple(matched)
 
+    def _change_descendant_pins(self, domain: str, parent: Key | None, change: int) -> None:
+        # An idle ancestor can be reclaimed only after every descendant can be reclaimed.
+        blocks = self.blocks[domain]
+        while parent is not None:
+            block = blocks[parent]
+            reclaimable = not (block.refcount or block.pinned_descendants)
+            block.pinned_descendants += change
+            now_reclaimable = not (block.refcount or block.pinned_descendants)
+            self.evictable_bytes[domain] += (now_reclaimable - reclaimable) * block.nbytes
+            parent = block.parent
+
     def _pin(self, domain: str, key: Key, block: CachedBlock, holder_id: str) -> None:
         if block.refcount == 0:
             del self.lru[domain][key]
-            self.evictable_bytes[domain] -= block.nbytes
+            if not block.pinned_descendants:
+                self.evictable_bytes[domain] -= block.nbytes
+            self._change_descendant_pins(domain, block.parent, 1)
         block.refcount += 1
         self.holders.setdefault((domain, holder_id), []).append(key)
 
@@ -84,16 +100,27 @@ class LocalPrefixCache:
             block.refcount -= 1
             if block.refcount == 0:
                 self.lru[domain][key] = None
-                self.evictable_bytes[domain] += block.nbytes
+                if not block.pinned_descendants:
+                    self.evictable_bytes[domain] += block.nbytes
+                self._change_descendant_pins(domain, block.parent, -1)
 
     def evict_for(self, domain: str, needed_bytes: int) -> int:
-        """Release the oldest idle blocks until the reservation fits, if possible."""
+        """Release the oldest idle leaves until the reservation fits, if possible."""
+        return self._evict_for(domain, needed_bytes, protected=None)
+
+    def _evict_for(self, domain: str, needed_bytes: int, *, protected: Key | None) -> int:
         state = self.ledger.domain(domain)
         idle = self.lru[domain]
+        blocks = self.blocks[domain]
         freed = 0
         while idle and state.free_bytes < needed_bytes:
-            key, _ = idle.popitem(last=False)
-            block = self.blocks[domain].pop(key)
+            key = next((key for key in idle if key != protected and not blocks[key].children), None)
+            if key is None:
+                break
+            del idle[key]
+            block = blocks.pop(key)
+            if block.parent is not None:
+                blocks[block.parent].children.remove(key)
             self.ledger.release(block.reservation_id, reason="prefix cache evict")
             self.evictable_bytes[domain] -= block.nbytes
             self.evictions += 1
@@ -102,27 +129,43 @@ class LocalPrefixCache:
         return freed
 
     def insert_blocks(self, domain: str, keys: Iterable[Key], *, holder_id: str | None = None) -> int:
-        """Retain as many blocks as fit and return the number of new allocations."""
+        """Retain a reachable prefix of the ordered chain and count new allocations."""
         blocks = self.blocks[domain]
         idle = self.lru[domain]
         held = set(self.holders.get((domain, holder_id), ()))
         inserted = 0
+        parent = None
         for key in dict.fromkeys(keys):
             block = blocks.get(key)
             if block is None:
-                self.evict_for(domain, self.block_bytes)
+                self._evict_for(domain, self.block_bytes, protected=parent)
                 if self.ledger.domain(domain).free_bytes < self.block_bytes:
-                    continue
+                    break
                 reservation = self.ledger.reserve(domain, self.block_bytes, "prefix cache", note="all-layer block")
                 self.ledger.commit(reservation.id)
-                block = blocks[key] = CachedBlock(reservation.id, self.block_bytes)
+                block = blocks[key] = CachedBlock(reservation.id, self.block_bytes, parent=parent)
+                if parent is not None:
+                    blocks[parent].children.add(key)
                 idle[key] = None
                 self.evictable_bytes[domain] += self.block_bytes
                 inserted += 1
+            elif parent is not None and block.parent != parent:
+                # A formerly independent entry can now be attached to its known prefix.
+                ancestor = parent
+                while ancestor is not None and ancestor != key:
+                    ancestor = blocks[ancestor].parent
+                if block.parent is not None or ancestor == key:
+                    raise ValueError("inconsistent prefix chain")
+                block.parent = parent
+                blocks[parent].children.add(key)
+                pinned = int(block.refcount > 0) + block.pinned_descendants
+                if pinned:
+                    self._change_descendant_pins(domain, parent, pinned)
             if holder_id is not None and key not in held:
                 self._pin(domain, key, block, holder_id)
             elif key in idle:
                 idle.move_to_end(key)
+            parent = key
         self.insertions += inserted
         return inserted
 

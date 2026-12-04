@@ -11,6 +11,7 @@ from unittest.mock import PropertyMock, patch
 
 from inference_sim.cluster import build_layout
 from inference_sim.config import load_scenario
+from inference_sim.contracts import SimulationError
 from inference_sim.execution import load_compute_profile
 from inference_sim.kv import KvGeometry, LocalPrefixCache
 from inference_sim.requests import RequestSpec
@@ -89,6 +90,36 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual(restored.attention_batch_ns("decode", queries),
                          legacy.batched_decode_2d.interpolate(len(contexts), max(contexts)))
         self.assertGreater(restored.attention_batch_ns("decode", queries), expected)
+
+    def test_attention_profile_boundary_extrapolation_and_decode_range(self):
+        profile = self.predictor.profile
+        query = lambda chunk, prefix: profile.attention_batch_ns("prefill", ((chunk, chunk + prefix),))
+        grid = profile.chunked_prefill_2d
+        self.assertEqual(query(512, 49152), grid.interpolate(512, 49152))
+        self.assertEqual(query(8192, 8192), grid.interpolate(8192, 8192))
+        for points in (
+            [query(512, prefix) for prefix in (49152, 49153, 65536)],
+            [query(1, prefix) for prefix in (49152, 49153, 65536)],
+            [query(chunk, 8192) for chunk in (8192, 8193, 16384)],
+            [query(chunk, 65536) for chunk in (8192, 8193, 16384)],
+        ):
+            self.assertLess(points[0], points[1])
+            self.assertLess(points[1], points[2])
+            self.assertLess(points[1] - points[0], points[0] / 100)
+
+        for mode in ("mean", "max"):
+            measured = replace(profile, decode_batch_context=mode)
+            predictor = AnalyticalPredictor(measured, self.layout, self.instances,
+                                             self.predictor.model, self.predictor.ep_batching)
+            for contexts in ((128, 131073), (131073, 131073)):
+                with self.subTest(mode=mode, contexts=contexts):
+                    with self.assertRaisesRegex(SimulationError, "outside the measured range"):
+                        measured.attention_batch_ns("decode", tuple((1, ctx) for ctx in contexts))
+                    with self.assertRaisesRegex(SimulationError, "outside the measured range"):
+                        predictor.decode_rank_cost(contexts)
+            states = {self.ds[0]: SimpleNamespace(contexts=(128,))}
+            with self.assertRaisesRegex(SimulationError, "outside the measured range"):
+                predictor.decode_options(states, 131073, base_snapshot=predictor.decode_base_snapshot(states))
 
     def test_decode_candidate_snapshot_matches_direct_price_in_both_modes(self):
         original = self.predictor.profile
@@ -185,24 +216,12 @@ class SchedulingTests(unittest.TestCase):
         choice, = LeastLoadedBinder().bind_window(0, [self.req], self.shared, self.predictor).admitted
         self.assertEqual((choice.prefill, choice.p_hit_tokens, choice.d_hit_tokens), (self.ps[0], 0, 16))
 
-    def paper(self, mode, *, leaf_by_gpu=None, **kwargs):
-        return PaperBaselineBinder(mode, self.shared, page_tokens=16, seed=29,
-                                   leaf_by_gpu=leaf_by_gpu or {}, **kwargs)
+    def paper(self, mode, **kwargs):
+        return PaperBaselineBinder(mode, self.shared, page_tokens=16, seed=29, **kwargs)
 
     def add_second_prefill_group(self):
         self.shared.prefill["prefill1"] = self.other_ps
         self.shared.reconcile({}, {}, 0)
-
-    def test_llm_d_weights_prefix_and_queue_with_legacy_cold_order(self):
-        p0, warm = self.ps[0], self.ps[3]
-        self.seed(warm, self.req.prefix_hashes)
-        binder = self.paper("llm_d_topology_aware")
-        binder.track_load(warm, self.ds[0], 64)
-        self.assertEqual(binder._select_pair(self.req, self.shared)[0], warm)
-        self.shared.runtimes[warm.instance].prefix_cache = None
-        binder = self.paper("llm_d_topology_aware")
-        binder.track_load(warm, self.ds[0], 64)
-        self.assertEqual(binder._select_pair(self.req, self.shared)[0], p0)
 
     def test_llm_d_default_combines_waiting_and_kv_pressure_to_spill_a_near_full_hit(self):
         warm = self.ps[3]
@@ -228,10 +247,7 @@ class SchedulingTests(unittest.TestCase):
         self.seed(warm, self.req.prefix_hashes)
         d0_state = self.shared.decode_ranks[d0]
         d0_state.physical_bytes = d0_state.capacity_bytes // 10
-        leaves = {warm.gpus[0]: "local", d0.gpus[0]: "local", d1.gpus[0]: "other"}
-        old = self.paper("llm_d_topology_aware", leaf_by_gpu=leaves)
-        new = self.paper("llm_d_default", leaf_by_gpu=leaves)
-        self.assertEqual(old._select_pair(self.req, self.shared), (warm, d0))
+        new = self.paper("llm_d_default")
         self.assertEqual(new._select_pair(self.req, self.shared), (warm, d1))
         d0_state.physical_bytes = 0
         self.assertEqual(new._select_pair(self.req, self.shared), (warm, d1))
@@ -241,7 +257,7 @@ class SchedulingTests(unittest.TestCase):
         warm_p, warm_d = self.ps[3], self.ds[1]
         self.seed(warm_p, self.req.prefix_hashes)
         self.seed(warm_d, self.req.prefix_hashes[:3])
-        binder = self.paper("dynamo_load_aware")
+        binder = self.paper("dynamo_ep_aware")
         binder.track_load(warm_p, warm_d, 16)
         pick, = binder.bind_window(0, [self.req], self.shared, self.predictor).admitted
         self.assertEqual((pick.prefill, pick.p_hit_tokens), (warm_p, 63))
@@ -253,14 +269,13 @@ class SchedulingTests(unittest.TestCase):
         second, = binder.bind_window(0, [replace(self.req, id="r2")], self.shared, self.predictor).admitted
         self.assertEqual(second.decode, self.ds[0])
 
-
     def test_dynamo_credit_and_decay_keep_exact_default_cost_and_change_selection(self):
         cold, warm = self.ps[0], self.ps[3]
         self.seed(warm, self.req.prefix_hashes[:3])
         for credit, decay, expected in ((1.0, 0.0, warm), (0.0, 0.0, cold),
                                          (1.0, 1.0, cold), (4.0, 0.0, warm)):
             with self.subTest(credit=credit, decay=decay):
-                binder = self.paper("dynamo_load_aware", dynamo_overlap_credit=credit, dynamo_overlap_decay=decay)
+                binder = self.paper("dynamo_ep_aware", dynamo_overlap_credit=credit, dynamo_overlap_decay=decay)
                 binder.track_load(warm, self.ds[0], 32)
                 if credit == 1.0 and decay == 0.0:
                     for active, hit in ((0, 0), (32, 48), (473, 63), (2**53 + 5, 63)):
@@ -278,13 +293,10 @@ class SchedulingTests(unittest.TestCase):
         self.add_second_prefill_group()
         warm, cold = self.ps[3], self.other_ps[3]
         self.seed(warm, self.req.prefix_hashes)
-        rank_binder = self.paper("dynamo_load_aware")
         group_binder = self.paper("dynamo_ep_aware")
-        for binder in (rank_binder, group_binder):
-            for p in (*self.ps, *self.other_ps):
-                if p != warm and p != cold:
-                    binder.track_load(p, self.ds[0], 128 if p in self.ps else 16)
-        self.assertEqual(rank_binder._select_pair(self.req, self.shared)[0], warm)
+        for p in (*self.ps, *self.other_ps):
+            if p != warm and p != cold:
+                group_binder.track_load(p, self.ds[0], 128 if p in self.ps else 16)
         self.assertEqual(group_binder._select_pair(self.req, self.shared)[0], cold)
         # Do not dilute a single hot rank's own backlog by averaging over idle siblings.
         hot_binder = self.paper("dynamo_ep_aware")
@@ -333,28 +345,6 @@ class SchedulingTests(unittest.TestCase):
         ranks[d1].contexts = (64,)
         self.assertEqual(self.paper("sglang_cache_aware")._select_pair(self.req, self.shared)[1], d0)
 
-    def test_prefix_only_prefers_matches_then_group_rank_and_decode_memory(self):
-        self.add_second_prefill_group()
-        state = self.shared
-        p0, warm = self.ps[:2]
-        d0, d1 = self.ds
-        self.seed(warm, self.req.prefix_hashes)
-        self.seed(d1, self.req.prefix_hashes)
-        state.prefill_ranks[warm].tokens = 64
-        state.decode_ranks[d1].physical_bytes = 128
-        self.assertEqual(self.paper("prefix_only")._select_pair(self.req, state), (warm, d1))
-
-        p1, p2 = self.other_ps[:2]
-        for p in (p0, p1, p2):
-            self.seed(p, self.req.prefix_hashes)
-        self.seed(d0, self.req.prefix_hashes)
-        state.prefill_ranks[p1].running_tokens = 16
-        binder = self.paper("prefix_only")
-        self.assertEqual(binder._select_pair(self.req, state), (p2, d0))
-        state.prefill_ranks[p1].running_tokens = 0
-        state.decode_ranks[d1].physical_bytes = 0
-        self.assertEqual(binder._select_pair(self.req, state), (p2, d1))
-        self.assertEqual(binder._select_pair(self.req, state), (p1, d0))
 
 
 class MicroCacheTests(unittest.TestCase):

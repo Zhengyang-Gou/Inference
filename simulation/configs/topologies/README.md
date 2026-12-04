@@ -36,3 +36,14 @@ Stage M 使用显式 NIC。以下四份配置使用相同的拓扑 ID，可在�
 | 8×100 Gbps | 100 Gbps | 800 Gbps | [leaf-spine-64gpu-8x100g.json](leaf-spine-64gpu-8x100g.json) |
 | 8×200 Gbps | 200 Gbps | 1.6 Tbps | [leaf-spine-64gpu-8x200g.json](leaf-spine-64gpu-8x200g.json) |
 | 8×400 Gbps | 400 Gbps | 3.2 Tbps | [leaf-spine-64gpu-8x400g.json](leaf-spine-64gpu-8x400g.json) |
+
+### NVLink 4.0 机内互联（H800 SXM 单向 1600 Gbps + 每 GPU 独享单网卡）
+
+以下四份 6P2D 配置与上述 8 NIC 拓扑保持相同的 NIC 与 Leaf–Spine 带宽及 KV 显存预算，仅将每张 GPU 与机内交换结构（`fabric0..fabric7`）之间的双向链路升级为 **H800 SXM NVLink 4.0 标称单向 1600 Gbps（200 GB/s，双向 400 GB/s）**，适配 `--network-backend ns3 --ns3-fast-intranode`（机内 NVLink 流级 + 跨节点 RoCEv2 包级）混合仿真：
+
+| 每节点 NIC 配置 | 机内单向链路 | 每 GPU 独享 NIC 线速 | 配置文件 |
+| --- | ---: | ---: | --- |
+| 8×50 Gbps | 1600 Gbps | 50 Gbps | [leaf-spine-64gpu-nvlink-8x50g.json](leaf-spine-64gpu-nvlink-8x50g.json) |
+| 8×100 Gbps | 1600 Gbps | 100 Gbps | [leaf-spine-64gpu-nvlink-8x100g.json](leaf-spine-64gpu-nvlink-8x100g.json) |
+| 8×200 Gbps | 1600 Gbps | 200 Gbps | [leaf-spine-64gpu-nvlink-8x200g.json](leaf-spine-64gpu-nvlink-8x200g.json) |
+| 8×400 Gbps | 1600 Gbps | 400 Gbps | [leaf-spine-64gpu-nvlink-8x400g.json](leaf-spine-64gpu-nvlink-8x400g.json) |

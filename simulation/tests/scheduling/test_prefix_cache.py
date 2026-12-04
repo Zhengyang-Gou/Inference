@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from inference_sim.cluster import build_layout
 from inference_sim.config import load_scenario
+from inference_sim.execution import BatchSpec
 from inference_sim.contracts import Diagnostic, ErrorCode, SimulationError
 from inference_sim.kv import KvCatalog, KvGeometry, LocalPrefixCache
 from inference_sim.requests import FixedBindingPipeline, InstanceRuntime, RequestSpec
@@ -60,8 +61,9 @@ class CacheTests(unittest.TestCase):
         block_bytes = geometry.token_bytes() * 4
         ledger = MemoryLedger({"gpu": 3 * block_bytes})
         cache = LocalPrefixCache(ledger, geometry, block_tokens=4)
-        a, b, c, d = cache.chain_keys((1, 2, 3, 4), max_tokens=16)
-        cache.insert_blocks("gpu", (a, b, c))
+        a, b, c, d = (cache.chain_keys((key,), max_tokens=4)[0] for key in (1, 2, 3, 4))
+        for key in (a, b, c):
+            cache.insert_blocks("gpu", (key,))
         cache.insert_blocks("gpu", (a,))  # Refresh the oldest block.
         self.assertEqual(cache.pin_blocks("gpu", (c,), "request"), 4)
         self.assertEqual(cache.insert_blocks("gpu", (c,), holder_id="request"), 0)
@@ -76,6 +78,34 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(cache.evict_for("gpu", block_bytes), block_bytes)
         self.assertEqual(cache.match_prefix("gpu", (1, 2, 3, 4), max_tokens=16), (4, (a,)))
         self.assertEqual(ledger.totals()["occupied_bytes"], 2 * block_bytes)
+        self.assertEqual(ledger.check_invariant(), [])
+
+    def test_leaf_lru_preserves_reachable_prefix_and_reclaimable_bytes(self):
+        geometry = KvGeometry(94, 1, 4, 128, 2)
+        block_bytes = geometry.token_bytes() * 512
+        ledger = MemoryLedger({"gpu": 2 * block_bytes})
+        cache = LocalPrefixCache(ledger, geometry, block_tokens=512)
+        a, b, child = cache.chain_keys((1, 2, 4), max_tokens=1536)
+        c, = cache.chain_keys((3,), max_tokens=512)
+
+        self.assertEqual(cache.insert_blocks("gpu", (a, b)), 2)
+        self.assertEqual(cache.pin_blocks("gpu", (b,), "active"), 512)
+        self.assertEqual(cache.evictable_bytes_of("gpu"), 0)
+        self.assertEqual(cache.evict_for("gpu", block_bytes), 0)
+        cache.unpin_blocks("gpu", "active")
+        self.assertEqual(cache.evictable_bytes_of("gpu"), 2 * block_bytes)
+
+        self.assertEqual(cache.insert_blocks("gpu", (c,)), 1)
+        self.assertEqual(cache.match_prefix("gpu", (1, 2), max_tokens=1024), (512, (a,)))
+        self.assertEqual(set(cache.blocks["gpu"]), {a, c})
+        self.assertEqual(cache.evicted_bytes, block_bytes)
+        self.assertEqual(cache.insert_blocks("gpu", (a, b, child)), 1)
+        self.assertEqual(set(cache.blocks["gpu"]), {a, b})
+        self.assertEqual(cache.blocks["gpu"][b].parent, a)
+        self.assertEqual(cache.blocks["gpu"][a].children, {b})
+        self.assertEqual(cache.evictable_bytes_of("gpu"), 2 * block_bytes)
+        self.assertEqual(cache.evict_for("gpu", 2 * block_bytes), 2 * block_bytes)
+        self.assertEqual(cache.evictable_bytes_of("gpu"), 0)
         self.assertEqual(ledger.check_invariant(), [])
 
 
@@ -303,7 +333,8 @@ class PipelineTests(unittest.TestCase):
         p_cache, d_cache = self.prefill.prefix_cache, self.decode.prefix_cache
         domain = self.domain(self.decode)
         self.assertEqual((p_cache.evictions, d_cache.evictions), (1, 1))
-        self.assertNotIn(stale[0], d_cache.blocks[domain])
+        self.assertIn(stale[0], d_cache.blocks[domain])
+        self.assertNotIn(stale[1], d_cache.blocks[domain])
         self.handoff(pipe, record)
         pipe._start_decode_step(record.id, self.clock.now_ns())
         self.assertEqual(d_cache.evictions, 2)
@@ -331,6 +362,42 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(record.cancel_reason, "RES_EXCEEDED")
         self.assertEqual(len(pipe.oom_events), 1)
         self.assert_clean(pipe)
+
+    def test_decode_round_releases_eos_before_growing_next_step_in_either_order(self):
+        for order in (("a", "b"), ("b", "a")):
+            with self.subTest(order=order):
+                pipeline = self.stack(mode="off", d_capacity=32)
+                batches = {}
+                for name, emitted, output in (("a", 16, 18), ("b", 1, 2)):
+                    spec = RequestSpec(name, 0, 1, output, "prefill0", "decode0", prefill_rank=0, decode_rank=0)
+                    record = pipeline.submit(spec)
+                    for state in (RequestState.PENDING_BINDING, RequestState.PREFILL_RUNNING,
+                                  RequestState.HANDOFF_WAIT, RequestState.DECODE_READY):
+                        record.move(state, 0)
+                    for _ in range(emitted):
+                        record.emit_token(0)
+                    self.assertTrue(pipeline._grow_decode_kv(record, self.decode, 0))
+                    batch = BatchSpec(name, 0, 1, phase="decode", context_tokens=1 + emitted)
+                    pipeline._register_batch_member(self.decode, record, batch)
+                    batches[name] = batch
+
+                queue = pipeline._ep_queues["decode0"]
+                queue.running = True
+                self.clock.now_ns.return_value = 1
+                for name in order:
+                    pipeline._on_decode_layer(batches[name].id, self.decode.layers[-1], 1)
+                self.assertFalse(queue.pending)
+                self.assertEqual(pipeline.records["b"].state, RequestState.FINISHED)
+                self.assertEqual(self.ledger.domain(self.domain(self.decode)).free_bytes, 16 * self.token_bytes)
+
+                self.decode.executor.add_batch_hook.call_args.args[0]()
+                self.assertFalse(pipeline.oom_events)
+                self.assertEqual(pipeline.records["a"].state, RequestState.DECODING)
+                self.assertEqual([(record.id, batch.id) for record, batch in queue.pending], [("a", "a/d17")])
+                self.assertFalse(queue.running)
+                self.assertTrue(queue.scheduled)
+                self.assertEqual(self.ledger.domain(self.domain(self.decode)).free_bytes, 0)
+                self.assertEqual(self.ledger.check_invariant(), [])
 
     def test_decode_page_oom_releases_prompt_pins(self):
         pipe = self.stack(d_capacity=48)

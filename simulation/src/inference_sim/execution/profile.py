@@ -226,6 +226,10 @@ class MeasuredComputeProfile:
             raise SimulationError([_diag(ErrorCode.EXEC_INVALID_PROFILE, "profile.decode_batch_context",
                                          "expected mean or max", repr(self.decode_batch_context))])
 
+    def validate_decode_context(self, context_tokens: int) -> None:
+        if not self.attention_decode[0][0] <= context_tokens <= self.attention_decode[-1][0]:
+            self._interpolate(self.attention_decode, context_tokens, "attention_decode")
+
     def decode_grid_context(self, context_load: int, batch_size: int) -> int:
         """Convert a sum of contexts (mean mode) or their maximum to a grid coordinate."""
         return (context_load + batch_size // 2) // batch_size if self.decode_batch_context == "mean" else context_load
@@ -269,6 +273,8 @@ class MeasuredComputeProfile:
                 total += self._batched_prefill_ns(fresh)
             return total
 
+        for _, context in normalized:
+            self.validate_decode_context(context)
         if self.batched_decode_2d is not None and len(normalized) > 1:
             # The homogeneous grid represents the average KV read work in a ragged batch.
             counts = [context for _, context in normalized]
@@ -300,6 +306,8 @@ class MeasuredComputeProfile:
     def _prefill_ns(self, tokens: int, prefix_tokens: int) -> int:
         if self.chunked_prefill_2d is not None and prefix_tokens > 0:
             grid = self.chunked_prefill_2d
+            if tokens > grid.x[-1] or prefix_tokens > grid.y[-1]:
+                return self._extrapolate_prefill_ns(grid, tokens, prefix_tokens)
             ns = grid.interpolate(tokens, prefix_tokens)
             if ns is not None:
                 return ns
@@ -314,6 +322,31 @@ class MeasuredComputeProfile:
                 width = grid.x[0] - 1
                 return ns_lo + ((ns_hi - ns_lo) * (tokens - 1) + width // 2) // width
         return self._interpolate(self.attention_prefill, tokens, "attention_prefill")
+
+    def _extrapolate_prefill_ns(self, grid: _TimingGrid, tokens: int, prefix_tokens: int) -> int:
+        def extend_prefix(chunk: int) -> int:
+            prefix = min(prefix_tokens, grid.y[-1])
+            edge = self._prefill_ns(chunk, prefix)
+            if prefix_tokens == prefix:
+                return edge
+            if len(grid.y) == 1:
+                # A singleton prefix axis cannot supply a measured slope.
+                return edge + (prefix_tokens - prefix) * max(1, edge // (prefix + chunk))
+            lower = grid.y[-2]
+            slope_numerator = max(prefix - lower, edge - self._prefill_ns(chunk, lower))
+            return edge + (prefix_tokens - prefix) * slope_numerator // (prefix - lower)
+
+        boundary = min(tokens, grid.x[-1])
+        edge = extend_prefix(boundary)
+        if tokens == boundary:
+            return edge
+        if len(grid.x) == 1:
+            return edge + (tokens - boundary) * max(1, edge // boundary)
+        lower = grid.x[-2]
+        width = boundary - lower
+        prefix = min(prefix_tokens, grid.y[-1])
+        slope_numerator = max(width, self._prefill_ns(boundary, prefix) - self._prefill_ns(lower, prefix))
+        return edge + (tokens - boundary) * slope_numerator // width
 
     def expert_table(self, experts_per_rank: int | None, *, ep_size: int) -> _TimingCurve:
         """Select the measured expert curve for a placement."""

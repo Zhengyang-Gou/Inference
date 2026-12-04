@@ -73,18 +73,27 @@ class EpBatchQueue:
         expert_limit: int | None = None,
     ) -> list[tuple[RequestRecord, BatchSpec]]:
         """Select one wave and leave deferred requests in order."""
+        chunk_cap = None
         if instance.role == "prefill":
             request_limit = config.prefill_requests_per_rank
             token_budget = config.prefill_tokens_per_rank
-            if token_budget is not None and expert_limit is not None:
-                return self._take_bounded_prefill(
-                    token_budget, request_limit, moe, instance.parallel.ep, expert_limit,
-                )
+            chunk_cap = config.prefill_chunk_tokens
         else:
             request_limit = config.decode_requests_per_rank
             token_budget = None
 
+        work_conserving = chunk_cap is not None and token_budget is not None
+        if expert_limit is not None and (token_budget is not None or chunk_cap is not None):
+            # With only a chunk cap, the request limit gives a finite bound for
+            # the expert search. It does not authorize backfill beyond the cap.
+            rank_cap = token_budget if token_budget is not None else request_limit * chunk_cap
+            return self._take_bounded_prefill(
+                rank_cap, request_limit, moe, instance.parallel.ep, expert_limit, chunk_cap,
+                work_conserving=work_conserving,
+            )
+
         selected = []
+        selected_requests = set()
         requests_by_rank: Counter[int] = Counter()
         tokens_by_rank: Counter[int] = Counter()
         expert_budget = 0
@@ -95,6 +104,11 @@ class EpBatchQueue:
                     continue
                 rank = member.attention_rank
                 tokens = member.tokens
+                if chunk_cap is not None:
+                    if record.id in selected_requests:
+                        bucket.append((record, member))
+                        continue
+                    tokens = min(tokens, chunk_cap)
                 if token_budget is not None:
                     tokens = min(tokens, token_budget - tokens_by_rank[rank])
                 if tokens == 0 or requests_by_rank[rank] >= request_limit:
@@ -106,15 +120,36 @@ class EpBatchQueue:
                         bucket.append((record, member))
                         continue
                     expert_budget += bound
-                if token_budget is not None:
-                    member = _prefill_chunk(record, member, tokens)
+                if token_budget is not None or chunk_cap is not None:
                     tokens_by_rank[rank] += tokens
+                if chunk_cap is not None:
+                    selected_requests.add(record.id)
                 requests_by_rank[rank] += 1
-                selected.append((record, member))
-        return selected
+                selected.append((record, member, tokens))
+
+        if work_conserving:
+            heads = {}
+            for bucket in (self.continuations, self.pending):
+                for record, member in bucket:
+                    heads.setdefault(member.attention_rank, record.id)
+            # Rank token budgets are independent in this branch. Traversing the
+            # selected members in order preserves each rank's admission order.
+            for index, (record, member, tokens) in enumerate(selected):
+                rank = member.attention_rank
+                head = heads.get(rank)
+                if head is not None and head not in selected_requests and requests_by_rank[rank] < request_limit:
+                    continue
+                extra = min(member.tokens - tokens, token_budget - tokens_by_rank[rank])
+                selected[index] = record, member, tokens + extra
+                tokens_by_rank[rank] += extra
+
+        if token_budget is not None or chunk_cap is not None:
+            return [(record, _prefill_chunk(record, member, tokens)) for record, member, tokens in selected]
+        return [(record, member) for record, member, _ in selected]
 
     def _take_bounded_prefill(
         self, token_budget: int, request_limit: int, moe: MoeConfig, ep_size: int, expert_limit: int,
+        chunk_cap: int | None = None, *, work_conserving: bool = False,
     ) -> list[tuple[RequestRecord, BatchSpec]]:
         buckets = (self.continuations, self.pending)
         entries = [
@@ -143,22 +178,15 @@ class EpBatchQueue:
         tokens_by_rank: Counter[int] = Counter()
         expert_budget = 0
 
-        def fill_rank(rank: int, cap: int, limit: int) -> bool:
-            nonlocal expert_budget
-            room = cap - tokens_by_rank[rank]
-            if room <= 0:
-                return False
-            index = partial_by_rank.get(rank)
-            if index is None:
-                if not by_rank[rank] or requests_by_rank[rank] >= request_limit:
-                    return False
-                index = by_rank[rank][0]
-                if entries[index][1].id in selected_requests:
-                    return False
+        def can_admit(rank: int) -> bool:
+            waiting = by_rank[rank]
+            return (bool(waiting) and requests_by_rank[rank] < request_limit
+                    and entries[waiting[0]][1].id not in selected_requests)
 
-            _, record, member = entries[index]
+        def allocate(rank: int, index: int, cap: int, limit: int, req_cap: int) -> bool:
+            nonlocal expert_budget
             previous = selected.get(index, 0)
-            upper = min(member.tokens, previous + room)
+            upper = min(req_cap, previous + cap - tokens_by_rank[rank])
             old_bound = _expert_bound(previous, moe, ep_size)
             available = limit - expert_budget + old_bound
             bound = _expert_bound(upper, moe, ep_size)
@@ -170,12 +198,26 @@ class EpBatchQueue:
 
             if previous == 0:
                 by_rank[rank].popleft()
-                selected_requests.add(record.id)
+                selected_requests.add(entries[index][1].id)
                 requests_by_rank[rank] += 1
             selected[index] = upper
             tokens_by_rank[rank] += upper - previous
             expert_budget += bound - old_bound
-            if upper < member.tokens:
+            return True
+
+        def fill_rank(rank: int, cap: int, limit: int) -> bool:
+            if tokens_by_rank[rank] >= cap:
+                return False
+            index = partial_by_rank.get(rank)
+            if index is None:
+                if not can_admit(rank):
+                    return False
+                index = by_rank[rank][0]
+            member = entries[index][2]
+            req_cap = min(member.tokens, chunk_cap) if chunk_cap is not None else member.tokens
+            if not allocate(rank, index, cap, limit, req_cap):
+                return False
+            if selected[index] < req_cap:
                 partial_by_rank[rank] = index
             else:
                 partial_by_rank.pop(rank, None)
@@ -190,14 +232,59 @@ class EpBatchQueue:
             while fill_rank(rank, fair_cap, limit):
                 pass
 
-        # Reuse any unspent quota. Extend the selected chunk in place before
-        # looking at the next request from this rank.
+        # Extend a partial chunk up to its request cap before starting the next
+        # queued request on that rank with any remaining quota.
         while True:
             progress = False
             for rank in active_ranks:
                 progress |= fill_rank(rank, token_budget, expert_limit)
             if not progress:
                 break
+
+        if work_conserving:
+            refill = defaultdict(deque)
+            for index, tokens in selected.items():
+                member = entries[index][2]
+                if tokens < member.tokens:
+                    refill[member.attention_rank].append(index)
+            ranks = [
+                rank for rank in active_ranks
+                if refill[rank] and not can_admit(rank) and tokens_by_rank[rank] < token_budget
+            ]
+            # Fairly water-fill remaining expert budget across eligible ranks
+            # before mopping up any indivisible residual.
+            while len(ranks) > 1:
+                per_rank_expert = (expert_limit - expert_budget) // len(ranks)
+                if per_rank_expert <= 0:
+                    break
+                progress = False
+                next_ranks = []
+                for rank in ranks:
+                    rank_limit = min(expert_limit, expert_budget + per_rank_expert)
+                    while refill[rank] and tokens_by_rank[rank] < token_budget:
+                        index = refill[rank][0]
+                        if not allocate(rank, index, token_budget, rank_limit, entries[index][2].tokens):
+                            break
+                        progress = True
+                        if selected[index] >= entries[index][2].tokens:
+                            refill[rank].popleft()
+                        else:
+                            break
+                    if refill[rank] and tokens_by_rank[rank] < token_budget:
+                        next_ranks.append(rank)
+                ranks = next_ranks
+                if not progress:
+                    break
+
+            queue_ranks = deque(ranks)
+            while queue_ranks:
+                rank = queue_ranks.popleft()
+                index = refill[rank].popleft()
+                allocate(rank, index, token_budget, expert_limit, entries[index][2].tokens)
+                # Both remaining budgets are nonincreasing. The member just
+                # examined cannot grow further in a later turn.
+                if refill[rank] and tokens_by_rank[rank] < token_budget:
+                    queue_ranks.append(rank)
 
         # Reconstruct both queues from the original order. The executor still
         # receives selected continuations before selected pending requests.

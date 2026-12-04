@@ -5,12 +5,22 @@ from __future__ import annotations
 from bisect import bisect_left
 from functools import lru_cache
 from hashlib import sha256
-from math import sqrt
 from random import Random
 
-# Exact per-token sampling without replacement up to this token count;
-# larger chunks use O(E) deterministic sampling with exact rank deduplication.
-_EXACT_TOKEN_THRESHOLD = 64
+try:
+    import numpy as np
+except ImportError:  # The simulator can run in a standard-library-only environment.
+    np = None
+
+
+_ROUTE_BLOCK_TOKENS = 64
+_ROUTE_TILE_TOKENS = 64 * _ROUTE_BLOCK_TOKENS
+_UINT64_MASK = (1 << 64) - 1
+_BLOCK_STEP = 0x9E3779B97F4A7C15
+_TOKEN_STEP = 0xD1B54A32D192ED03
+_SLOT_STEP = 0x94D049BB133111EB
+_RETRY_STEP = 0xBF58476D1CE4E5B9
+_UNIFORM_SCALE = 2.0 ** -53
 
 
 @lru_cache(maxsize=2048)
@@ -116,98 +126,123 @@ def expert_token_route(
     per_rank = experts // size
     skew_alpha = float(getattr(moe, "skew_alpha", 0.0))
 
-    digest = sha256(f"{moe.seed}/{batch_id}/{layer}/{token_offset}".encode()).digest()
-    rng = Random(int.from_bytes(digest[:8], "big"))
+    digest = sha256(f"{moe.seed}/{batch_id}/{layer}".encode()).digest()
+    seed = int.from_bytes(digest[:8], "big")
+    _, cdf = _layer_expert_probs(experts, moe.seed, layer, skew_alpha)
+    if top_k == experts:
+        active = (1 << experts) - 1 if track_active_experts and tokens else 0
+        return (per_rank * tokens,) * size, (tokens,) * size, active
+    if np is None or tokens < _ROUTE_BLOCK_TOKENS:
+        return _scalar_routes(cdf, seed, top_k, per_rank, tokens, token_offset, track_active_experts)
+    return _vector_routes(cdf, seed, top_k, per_rank, tokens, token_offset, track_active_experts)
 
-    compute_counts = [0] * size
-    comm_tokens = [0] * size
-    active_experts = 0
 
-    if tokens <= _EXACT_TOKEN_THRESHOLD:
-        _, cdf = _layer_expert_probs(experts, moe.seed, layer, skew_alpha)
-        for _ in range(tokens):
-            chosen_mask = 0
-            rank_mask = 0
-            picked = 0
-            # Fast rejection sampling without replacement (top_k << experts)
-            while picked < top_k:
-                e = bisect_left(cdf, rng.random())
-                if e >= experts:
-                    e = experts - 1
-                bit = 1 << e
-                if chosen_mask & bit:
-                    continue
-                chosen_mask |= bit
-                picked += 1
-                r = e // per_rank
-                compute_counts[r] += 1
-                rank_mask |= 1 << r
-            if track_active_experts:
-                active_experts |= chosen_mask
-            while rank_mask:
-                lsb = rank_mask & -rank_mask
-                comm_tokens[lsb.bit_length() - 1] += 1
-                rank_mask ^= lsb
-        return tuple(compute_counts), tuple(comm_tokens), active_experts
+def _mix64(value):
+    """SplitMix64 finalizer for counters, with identical scalar and uint64 array arithmetic."""
+    value = ((value ^ (value >> 30)) * _RETRY_STEP) & _UINT64_MASK
+    value = ((value ^ (value >> 27)) * _SLOT_STEP) & _UINT64_MASK
+    return value ^ (value >> 31)
 
-    # Large chunk path: O(E) deterministic sampling using layer inclusion probabilities
-    inc = _waterfilled_inclusion_probs(experts, top_k, moe.seed, layer, skew_alpha)
-    target_total = tokens * top_k
-    exp_counts = [0] * experts
-    for e, f_e in enumerate(inc):
-        mean_c = tokens * f_e
-        if f_e <= 0.0:
-            c = 0
-        elif f_e >= 1.0:
-            c = tokens
+
+def _scalar_routes(cdf, seed, top_k, per_rank, tokens, offset, track_active):
+    compute = [0] * (len(cdf) // per_rank)
+    comm = [0] * len(compute)
+    active = 0
+    for position in range(offset, offset + tokens):
+        block, within_block = divmod(position, _ROUTE_BLOCK_TOKENS)
+        counter = _mix64((seed + block * _BLOCK_STEP) & _UINT64_MASK) + within_block * _TOKEN_STEP
+        chosen = seen_ranks = 0
+        for slot in range(top_k):
+            draw = counter + slot * _SLOT_STEP
+            while True:
+                expert = bisect_left(cdf, (_mix64(draw & _UINT64_MASK) >> 11) * _UNIFORM_SCALE)
+                bit = 1 << expert
+                if not chosen & bit:
+                    break
+                draw += _RETRY_STEP
+            chosen |= bit
+            rank = expert // per_rank
+            compute[rank] += 1
+            rank_bit = 1 << rank
+            if not seen_ranks & rank_bit:
+                comm[rank] += 1
+                seen_ranks |= rank_bit
+        if track_active:
+            active |= chosen
+    return tuple(compute), tuple(comm), active
+
+
+_CDF_BUCKET_BITS = 12
+
+
+@lru_cache(maxsize=2048)
+def _cdf_buckets(cdf):
+    thresholds = np.asarray(cdf)
+    edges = np.arange(1 << _CDF_BUCKET_BITS) * (2.0 ** -_CDF_BUCKET_BITS)
+    return thresholds, np.searchsorted(thresholds, edges)
+
+
+def _vector_choices(thresholds, buckets, values):
+    # Most uniforms lie in a bucket with no CDF edge. Check the exact edge
+    # against the original CDF so bucket acceleration never changes a draw.
+    samples = (values >> 11) * _UNIFORM_SCALE
+    experts = buckets[values >> (64 - _CDF_BUCKET_BITS)]
+    crosses_edge = samples > thresholds[experts]
+    experts[crosses_edge] = np.searchsorted(thresholds, samples[crosses_edge])
+    return experts
+
+
+def _vector_routes(cdf, seed, top_k, per_rank, tokens, offset, track_active):
+    thresholds, buckets = _cdf_buckets(cdf)
+    size = len(cdf) // per_rank
+    compute, comm = np.zeros((2, size), dtype=np.int64)
+    active = 0
+    end = offset + tokens
+    slots = np.arange(top_k, dtype=np.uint64) * np.uint64(_SLOT_STEP)
+    # Windows are aligned to a fixed group of 64-token blocks. Counter-based
+    # draws give every position and top-k slot its own stream inside the block.
+    while offset < end:
+        stop = min(end, (offset // _ROUTE_TILE_TOKENS + 1) * _ROUTE_TILE_TOKENS)
+        positions = np.arange(offset, stop, dtype=np.uint64)
+        blocks = positions // _ROUTE_BLOCK_TOKENS
+        counters = _mix64(np.uint64(seed) + blocks * np.uint64(_BLOCK_STEP))
+        counters += (positions % _ROUTE_BLOCK_TOKENS) * np.uint64(_TOKEN_STEP)
+        draws = slots[:, None] + counters
+        chosen = _vector_choices(thresholds, buckets, _mix64(draws))
+        seen = np.zeros(((len(cdf) + 63) // 64, stop - offset), dtype=np.uint64)
+        row_indices = np.arange(stop - offset)
+        for slot in range(top_k):
+            rows = row_indices
+            retry = 0
+            while rows.size:
+                candidates = chosen[slot, rows]
+                word = candidates >> 6
+                bit = np.left_shift(np.uint64(1), (candidates & 63).astype(np.uint64))
+                masks = seen[word, rows]
+                seen[word, rows] = masks | bit
+                rows = rows[(masks & bit) != 0]
+                if rows.size:
+                    retry = (retry + _RETRY_STEP) & _UINT64_MASK
+                    values = _mix64(draws[slot, rows] + np.uint64(retry))
+                    chosen[slot, rows] = _vector_choices(thresholds, buckets, values)
+
+        if track_active:
+            for word, mask in enumerate(np.bitwise_or.reduce(seen, axis=1)):
+                active |= int(mask) << (word * 64)
+        ranks = chosen
+        ranks //= per_rank
+        compute += np.bincount(ranks.ravel(), minlength=size)
+        if size <= 64:
+            rank_bits = np.left_shift(np.uint64(1), ranks.astype(np.uint64))
+            reached = np.bitwise_or.reduce(rank_bits, axis=0)
+            comm += [np.count_nonzero(reached & (1 << rank)) for rank in range(size)]
         else:
-            sd = sqrt(mean_c * (1.0 - f_e))
-            c = int(round(mean_c + rng.gauss(0.0, sd)))
-            if c < 0:
-                c = 0
-            elif c > tokens:
-                c = tokens
-        exp_counts[e] = c
-
-    # Reconcile integer residual so sum(exp_counts) == tokens * top_k exactly
-    diff = target_total - sum(exp_counts)
-    if diff != 0:
-        step = 1 if diff > 0 else -1
-        need = abs(diff)
-        order = sorted(
-            range(experts),
-            key=lambda e: inc[e] * (1.0 - inc[e]),
-            reverse=True,
-        )
-        idx = 0
-        while need > 0:
-            e = order[idx % experts]
-            if (step > 0 and exp_counts[e] < tokens) or (step < 0 and exp_counts[e] > 0):
-                exp_counts[e] += step
-                need -= 1
-            idx += 1
-
-    inv_tokens = 1.0 / tokens
-    for r in range(size):
-        start = r * per_rank
-        end = start + per_rank
-        rc = 0
-        miss_prob = 1.0
-        for e in range(start, end):
-            ce = exp_counts[e]
-            if ce:
-                rc += ce
-                miss_prob *= 1.0 - ce * inv_tokens
-                if track_active_experts:
-                    active_experts |= 1 << e
-        compute_counts[r] = rc
-        if rc == 0:
-            comm_tokens[r] = 0
-        else:
-            est = round(tokens * (1.0 - miss_prob))
-            comm_tokens[r] = min(tokens, rc, max(1, est))
-
-    return tuple(compute_counts), tuple(comm_tokens), active_experts
+            ordered = np.sort(ranks, axis=0)
+            comm += np.bincount(ordered[0], minlength=size)
+            distinct = ordered[1:][ordered[1:] != ordered[:-1]]
+            comm += np.bincount(distinct, minlength=size)
+        offset = stop
+    return tuple(map(int, compute)), tuple(map(int, comm)), active
 
 
 @lru_cache(maxsize=256)

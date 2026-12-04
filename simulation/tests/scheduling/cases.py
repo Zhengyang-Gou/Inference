@@ -86,27 +86,11 @@ def build_cases(inputs):
                                             "--bandwidth-mode", "ep_priority", "--full-telemetry", *net), 5,
                 )
 
-    for mode in ("llm_d_topology_aware", "dynamo_load_aware"):
+    for mode in ("llm_d_default", "dynamo_ep_aware"):
         options = ("--binding-mode", mode, "--full-telemetry", "--bandwidth-mode", "ep_priority")
         cases[f"flowsim_{mode}"] = Case(round_robin, "flowsim", options, 5)
         packet_options = (*options, "--kv-gate-mode", "p_ffls", "--kv-block-bytes", "1048576", *NS3_OPTIONS)
         cases[f"ns3_{mode}"] = Case(round_robin, "ns3", packet_options, 5)
-    spill = stage_m(inputs / "topology_soft_spill", [(0, 64, 2, None)] * 9)
-    spill_doc = read_json(spill)
-    topology = read_json(Path(spill_doc["includes"][0]))
-    model = read_json(Path(spill_doc["includes"][1]))
-    token_bytes = 2 * model["num_kv_heads"] * model["head_dim"] * model["num_layers"] * 2
-    for node in topology["nodes"]:
-        for index, gpu in enumerate(node["gpus"]):
-            if node["id"] == "d0":
-                gpu["memory_bytes"] = 256 * token_bytes
-            elif node["id"] != "d1" and (node["id"], index) != ("p0", 0):
-                gpu["memory_bytes"] = 63 * token_bytes
-    spill_doc["includes"][0] = str(write_json(spill.parent / "topology.json", topology))
-    write_json(spill, spill_doc)
-    cases["flowsim_llm_d_topology_aware_soft_spill"] = Case(
-        spill, "flowsim", ("--binding-mode", "llm_d_topology_aware"), 9,
-    )
 
     cases["oom_page"] = Case(
         stage_m(inputs / "oom_page", [(0, 64, 3, None)], fixed=True, decode_tokens=64),
@@ -169,7 +153,7 @@ def build_prefix_smoke_cases(inputs):
     write_json(workload_path, workload)
 
     cases = {}
-    for mode in ("llm_d_default", "dynamo_ep_aware", "min_ttft", "sglang_cache_aware", "prefix_only"):
+    for mode in ("llm_d_default", "dynamo_ep_aware", "min_ttft", "sglang_cache_aware"):
         options = ("--binding-mode", mode, "--bandwidth-mode", "ep_priority")
         if mode == "dynamo_ep_aware":
             options += ("--dynamo-overlap-credit", "1.25", "--dynamo-overlap-decay", "0.5")
@@ -177,6 +161,28 @@ def build_prefix_smoke_cases(inputs):
             options += ("--kv-gate-mode", "srpt", "--length-estimator", "oracle")
             cases["ns3_min_ttft_srpt"] = Case(scenario, "ns3", (*options, *NS3_OPTIONS), 4, prefix_cache_mode="pd")
         cases[f"flowsim_{mode}"] = Case(scenario, "flowsim", options, 4, prefix_cache_mode="pd")
+
+    mixed_dir = inputs / "prefill_mixed"
+    mixed = stage_m(mixed_dir, [
+        (0, 512, 2, None),
+        (1_000_000_000, 8192, 2, None),
+        (1_000_000_001, 1024, 2, None),
+        (1_000_000_002, 512, 2, None),
+    ], fixed=True)
+    workload_path = mixed_dir / "workload.json"
+    workload = read_json(workload_path)
+    workload["prefix_block_tokens"] = 512
+    for row, hashes in zip(workload["requests"], ([1], list(range(10, 26)), [1, 2], [3]), strict=True):
+        row["prefix_hashes"] = hashes
+    write_json(workload_path, workload)
+    config = read_json(mixed)
+    config["run"]["ep_batching"]["prefill_tokens_per_rank"] = 2048
+    write_json(mixed, config)
+    cases["flowsim_prefill_mixed_chunks"] = Case(
+        mixed, "flowsim", ("--prefill-tokens-per-rank", "4096", "--prefill-chunk-tokens", "1024",
+                            "--decode-reserve-mode", "dynamic_paged", "--full-telemetry"),
+        4, prefix_cache_mode="pd",
+    )
     return cases
 
 
@@ -231,6 +237,40 @@ def validate(name, case, output, log, exit_code):
             require(scheduling["relocates"] == scheduling["swaps"] == scheduling["gate_blocks"] == 0
                     and config["window_ns"] == 3_000_000, "Stage L option overrides were not respected")
 
+    if name == "flowsim_prefill_mixed_chunks":
+        snapshot = read_json(output / "config_snapshot.json")
+        effective = snapshot["ep_batching"]
+        require(effective == snapshot["scenario"]["scenario"]["run"]["ep_batching"]
+                and (effective["prefill_tokens_per_rank"], effective["prefill_chunk_tokens"]) == (4096, 1024),
+                "CLI Prefill budgets missing from the effective config snapshot")
+        warm, long, cached, cold = summary["requests_detail"]
+        require((cached["p_hit_tokens"], cached["d_hit_tokens"]) == (512, 512)
+                and cached["prefill_done_ns"] == cold["prefill_done_ns"] < long["prefill_done_ns"],
+                "cached and cold short requests did not finish in the long request's second wave")
+        events = [json.loads(line) for line in (output / "results/event_log.jsonl").read_text().splitlines()]
+        waves = [row["payload"]["members"] for row in events if row["kind"] == "batch_start"
+                 and row["payload"]["phase"] == "prefill"]
+        require([[(item["request"], item["rank"], item["tokens"], item["token_offset"]) for item in wave]
+                 for wave in waves] == [
+            [(warm["id"], 0, 512, 0)],
+            [(long["id"], 0, 4096, 0)],
+            [(long["id"], 0, 3072, 4096), (cached["id"], 0, 512, 512), (cold["id"], 0, 512, 0)],
+            [(long["id"], 0, 1024, 7168)],
+        ], "unexpected mixed Prefill waves or token offsets")
+        stride = snapshot["geometry"]["bytes_per_token_layer_shard"]
+        expected_writes = ((long, [(0, 4096), (4096, 3072), (7168, 1024)]),
+                           (cached, [(0, 512)]), (cold, [(0, 512)]))
+        for record, ranges in expected_writes:
+            writes = {}
+            for row in events:
+                if row["kind"] == "layer_kv_ready" and row["request"] == record["request"]:
+                    data = row["payload"]
+                    writes.setdefault(data["layer"], []).append((data["offset_bytes"], data["bytes"]))
+            require(len(writes) == snapshot["geometry"]["layers"]
+                    and all(items == [(offset * stride, tokens * stride) for offset, tokens in ranges]
+                            for items in writes.values()), f"incorrect layer KV ranges for {record['id']}")
+        require(not summary["ledger"]["invariant_problems"], "mixed Prefill left an invalid resource ledger")
+
     if case.prefix_cache_mode == "pd":
         prefix = summary["prefix_cache"]
         config = read_json(output / "config_snapshot.json")["scheduling"]
@@ -243,22 +283,7 @@ def validate(name, case, output, log, exit_code):
         if config["binding_mode"] == "dynamo_ep_aware":
             require((config["dynamo_overlap_credit"], config["dynamo_overlap_decay"]) == (1.25, 0.5),
                     "Dynamo CLI settings were not applied")
-        if config["binding_mode"] == "prefix_only":
-            require(prefix["d_hit_tokens"] > 0, "expected prefix_only to reuse Decode KV")
 
-    if "llm_d_topology_aware" in name:
-        snapshot = read_json(output / "config_snapshot.json")
-        topology = read_json(Path(read_json(case.scenario)["includes"][0]))
-        leaves = {
-            f"gpu:{node['id']}/gpu{index}": nic["leaf"]
-            for node in topology["nodes"] for nic in node["nics"] for index in nic["gpus"]
-        }
-        by_rank = {(row["instance"], row["local_rank"]): leaves[row["gpu"]] for row in snapshot["layout"]["ranks"]}
-        same_leaf = sum(
-            by_rank[row["prefill_instance"], row["prefill_rank"]] == by_rank[row["decode_instance"], row["decode_rank"]]
-            for row in summary["requests_detail"]
-        )
-        require(same_leaf == case.finished - int(name.endswith("_soft_spill")), "unexpected cross-leaf placement")
 
     return {"finished": summary["finished"], "simulated_time_ns": summary["simulated_time_ns"],
             "pg_bytes": scheduling.get("pg_bytes"), "deferrals": scheduling.get("deferrals"),

@@ -2,7 +2,7 @@
 
 ## 当前运行入口
 
-`python -m inference_sim run` 使用 `--network-backend flowsim|ns3` 与相应的 `--build-dir`。Stage K/L/M 可按场景能力使用 `--binding-mode fixed|rank_round_robin|least_loaded|window_joint` 和 `--kv-gate-mode ready|edf|p_ffls`。Stage M 还可通过 `--binding-mode llm_d_topology_aware` 或 `--binding-mode dynamo_load_aware` 启用[论文路由基线](../../configs/policies/README.md#论文路由基线)。EDF 与 P-FFLS 需要逐层 KV 传输。`--predict` 用于 `ready`、`oracle_full` 的固定或轮询基线。
+`python -m inference_sim run` 使用 `--network-backend flowsim|ns3` 与相应的 `--build-dir`。Stage K/L/M 可按场景能力使用 `--binding-mode fixed|rank_round_robin|least_loaded|window_joint` 和 `--kv-gate-mode ready|srpt|edf|p_ffls`。Stage M 还可通过 `--binding-mode llm_d_default|dynamo_ep_aware|min_ttft|sglang_cache_aware` 启用[论文路由基线](../../configs/policies/README.md#论文路由基线)。EDF 与 P-FFLS 需要逐层 KV 传输。`--predict` 用于 `ready`、`oracle_full` 的固定或轮询基线。
 
 `config_snapshot.json` 记录生效参数，`run_summary.json` 记录请求与 `slo_goodput`。启用宏观绑定或 KV 调度时，`results/scheduling_summary.json` 记录准入、暂缓、端点门控和优先级统计。完整参数以 `python -m inference_sim run --help` 为准。[快速开始](../CN/getting_started/quickstart.md) · [调度回归](../../tests/README.md) · [阶段验收记录](acceptance_log.md)
 

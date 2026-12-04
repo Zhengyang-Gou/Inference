@@ -424,7 +424,7 @@ def build_layer_plan(
                 for item in items:
                     comp_by_rank, comm_by_rank, _ = expert_token_route(
                         model.moe, item.prefill_routing_key or item.id, layer, item.tokens, ep_size,
-                        token_offset=item.prefill_token_offset if item.prefill_routing_key else 0,
+                        token_offset=item.prefill_token_offset,
                         track_active_experts=False,
                     )
                     comp_rows.append(comp_by_rank)
