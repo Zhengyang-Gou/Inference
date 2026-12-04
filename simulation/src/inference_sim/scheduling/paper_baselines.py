@@ -6,7 +6,7 @@ from math import isfinite
 from random import Random
 
 from ..config import DYNAMO_BINDING_MODES
-from .macro_binder import ImmediateBinder, _fits_prompt
+from .macro_binder import ImmediateBinder, _fits_prompt, _prompt_option
 
 _SGLANG_CACHE_THRESHOLD = 0.5
 _SGLANG_ABS_THRESHOLD = 32
@@ -129,19 +129,18 @@ class PaperBaselineBinder(ImmediateBinder):
         raise ValueError(f"unsupported paper baseline mode: {self.mode}")
 
     def _select_pair(self, req, state, *, now_ns=None, predictor=None):
-        shard_bytes = state.shard_token_bytes
         d_hits = {}
         for d in state.decode:
-            hit = state.decode_hit_tokens(d, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
-            if _fits_prompt(state.decode_ranks[d], (req.prompt_tokens - hit) * shard_bytes):
+            hit, size = _prompt_option(state, d, req, prefill=False)
+            if _fits_prompt(state.decode_ranks[d], size):
                 d_hits[d] = hit
         available = set(d_hits)
         p_hits = {}
         for p, rank in state.prefill_ranks.items():
             if available.isdisjoint(state.reachable_decoders[p]):
                 continue
-            hit = state.prefill_hit_tokens(p, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
-            if _fits_prompt(rank, (req.prompt_tokens - hit) * shard_bytes):
+            hit, size = _prompt_option(state, p, req, prefill=True)
+            if _fits_prompt(rank, size):
                 p_hits[p] = hit
         if not p_hits:
             return None

@@ -26,7 +26,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
 
     def __init__(self, *, scheduling, predictor, slos, gate_mode="ready", ep_priority=False,
                  routing_seed=0, **kwargs):
-        super().__init__(**kwargs)
+        super().__init__(oracle_output_length=scheduling.length_estimator == "oracle", **kwargs)
         self.scheduling = scheduling
         self.predictor = predictor
         self.slos = slos
@@ -133,6 +133,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         prefill = {}
         contexts = defaultdict(list)
         growth = Counter()
+        min_itl_guard = float("inf")
         paper = self.paper_baseline
         if paper is not None:
             paper.clear_load()
@@ -156,6 +157,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
             # Keep every non-terminal active request visible on its bound D rank
             # without peeking at future max_output_tokens.
             contexts[decision.decode].append(record.prompt_tokens + record.emitted)
+            min_itl_guard = min(min_itl_guard, decision.request.slo.itl_ns - self.scheduling.itl_guard_margin_ns)
             if paper is None and self.decode_reserve_mode == "dynamic_paged":
                 pages = self._decode_growth_res.get(record_id, ())
                 runtime = self.runtimes[record.decode_instance]
@@ -165,7 +167,10 @@ class JointScheduledPipeline(FixedBindingPipeline):
                 growth[decision.decode] += max(
                     0, (self._estimated_growth(record) - allocated) * self.shared.shard_token_bytes,
                 )
-        self.shared.reconcile(prefill, {d: (values, growth[d]) for d, values in contexts.items()}, now)
+        self.shared.reconcile(
+            prefill, {d: (values, growth[d]) for d, values in contexts.items()}, now,
+            min_itl_guard_ns=min_itl_guard,
+        )
 
     def _schedule_window(self, when):
         if self._window_at is not None and self._window_at <= when:
@@ -190,6 +195,11 @@ class JointScheduledPipeline(FixedBindingPipeline):
         requests = [self._pending_request(self.records[key], spec, ttft, admit_max, slo)
                     for key, (spec, ttft, admit_max, slo) in self.pending.items()]
         result = self.macro.bind_window(now, requests, self.shared, self.predictor)
+        if (result.has_unevaluated and not self.active and not self._transfer_ops
+                and not result.admitted and not result.demoted_admitted):
+            # Let the capped fast path stand whenever it can make progress.
+            # An idle deployment must evaluate its tail before rejecting it.
+            result = self.macro.bind_window(now, requests, self.shared, self.predictor, exhaustive=True)
         self.window_solve_ns.append(result.solve_wall_ns)
         self.window_decision_ns.append(perf_counter_ns() - started)
         self.stats["deferrals"] += len(result.deferred)
@@ -202,9 +212,8 @@ class JointScheduledPipeline(FixedBindingPipeline):
             self._bind_placement(record, spec, decision.prefill, decision.decode)
         if not self.pending:
             return
-        future_deadlines = [req.admit_max_ns for req in result.deferred if req.admit_max_ns > now]
-        if self.fixed_binding_label == "window_joint" and future_deadlines:
-            self._schedule_window(min(now + self.scheduling.window_ns, min(future_deadlines)))
+        if result.retry_ns is not None:
+            self._schedule_window(result.retry_ns)
         elif not self.active and self._transfer_ops:
             # Terminal requests can still hold source KV until their in-flight
             # reads finish. Completion will wake the macro solver.
@@ -327,7 +336,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         if self.micro is not None:
             self.micro.on_prefill_progress(record.id, now_ns, locked=True)
 
-    def _cleanup_reservations(self, record):
+    def _discard_queued_kv(self, record):
         if self.micro is not None:
             catalog = self.runtimes[record.prefill_instance].catalog
             for transfer in self.micro.discard_request(record.id):
@@ -336,6 +345,8 @@ class JointScheduledPipeline(FixedBindingPipeline):
                     continue
                 for layer in transfer.layers:
                     catalog.end_read(self._kv_by_layer[record.id, layer, transfer.shard].id)
+
+    def _cleanup_reservations(self, record):
         super()._cleanup_reservations(record)
         self._remove(record)
 

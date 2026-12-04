@@ -47,7 +47,6 @@ class PortTelemetry:
     q_dem_bytes: int = 0
     in_flight_bytes: int = 0
     high_blocks_since_demoted: int = 0
-    last_demoted_serve_ns: int | None = None
 
     def __post_init__(self) -> None:
         self.res_bw_bytes_per_ns = 0.90 * self.line_rate_bytes_per_ns
@@ -125,6 +124,14 @@ class DecodeRankState:
         return len(self.contexts)
 
 
+@dataclass
+class _PrefixProjection:
+    free_bytes: int
+    pinned: set = field(default_factory=set)
+    evicted: set = field(default_factory=set)
+    charged_bytes: int = 0
+
+
 class SharedSchedulerState:
     def __init__(self, layout, runtimes, geometry, config: JointSchedulingConfig):
         self.config = config
@@ -141,6 +148,10 @@ class SharedSchedulerState:
         self.prefill_ranks: dict[Placement, PrefillRankState] = {}
         self.decode_ranks: dict[Placement, DecodeRankState] = {}
         self.forecast_backlog: dict[PortId, int] = {}
+        self._prefix_projection: dict[tuple[str, str], _PrefixProjection] = {}
+        self._prefix_undo: list[list[tuple]] = []
+        self.min_active_itl_guard_ns = float("inf")
+        self._itl_guard_undo: list[float] = []
         self.routes = {}
         self.source_ports = {}
         self.reachable_decoders = {}
@@ -211,14 +222,12 @@ class SharedSchedulerState:
         for key, port in self.ports.items():
             offered = forecast.get(key, 0)
             if cfg.open_loop:
-                backlog = pressure_bytes = port.q_urg_bytes + port.q_norm_bytes + port.q_dem_bytes
-                rate = port.line_rate_bytes_per_ns
-            else:
-                backlog = port.q_urg_bytes + int(cfg.norm_backlog_weight * port.q_norm_bytes)
-                pressure_bytes = port.q_urg_bytes + port.q_norm_bytes
-                rate = port.res_bw_bytes_per_ns
+                signals[key] = port.line_rate_bytes_per_ns, offered, 1.0
+                continue
+            backlog = port.q_urg_bytes + int(cfg.norm_backlog_weight * port.q_norm_bytes)
+            pressure_bytes = port.q_urg_bytes + port.q_norm_bytes
             pressure = 1 + 0.5 * min(4, (pressure_bytes + offered) / (4 * port.cap_bytes))
-            signals[key] = rate, backlog + offered, pressure
+            signals[key] = port.res_bw_bytes_per_ns, backlog + offered, pressure
         return signals
 
     def effective_res_bw(self, port_id: PortId) -> float:
@@ -229,20 +238,29 @@ class SharedSchedulerState:
         port = self.ports[port_id]
         forecast = self.forecast_backlog.get(port_id, 0)
         if self.config.open_loop:
-            return forecast + port.q_urg_bytes + port.q_norm_bytes + port.q_dem_bytes
+            return forecast
         return forecast + port.q_urg_bytes + int(self.config.norm_backlog_weight * port.q_norm_bytes)
 
     def pressure(self, port_id: PortId) -> float:
         port = self.ports[port_id]
         if self.config.open_loop:
-            backlog = port.q_urg_bytes + port.q_norm_bytes + port.q_dem_bytes
-        else:
-            backlog = port.q_urg_bytes + port.q_norm_bytes
-        backlog += self.forecast_backlog.get(port_id, 0)
+            return 1.0
+        backlog = port.q_urg_bytes + port.q_norm_bytes + self.forecast_backlog.get(port_id, 0)
         return 1 + 0.5 * min(4, backlog / (4 * port.cap_bytes))
 
-    def reconcile(self, prefill_work, decode_work, now_ns: int) -> None:
+    def project_itl_guard(self, guard_ns: int, sign: int) -> None:
+        if sign > 0:
+            self._itl_guard_undo.append(self.min_active_itl_guard_ns)
+            self.min_active_itl_guard_ns = min(self.min_active_itl_guard_ns, guard_ns)
+        else:
+            self.min_active_itl_guard_ns = self._itl_guard_undo.pop()
+
+    def reconcile(self, prefill_work, decode_work, now_ns: int, *, min_itl_guard_ns=float("inf")) -> None:
         self.forecast_backlog.clear()
+        self._prefix_projection.clear()
+        self._prefix_undo.clear()
+        self.min_active_itl_guard_ns = min_itl_guard_ns
+        self._itl_guard_undo.clear()
         self.prefill_ranks = {}
         self.decode_ranks = {}
         for name, placements in self.prefill.items():
@@ -272,14 +290,78 @@ class SharedSchedulerState:
         cache = getattr(self.runtimes[placement.instance], "prefix_cache", None)
         if cache is None or not prefix_hashes:
             return 0
-        return min(cache.match_prefix(domain, prefix_hashes, max_tokens=prompt_tokens)[0]
-                   for domain in placement.domains)
+        return min(
+            cache.match_prefix(domain, prefix_hashes, max_tokens=prompt_tokens,
+                               evicted=projection.evicted if projection else ())[0]
+            for domain in placement.domains
+            for projection in (self._prefix_projection.get((placement.instance, domain)),)
+        )
 
     def prefill_hit_tokens(self, p: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
         return min(self._prefix_hit_tokens(p, prefix_hashes, prompt_tokens), prompt_tokens - 1)
 
     def decode_hit_tokens(self, d: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
         return min(self._prefix_hit_tokens(d, prefix_hashes, prompt_tokens), prompt_tokens)
+
+    def _pin_projection(self, placement, prefix_hashes, hit_tokens):
+        runtime = self.runtimes[placement.instance]
+        cache = getattr(runtime, "prefix_cache", None)
+        if cache is None:
+            return
+        # P can deliberately recompute the last token of a fully cached prompt,
+        # even though it retains the full block containing that token.
+        blocks = (hit_tokens + cache.block_tokens - 1) // cache.block_tokens
+        keys = cache.chain_keys(prefix_hashes, max_tokens=blocks * cache.block_tokens)
+        for domain in placement.domains:
+            projection = self._prefix_projection.get((placement.instance, domain))
+            pin_keys = cache.reclaimable_pin_keys(domain, keys, already_projected=projection.pinned if projection else ())
+            yield runtime, cache, domain, projection, pin_keys
+
+    def prompt_increment(self, placement, prefix_hashes, prompt_tokens, hit_tokens) -> int:
+        private_bytes = (prompt_tokens - hit_tokens) * self.shard_token_bytes
+        if not hit_tokens:
+            return private_bytes
+
+        # The rank's pressure is the maximum over its shard domains. Add the
+        # exact change in that maximum rather than the maximum pin charge twice.
+        current = []
+        after_pin = []
+        for runtime, cache, domain, projection, pin_keys in self._pin_projection(placement, prefix_hashes, hit_tokens):
+            ledger = runtime.ledger.domain(domain)
+            used = ledger.occupied_bytes + ledger.reserved_bytes - cache.evictable_bytes_of(domain)
+            used += projection.charged_bytes if projection else 0
+            current.append(used)
+            after_pin.append(used + sum(cache.blocks[domain][key].nbytes for key in pin_keys))
+        return private_bytes + (max(after_pin) - max(current) if current else 0)
+
+    def project_prompts(self, request, p, d, p_hit, d_hit, sign):
+        """Apply or roll back real cache pin/evict order without touching HBM."""
+        if sign < 0:
+            for projection, free, pinned, evicted, charged in reversed(self._prefix_undo.pop()):
+                projection.free_bytes = free
+                projection.pinned.difference_update(pinned)
+                projection.evicted.difference_update(evicted)
+                projection.charged_bytes = charged
+            return
+        undo = []
+        for placement, hit in ((p, p_hit), (d, d_hit)):
+            private_bytes = (request.prompt_tokens - hit) * self.shard_token_bytes
+            for runtime, cache, domain, projection, pinned in self._pin_projection(placement, request.prefix_hashes, hit):
+                if projection is None:
+                    projection = _PrefixProjection(runtime.ledger.domain(domain).free_bytes)
+                    self._prefix_projection[placement.instance, domain] = projection
+                evicted = set()
+                undo.append((projection, projection.free_bytes, pinned, evicted, projection.charged_bytes))
+                projection.pinned.update(pinned)
+                projection.charged_bytes += private_bytes + sum(cache.blocks[domain][key].nbytes for key in pinned)
+                while projection.free_bytes < private_bytes:
+                    key = cache.eviction_candidate(domain, pinned=projection.pinned, evicted=projection.evicted)
+                    assert key is not None, "prompt projection exceeded physical capacity"
+                    projection.evicted.add(key)
+                    evicted.add(key)
+                    projection.free_bytes += cache.blocks[domain][key].nbytes
+                projection.free_bytes -= private_bytes
+        self._prefix_undo.append(undo)
 
     def _physical(self, placement: Placement) -> tuple[int, int]:
         runtime = self.runtimes[placement.instance]

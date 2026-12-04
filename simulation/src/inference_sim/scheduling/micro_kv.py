@@ -15,9 +15,13 @@ class _Request:
     p_done_ns: int
     deadline_ns: int
     urgent_ns: float
+    handoff_ns: int
     tier: int
-    demoted: bool
+    macro_demoted: bool
     locked: bool = False
+    physically_late: bool = False
+    inflight_bytes: int = 0
+    last_guaranteed_serve_ns: int = -1
     blocks: deque[tuple[KvTransfer, Callable, int]] = field(default_factory=deque)
     backlog: Counter = field(default_factory=Counter)
 
@@ -41,7 +45,7 @@ class MicroKvScheduler:
         self.requests[record.id] = _Request(
             route, volume, p_done_est_ns, kv_deadline_ns,
             self.state.config.urgent_slack_ratio * handoff_ns,
-            3 if demoted else 2, demoted,
+            handoff_ns, 3 if demoted else 2, demoted,
         )
 
     def on_prefill_progress(self, record_id, new_p_done_est_ns, locked: bool = False):
@@ -76,6 +80,7 @@ class MicroKvScheduler:
             telemetry.add_backlog(request.tier, -transfer.nbytes)
             request.backlog[port_id] -= transfer.nbytes
         request.remaining -= transfer.nbytes
+        request.inflight_bytes -= transfer.nbytes
         if self.pending:
             self._schedule_pump(now_ns)
 
@@ -106,8 +111,10 @@ class MicroKvScheduler:
         old = request.tier
         score, demote = self._score(request, now)
         if demote:
-            request.demoted = True
             request.tier = 3
+        elif old == 3:
+            if self._can_recover(request, now):
+                request.tier = 1 if score <= self._urgent_boundary(request, now) else 2
         elif old == 2 and score <= self._urgent_boundary(request, now):
             request.tier = 1
         elif old == 1 and score > self._urgent_boundary(request, now) + 0.4 * request.urgent_ns:
@@ -123,6 +130,9 @@ class MicroKvScheduler:
     def _urgent_boundary(self, request, now):
         return request.urgent_ns
 
+    def _can_recover(self, request, now):
+        return True
+
     def _schedule_pump(self, when: int) -> None:
         if self._pump_at is not None and self._pump_at <= when:
             return
@@ -135,6 +145,14 @@ class MicroKvScheduler:
 
         self.clock.schedule_at(when, event_class=EventClass.DECIDE, callback=pump)
 
+    def _service_due(self, port_ids, enqueued, now):
+        config = self.state.config
+        return any(
+            now - enqueued >= config.demote_min_service_ns
+            or port.high_blocks_since_demoted >= config.demote_min_service_blocks
+            for port_id in port_ids for port in (self.state.ports[port_id],)
+        )
+
     def _pump_ports(self, now: int) -> None:
         config = self.state.config
         ports = self.state.ports
@@ -145,21 +163,17 @@ class MicroKvScheduler:
             score = self._retier(request, now)
             transfer, _, enqueued = request.blocks[0]
             port_ids = request.route[transfer.shard][:2]
-            due = request.tier == 3 and any(
-                now - max(enqueued, ports[p].last_demoted_serve_ns or 0) >= config.demote_min_service_ns
-                or ports[p].high_blocks_since_demoted >= config.demote_min_service_blocks
-                for p in port_ids
-            )
+            due = config.endpoint_gate and request.tier == 3 and self._service_due(port_ids, enqueued, now)
             if request.tier < 3:
                 waiting_high.update(port_ids)
-            # Keep Tier 1 (urgent feasible KV) strictly ahead of starvation-promoted Tier 3.
-            order = 0 if request.tier == 1 else (
-                1 if due and config.endpoint_gate else (2 if request.tier == 2 else 3)
-            )
-            scores.append((order, enqueued if request.tier == 3 else score, record_id))
+            # An overdue block can claim one slot before urgent refills.
+            order = 0 if due else request.tier
+            last_served = request.last_guaranteed_serve_ns if due else -1
+            scores.append((order, enqueued if request.tier == 3 else score, last_served, record_id))
         next_wakeup = None
-        draining_for_demoted = set()
-        for tier_order, _, record_id in sorted(scores):
+        reserved = {}
+        served_demoted = set()
+        for tier_order, _, _, record_id in sorted(scores):
             request = self.requests[record_id]
             tier = request.tier
             while request.blocks:
@@ -169,39 +183,36 @@ class MicroKvScheduler:
                 first = ports[src]
                 second = ports[dst]
                 if config.endpoint_gate:
-                    due = tier == 3 and any(
-                        now - max(enqueued, port.last_demoted_serve_ns or 0) >= config.demote_min_service_ns
-                        or port.high_blocks_since_demoted >= config.demote_min_service_blocks
-                        for port in (first, second)
-                    )
+                    due = tier_order == 0 and self._service_due(endpoints, enqueued, now)
+                    if tier == 3 and any(port in reserved or port in served_demoted for port in endpoints):
+                        break
                     if tier == 3 and not due and any(waiting_high[p] for p in endpoints):
                         self.stats["gate_blocks"] += 1
-                        wake = min(
-                            max(enqueued, port.last_demoted_serve_ns or 0) + config.demote_min_service_ns
-                            for port in (first, second)
-                        )
+                        wake = enqueued + config.demote_min_service_ns
                         if wake > now:
                             next_wakeup = wake if next_wakeup is None else min(next_wakeup, wake)
                         break
-                    # Only yield Tier 2 (never Tier 1 urgent flows) while draining for a due Tier 3 block.
-                    if tier == 2 and draining_for_demoted.intersection(endpoints):
-                        self.stats["gate_blocks"] += 1
-                        break
-                    factor = config.tier_watermarks[tier - 1]
+                    factor = 1.0 if due else config.tier_watermarks[tier - 1]
                     dst_cap = second.cap_bytes * (0.5 if self.decode_ep_active(dst) else 1)
-                    # Allow one oversized block on an empty endpoint when the
-                    # user supplies a larger block limit than the watermark cap.
-                    if any(port.in_flight_bytes >= factor * cap or (
-                            port.in_flight_bytes and port.in_flight_bytes + transfer.nbytes > cap)
-                           for port, cap in ((first, first.cap_bytes), (second, dst_cap))):
+                    limits = ((src, first, first.cap_bytes), (dst, second, dst_cap))
+                    # One overdue block may exceed the soft Tier 3 watermark.
+                    # Keep its slot available on both ends if a hard cap blocks it.
+                    if any(
+                        port.in_flight_bytes >= factor * cap
+                        or (port.in_flight_bytes or port_id in reserved)
+                        and port.in_flight_bytes + transfer.nbytes > cap - reserved.get(port_id, 0)
+                        for port_id, port, cap in limits
+                    ):
                         self.stats["gate_blocks"] += 1
                         if due:
-                            draining_for_demoted.update(endpoints)
+                            for port_id, _, cap in limits:
+                                reserved[port_id] = min(transfer.nbytes, cap)
                         break
                 request.blocks.popleft()
                 pg = tier + 1
                 start(transfer, priority_group=pg)
                 self.bytes_by_pg[pg] += transfer.nbytes
+                request.inflight_bytes += transfer.nbytes
                 sampled = tier < 3
                 if sampled:
                     self._sampled_transfers.add(transfer.id)
@@ -209,16 +220,15 @@ class MicroKvScheduler:
                     port.start(now, transfer.nbytes, sample_bw=sampled)
                     if tier == 3:
                         port.high_blocks_since_demoted = 0
-                        port.last_demoted_serve_ns = now
-                    elif tier < 3:
+                    else:
                         port.high_blocks_since_demoted += 1
                 if tier < 3:
                     waiting_high.subtract(endpoints)
                     if request.blocks:
                         waiting_high.update(request.route[request.blocks[0][0].shard][:2])
-                # A starvation-promoted Tier 3 admission sends one block only;
-                # further blocks wait for completion or the next starvation window.
-                if tier_order == 1:
+                if due:
+                    served_demoted.update(endpoints)
+                    request.last_guaranteed_serve_ns = now
                     break
             if not request.blocks:
                 self.pending.pop(record_id)
@@ -241,12 +251,26 @@ class PfflsKvScheduler(MicroKvScheduler):
         comp = max(0, request.p_done_ns - now)
         config = self.state.config
         score = slack + config.pipe_headroom_weight * max(0, comp - network)
-        return score, request.demoted or slack < -config.demote_tolerance_ns
+        if request.locked and not request.physically_late:
+            # In-flight blocks may already be at the receiver. The engine
+            # exposes no partial delivery count, so credit them in full here.
+            unsent = request.remaining - request.inflight_bytes
+            line_rate = sum(
+                min(path_rate, self.state.ports[src].line_rate_bytes_per_ns,
+                    self.state.ports[dst].line_rate_bytes_per_ns)
+                for src, dst, path_rate in request.route
+            )
+            hard_deadline = request.p_done_ns + request.handoff_ns
+            request.physically_late = now + unsent / line_rate > hard_deadline
+        return score, request.macro_demoted or request.physically_late or slack < -config.demote_tolerance_ns
+
+    def _can_recover(self, request, now):
+        return request.deadline_ns - now >= self._network_ns(request)
 
 
 class EdfKvScheduler(MicroKvScheduler):
     def _score(self, request, now):
-        return request.deadline_ns, request.demoted
+        return request.deadline_ns, request.macro_demoted
 
     def _urgent_boundary(self, request, now):
         return now + request.urgent_ns + self._network_ns(request)
@@ -255,7 +279,7 @@ class EdfKvScheduler(MicroKvScheduler):
 
 class SrptKvScheduler(MicroKvScheduler):
     def _score(self, request, now):
-        return request.remaining, request.demoted
+        return request.remaining, request.macro_demoted
 
     def _urgent_boundary(self, request, now):
         # Remaining work is in bytes. Ready blocks always have positive work,

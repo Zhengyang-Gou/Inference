@@ -1,6 +1,7 @@
 """Shared immediate admission, least-loaded placement, and window scheduling."""
 
 from dataclasses import dataclass, field
+from itertools import chain
 from time import perf_counter_ns
 
 from .config import SloSpec
@@ -43,6 +44,8 @@ class WindowBindResult:
     solve_wall_ns: int = 0
     relocates: int = 0
     swaps: int = 0
+    retry_ns: int | None = None
+    has_unevaluated: bool = False
 
 
 def _update(state, decision: BindDecision, sign: int, *, forecast: bool) -> None:
@@ -51,15 +54,24 @@ def _update(state, decision: BindDecision, sign: int, *, forecast: bool) -> None
     pref, dec = state.prefill_ranks[p], state.decode_ranks[d]
     p_miss = req.prompt_tokens - decision.p_hit_tokens
     d_miss = req.prompt_tokens - decision.d_hit_tokens
-    pref.physical_bytes += sign * state.shard_token_bytes * p_miss
+    if sign < 0:
+        state.project_prompts(req, p, d, decision.p_hit_tokens, decision.d_hit_tokens, sign)
+    p_bytes = state.prompt_increment(p, req.prefix_hashes, req.prompt_tokens, decision.p_hit_tokens)
+    d_bytes = state.prompt_increment(d, req.prefix_hashes, req.prompt_tokens, decision.d_hit_tokens)
+    if sign > 0:
+        state.project_prompts(req, p, d, decision.p_hit_tokens, decision.d_hit_tokens, sign)
+    pref.physical_bytes += sign * p_bytes
     pref.tokens += sign * p_miss
     pref.requests += sign
     weight = sign / req.ttft_budget_ns
     pref.ttft_weight += weight
     tokens, total_weight, until = state.prefill_group_work[p.instance]
     state.prefill_group_work[p.instance] = tokens + sign * p_miss, total_weight + weight, until
-    dec.physical_bytes += sign * state.shard_token_bytes * d_miss
-    dec.effective_bytes += sign * state.shard_token_bytes * (req.reserve_tokens - decision.d_hit_tokens)
+    dec.physical_bytes += sign * d_bytes
+    growth = (req.reserve_tokens - req.prompt_tokens) * state.shard_token_bytes
+    dec.effective_bytes += sign * (d_bytes + growth)
+    if forecast:
+        state.project_itl_guard(req.slo.itl_ns - state.config.itl_guard_margin_ns, sign)
     if sign > 0:
         dec.contexts = (*dec.contexts, req.prompt_tokens)
     else:
@@ -80,6 +92,12 @@ def _penalty(ratio: float, eps: float) -> float:
 
 def _fits_prompt(rank, size):
     return rank.physical_bytes + size <= rank.capacity_bytes
+
+
+def _prompt_option(state, placement, req, *, prefill):
+    match = state.prefill_hit_tokens if prefill else state.decode_hit_tokens
+    hit = match(placement, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
+    return hit, state.prompt_increment(placement, req.prefix_hashes, req.prompt_tokens, hit)
 
 
 class ImmediateBinder:
@@ -120,7 +138,6 @@ class ImmediateBinder:
 class LeastLoadedBinder(ImmediateBinder):
     @staticmethod
     def _select_pair(req, state, *, now_ns=None, predictor=None):
-        size = req.prompt_tokens * state.shard_token_bytes
         loads = {p: item.tokens + item.running_tokens for p, item in state.prefill_ranks.items()}
         group_loads = {instance: sum(loads[p] for p in ranks) for instance, ranks in state.prefill.items()}
         ps = sorted(state.prefill_ranks, key=lambda p: (
@@ -130,34 +147,47 @@ class LeastLoadedBinder(ImmediateBinder):
             p.instance, p.rank,
         ))
         ds = sorted(state.decode, key=lambda d: (state.decode_ranks[d].effective_bytes, d.instance, d.rank))
-        if req.prefix_hashes and state.prefix_cache_enabled:
-            ds = [d for d in ds if _fits_prompt(
-                state.decode_ranks[d], size - state.decode_hit_tokens(d, req.prefix_hashes, req.prompt_tokens)
-                * state.shard_token_bytes,
-            )]
-            return next((
-                (p, d) for p in ps if _fits_prompt(
-                    state.prefill_ranks[p], size - state.prefill_hit_tokens(p, req.prefix_hashes, req.prompt_tokens)
-                    * state.shard_token_bytes,
-                )
-                for d in ds if (p, d) in state.routes
-            ), None)
+        ds = [d for d in ds if _fits_prompt(state.decode_ranks[d], _prompt_option(state, d, req, prefill=False)[1])]
         return next((
-            (p, d) for p in ps if _fits_prompt(state.prefill_ranks[p], size)
-            for d in ds if (p, d) in state.routes and _fits_prompt(state.decode_ranks[d], size)
+            (p, d) for p in ps if _fits_prompt(state.prefill_ranks[p], _prompt_option(state, p, req, prefill=True)[1])
+            for d in ds if (p, d) in state.routes
         ), None)
 
 
 class WindowJointBinder:
-    def bind_window(self, now_ns, pending_requests, state, predictor) -> WindowBindResult:
+    @staticmethod
+    def _latest_admission(req, now, state, predictor):
+        if now <= req.admit_max_ns or not req.prefix_hashes or not state.prefix_cache_enabled:
+            return req.admit_max_ns
+        latest = req.admit_max_ns
+        for p, rank in state.prefill_ranks.items():
+            if req.prompt_tokens * state.shard_token_bytes > rank.capacity_bytes or not state.reachable_decoders[p]:
+                continue
+            hit = state.prefill_hit_tokens(p, req.prefix_hashes, req.prompt_tokens)
+            if hit:
+                solo = predictor.prefill_remaining_ns(p.instance, req.prompt_tokens - hit, hit)
+                latest = max(latest, req.arrival_ns + req.ttft_budget_ns - solo)
+        return latest
+
+    @staticmethod
+    def _itl_guard(state, req):
+        return min(state.min_active_itl_guard_ns, req.slo.itl_ns - state.config.itl_guard_margin_ns)
+
+    def bind_window(self, now_ns, pending_requests, state, predictor, *, exhaustive=False) -> WindowBindResult:
         start = perf_counter_ns()
         result = WindowBindResult()
         cfg = state.config
         active, expired = [], []
+        deadlines = {}
         for req in pending_requests:
-            (active if now_ns < req.admit_max_ns else expired).append(req)
+            latest = self._latest_admission(req, now_ns, state, predictor)
+            if now_ns <= latest:
+                deadlines[req.id] = latest
+                active.append(req)
+            else:
+                expired.append(req)
         active.sort(key=lambda req: (
-            max(req.admit_max_ns - now_ns, 1_000_000) * (req.prompt_tokens / 4096) ** cfg.utility_size_exp,
+            max(deadlines[req.id] - now_ns, 1_000_000) * (req.prompt_tokens / 4096) ** cfg.utility_size_exp,
             req.arrival_ns, req.id,
         ))
         expired.sort(key=lambda req: (
@@ -165,19 +195,25 @@ class WindowJointBinder:
         ))
 
         # Bound per-window evaluation count to keep solve latency O(1) under heavy overload.
-        active_eval = active[:cfg.max_window_active_eval]
-        active_tail = active[cfg.max_window_active_eval:]
-        expired_eval = expired[:cfg.max_window_expired_eval]
-        expired_tail = expired[cfg.max_window_expired_eval:]
+        active_limit = len(active) if exhaustive else cfg.max_window_active_eval
+        expired_limit = len(expired) if exhaustive else cfg.max_window_expired_eval
+        active_eval, active_tail = active[:active_limit], active[active_limit:]
+        expired_eval, expired_tail = expired[:expired_limit], expired[expired_limit:]
+        result.has_unevaluated = bool(active_tail or expired_tail)
 
-        # Fast window-level short-circuit if existing decode load already breaches ITL guard.
+        def defer(req):
+            result.deferred.append(req)
+            if req.id in deadlines:
+                retry = min(now_ns + cfg.window_ns, deadlines[req.id] + 1)
+                result.retry_ns = retry if result.retry_ns is None else min(result.retry_ns, retry)
+
+        # Existing load can already be past every evaluated request's guard.
         base_step = predictor.predict_decode_step_ns(state.decode_ranks)
-        min_itl_guard = min((r.slo.itl_ns - cfg.itl_guard_margin_ns for r in pending_requests), default=0)
-        if base_step > min_itl_guard and all(
-            base_step > r.slo.itl_ns - cfg.itl_guard_margin_ns for r in (*active_eval, *expired_eval)
+        if not exhaustive and all(
+            base_step > self._itl_guard(state, req) for req in (*active_eval, *expired_eval)
         ):
-            result.deferred.extend(active)
-            result.deferred.extend(expired)
+            for req in (*active, *expired):
+                defer(req)
             result.solve_wall_ns = perf_counter_ns() - start
             return result
 
@@ -195,12 +231,13 @@ class WindowJointBinder:
             signals, decode_snap = get_cache()
             decision = self._best(req, now_ns, state, predictor, signals=signals, decode_snap=decode_snap)
             if decision is None:
-                result.deferred.append(req)
+                defer(req)
                 continue
             result.admitted.append(decision)
             _update(state, decision, 1, forecast=True)
             cache["dirty"] = True
-        result.deferred.extend(active_tail)
+        for req in active_tail:
+            defer(req)
 
         if len(result.admitted) > 1:
             self._improve(now_ns, result, state, predictor)
@@ -222,13 +259,14 @@ class WindowJointBinder:
         return result
 
     def _best(self, req, now, state, predictor, *, demoted=False, signals=None, decode_snap=None):
-        shard_bytes = state.shard_token_bytes
+        growth = (req.reserve_tokens - req.prompt_tokens) * state.shard_token_bytes
         cfg = state.config
+        itl_guard = self._itl_guard(state, req)
         safe_fraction = 1 - cfg.mem_safety_margin
         eligible = {}
         for d, rank in state.decode_ranks.items():
-            d_hit = state.decode_hit_tokens(d, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
-            memory = (req.reserve_tokens - d_hit) * shard_bytes
+            d_hit, size = _prompt_option(state, d, req, prefill=False)
+            memory = size + growth
             capacity = rank.capacity_bytes * safe_fraction
             if rank.effective_bytes + memory <= capacity:
                 eligible[d] = capacity, memory, d_hit
@@ -241,7 +279,7 @@ class WindowJointBinder:
         for d, (capacity, memory, d_hit) in eligible.items():
             rank = state.decode_ranks[d]
             step = decode_options[d]
-            if step > req.slo.itl_ns - cfg.itl_guard_margin_ns:
+            if step > itl_guard:
                 continue
             u = rank.effective_bytes / capacity
             next_u = u + memory / capacity
@@ -269,12 +307,13 @@ class WindowJointBinder:
             cold, warm = None, None
             cold_key = (float("inf"), 0, 0)
             warm_key = (0, *cold_key)
+            feasible = []
             for candidate in placements:
                 rank = state.prefill_ranks[candidate]
-                p_hit = state.prefill_hit_tokens(candidate, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
-                if (rank.physical_bytes + (req.prompt_tokens - p_hit) * shard_bytes > rank.capacity_bytes
-                        or state.reachable_decoders[candidate].isdisjoint(destinations)):
+                p_hit, size = _prompt_option(state, candidate, req, prefill=True)
+                if not _fits_prompt(rank, size) or state.reachable_decoders[candidate].isdisjoint(destinations):
                     continue
+                feasible.append((candidate, p_hit))
                 ports = state.source_ports[candidate]
                 backlog = signals[ports[0]][1] if len(ports) == 1 else min(signals[src][1] for src in ports)
                 score = backlog, rank.tokens, rank.requests
@@ -285,8 +324,12 @@ class WindowJointBinder:
                     warm, warm_key = (candidate, p_hit), hit_key
             if cold is None:
                 continue
-            candidates = (cold,) if warm is None or warm == cold else (cold, warm)
-            for p, p_hit in candidates:
+            fast = (cold,) if warm is None or warm == cold else (cold, warm)
+            fallback = () if demoted else (option for option in feasible if option not in fast)
+            group_has_solution = False
+            for index, (p, p_hit) in enumerate(chain(fast, fallback)):
+                if index == len(fast) and group_has_solution:
+                    break
                 start, done, ttft, ext = predictor.predict_prefill(state, p, req, now, p_hit_tokens=p_hit)
                 if not demoted and ttft > req.ttft_budget_ns:
                     continue
@@ -313,6 +356,7 @@ class WindowJointBinder:
                     cost = p_cost + mem_cost + w5 * net / handoff_limit**2
                     if not demoted:
                         cost += w2 * _penalty(handoff / handoff_limit, cfg.slo_barrier_eps)
+                    group_has_solution = True
                     if cost < best_cost:
                         best_cost = cost
                         best = (d, done, ttft, handoff, step, p, p_hit, d_hit)
@@ -330,15 +374,14 @@ class WindowJointBinder:
         cfg = state.config
         pr, dr = state.prefill_ranks[p], state.decode_ranks[d]
         capacity = dr.capacity_bytes * (1 - cfg.mem_safety_margin)
-        p_hit = state.prefill_hit_tokens(p, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
-        d_hit = state.decode_hit_tokens(d, req.prefix_hashes, req.prompt_tokens) if req.prefix_hashes else 0
-        increment = (req.reserve_tokens - d_hit) * state.shard_token_bytes
-        if (dr.effective_bytes + increment > capacity
-                or pr.physical_bytes + (req.prompt_tokens - p_hit) * state.shard_token_bytes > pr.capacity_bytes):
+        p_hit, p_bytes = _prompt_option(state, p, req, prefill=True)
+        d_hit, d_bytes = _prompt_option(state, d, req, prefill=False)
+        increment = d_bytes + (req.reserve_tokens - req.prompt_tokens) * state.shard_token_bytes
+        if dr.effective_bytes + increment > capacity or not _fits_prompt(pr, p_bytes):
             return None
         if step is None:
             step = predictor.predict_decode_step_ns(state.decode_ranks, d, req.prompt_tokens)
-        if step > req.slo.itl_ns - cfg.itl_guard_margin_ns:
+        if step > WindowJointBinder._itl_guard(state, req):
             return None
         if prefill is None:
             prefill = predictor.predict_prefill(state, p, req, now, p_hit_tokens=p_hit)
@@ -453,13 +496,13 @@ class WindowJointBinder:
         req = decision.request
         if not req.prefix_hashes or not state.prefix_cache_enabled:
             return
-        shard_bytes = state.shard_token_bytes
+        growth = (req.reserve_tokens - req.prompt_tokens) * state.shard_token_bytes
         safe_fraction = 1 - state.config.mem_safety_margin
         decode_hits = []
         for rank in other_ds:
-            hit = state.decode_hit_tokens(rank, req.prefix_hashes, req.prompt_tokens)
+            hit, size = _prompt_option(state, rank, req, prefill=False)
             memory = state.decode_ranks[rank]
-            if hit and memory.effective_bytes + (req.reserve_tokens - hit) * shard_bytes <= memory.capacity_bytes * safe_fraction:
+            if hit and memory.effective_bytes + size + growth <= memory.capacity_bytes * safe_fraction:
                 decode_hits.append((-hit, rank.instance, rank.rank, rank))
         if decode_hits:
             best_d = min(decode_hits)[-1]
@@ -469,8 +512,8 @@ class WindowJointBinder:
         for rank, memory in state.prefill_ranks.items():
             if rank == p or d not in state.reachable_decoders[rank]:
                 continue
-            hit = state.prefill_hit_tokens(rank, req.prefix_hashes, req.prompt_tokens)
-            if hit and _fits_prompt(memory, (req.prompt_tokens - hit) * shard_bytes):
+            hit, size = _prompt_option(state, rank, req, prefill=True)
+            if hit and _fits_prompt(memory, size):
                 prefill_hits.append((-hit, rank.instance, rank.rank, rank))
         if prefill_hits:
             best_p = min(prefill_hits)[-1]

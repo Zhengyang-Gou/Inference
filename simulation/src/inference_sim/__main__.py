@@ -171,6 +171,9 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     )
     if policy.binding_mode in PAPER_BASELINE_BINDING_MODES and reserve_mode != "dynamic_paged":
         raise SystemExit(f"{policy.binding_mode} requires dynamic_paged KV reservation")
+    length_estimator = getattr(args, "length_estimator", "rolling")
+    if macro and reserve_mode == "oracle_full" and length_estimator == "rolling":
+        raise SystemExit("--decode-reserve-mode oracle_full requires --length-estimator oracle for online binding")
     scheduling_enabled = macro or gated
     if predict and (scheduling_enabled or reserve_mode != "oracle_full"):
         raise SystemExit("--predict supports fixed or rank-round-robin ready execution with oracle_full memory")
@@ -187,7 +190,7 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         window_ms = policy.binding_window_ms
     scheduling = JointSchedulingConfig(
         window_ns=max(1, round(window_ms * 1e6)),
-        length_estimator=getattr(args, "length_estimator", "rolling"),
+        length_estimator=length_estimator,
         dynamo_overlap_credit=getattr(args, "dynamo_overlap_credit", 1.0),
         dynamo_overlap_decay=getattr(args, "dynamo_overlap_decay", 0.0),
         open_loop=getattr(args, "open_loop", False),
@@ -344,8 +347,9 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
                               gate_mode=policy.kv_gate_mode, ep_priority=bandwidth_policy.mode == "ep_priority")
     if policy.binding_mode in PAPER_BASELINE_BINDING_MODES:
         scheduling_options["routing_seed"] = bundle.scenario.seed
+    pipeline_options = scheduling_options if scheduling_enabled else {"oracle_output_length": length_estimator == "oracle"}
     pipeline = pipeline_class(
-        **(scheduling_options if scheduling_enabled else {}),
+        **pipeline_options,
         clock=clock,
         layout=layout,
         model=model,

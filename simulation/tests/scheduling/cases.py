@@ -126,7 +126,7 @@ def build_cases(inputs):
     doc["includes"] = [str((template.parent / item).resolve()) for item in doc["includes"]]
     for stage, options in (
         ("K", ("--binding-mode", "least_loaded", "--kv-gate-mode", "edf",
-               "--decode-reserve-mode", "oracle_full")),
+               "--decode-reserve-mode", "oracle_full", "--length-estimator", "oracle")),
         ("L", ("--binding-mode", "window_joint", "--kv-gate-mode", "p_ffls",
                "--length-estimator", "oracle", "--no-swap", "--no-endpoint-gate", "--window-ms", "3")),
     ):

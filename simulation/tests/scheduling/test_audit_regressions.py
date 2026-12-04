@@ -1,0 +1,350 @@
+"""Regression cases for the ten findings in the scheduling audit."""
+
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import PropertyMock, patch
+
+from inference_sim import __main__ as cli
+from inference_sim.config import EpBatchingConfig
+from inference_sim.kv import KvGeometry, LocalPrefixCache
+from inference_sim.kv.transfer import KvTransfer
+from inference_sim.requests import RequestSpec
+from inference_sim.requests.runtime import InstanceRuntime
+from inference_sim.requests.state import RequestState
+from inference_sim.resources import MemoryLedger
+from inference_sim.scheduling import AnalyticalPredictor, JointScheduledPipeline, JointSchedulingConfig, SloSpec
+from inference_sim.scheduling.macro_binder import LeastLoadedBinder, PendingRequest, WindowJointBinder, _update
+from inference_sim.scheduling.micro_kv import EdfKvScheduler, PfflsKvScheduler
+from inference_sim.scheduling.paper_baselines import PaperBaselineBinder
+from inference_sim.scheduling.state import PortTelemetry, PrefillRankState, SharedSchedulerState
+
+import test_prefix_cache
+import test_scheduling
+
+MS = 1_000_000
+MIB = 2**20
+
+
+class PredictorFixture:
+    def prefill_base_ns(self, prompt):
+        return 700 * MS
+
+    def prefill_remaining_ns(self, instance, remaining, hit):
+        return (120 if hit else 700) * MS
+
+    def predict_prefill(self, state, p, req, now, *, p_hit_tokens=0):
+        done = now + self.prefill_remaining_ns(p.instance, req.prompt_tokens - p_hit_tokens, p_hit_tokens)
+        return now, done, done - req.arrival_ns, 0.0
+
+    def decode_base_snapshot(self, ranks):
+        return None
+
+    def predict_decode_step_ns(self, ranks, d=None, prompt=0):
+        return (80 if d is not None and ranks[d].contexts else 50) * MS
+
+    def decode_options(self, ranks, prompt, *, base_snapshot=None):
+        return {d: self.predict_decode_step_ns(ranks, d, prompt) for d in ranks}
+
+    def predict_handoff_ns(self, *args, **kwargs):
+        return 0, 10 * MS, 0.0
+
+
+class SchedulingAuditTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        test_prefix_cache.PipelineTests.setUpClass()
+        test_scheduling.PrefillChunkTests.setUpClass()
+
+    def request(self, key, *, prompt=25, hashes=(), slo=None, admit=300 * MS, budget=1000 * MS):
+        return PendingRequest(key, 0, prompt, prompt, budget, admit, slo or SloSpec(), hashes)
+
+    def joint_stack(self, *, gate="ready", slos=None, prefix="pd", config=None):
+        fixture = test_prefix_cache.PipelineTests()
+        fixture.stack(mode=prefix)
+        pipe = JointScheduledPipeline(
+            clock=fixture.clock, layout=fixture.layout, model=fixture.bundle.model(fixture.prefill.instance.model),
+            geometry=fixture.geometry, prefill=fixture.prefill, decode=fixture.decode,
+            scheduling=config or JointSchedulingConfig(length_prior_mean=16, length_prior_std=1),
+            predictor=PredictorFixture(), slos=slos or {}, gate_mode=gate,
+            fixed_binding_label="window_joint", decode_reserve_mode="dynamic_paged",
+        )
+        return fixture, pipe
+
+    def shared_stack(self, *, ranks=1, config=None):
+        fixture = test_prefix_cache.PipelineTests()
+        fixture.stack()
+        geometry = KvGeometry(1, 1, 1, 1, 1)
+        ledger = MemoryLedger({domain: 100 for domain in fixture.ledger.domains})
+        runtimes = {
+            rt.instance.id: SimpleNamespace(instance=rt.instance, ledger=ledger,
+                                            prefix_cache=LocalPrefixCache(ledger, geometry, 5))
+            for rt in (fixture.prefill, fixture.decode)
+        }
+        for rt in runtimes.values():
+            rt.rank_for_shard = InstanceRuntime.rank_for_shard.__get__(rt)
+        state = SharedSchedulerState(fixture.layout, runtimes, geometry, config or JointSchedulingConfig())
+        state.prefill = {"prefill0": state.prefill["prefill0"][:ranks]}
+        state.decode = state.decode[:1]
+        return state, ledger, state.prefill["prefill0"], state.decode[0]
+
+    def seed(self, state, rank, hashes):
+        cache = state.runtimes[rank.instance].prefix_cache
+        keys = cache.chain_keys(hashes, max_tokens=5 * len(hashes))
+        self.assertEqual(cache.insert_blocks(rank.domains[0], keys), len(hashes))
+        return cache
+
+    def test_p0_01_online_single_token_has_same_prefill_footprint_and_cleans_transfers(self):
+        snapshots = []
+        for output in (1, 2):
+            with self.subTest(output=output):
+                slo = SloSpec(ttft_mode="fixed")
+                fixture, pipe = self.joint_stack(gate="p_ffls", slos={"request": slo})
+                fixture.seed(fixture.prefill, (1, 2))
+                fixture.seed(fixture.decode, (1,))
+                pipe.shared.prefill = {"prefill0": pipe.shared.prefill["prefill0"][:1]}
+                pipe.shared.decode = pipe.shared.decode[:1]
+                spec = RequestSpec("request", 0, 48, output, "prefill0", "decode0",
+                                   prefill_rank=0, decode_rank=0, prefix_hashes=(1, 2, 3))
+                record = pipe.submit(spec)
+                with (
+                    patch.object(type(spec), "max_output_tokens", create=True, new_callable=PropertyMock,
+                                 side_effect=AssertionError("future output length read")),
+                    patch.object(type(record), "max_output_tokens", create=True, new_callable=PropertyMock,
+                                 side_effect=AssertionError("future output length read")),
+                    patch.object(pipe, "_bind_placement", side_effect=lambda r, s, p, d: pipe._bind(r, s)),
+                ):
+                    pipe._arrive(record, spec)
+                    pipe._solve(0)
+                    pipe._start_prefill(record, spec)
+                    _, batch = pipe._ep_queues["prefill0"].pending.popleft()
+                    pipe._register_batch_member(fixture.prefill, record, batch)
+                    layers = fixture.prefill.layers
+                    pipe._on_prefill_kv_written(batch.id, layers[0], 1)
+                    req = pipe.micro.requests[record.id]
+                    snapshots.append((fixture.ledger.snapshot(), req.remaining,
+                                      [(kv.nbytes, kv.from_prefix_cache) for kv, *_ in req.blocks]))
+                    pipe.micro._pump_ports(1)
+                    submitted = fixture.transfers(pipe, record)
+                    self.assertTrue(submitted)
+                    pipe._on_prefill_kv_written(batch.id, layers[-1], 2)
+                    self.assertTrue(req.blocks)
+                fixture.clock.now_ns.return_value = 2
+                pipe._on_prefill_layer(batch.id, layers[-1], 2)
+                if output == 1:
+                    self.assertIs(record.state, RequestState.FINISHED)
+                    self.assertNotIn(record.id, pipe._decode_tx)
+                    self.assertNotIn(record.id, pipe.micro.pending)
+                    self.assertFalse(pipe._shard_remaining)
+                    fixture.settle(pipe, submitted)
+                    self.assertNotIn(record.id, pipe.micro.requests)
+                    fixture.assert_clean(pipe)
+                else:
+                    self.assertIs(record.state, RequestState.HANDOFF_WAIT)
+        self.assertEqual(len(snapshots), 2)
+        self.assertEqual(snapshots[0], snapshots[1])
+        args = cli.build_parser().parse_args([
+            "run", "--scenario", str(test_scheduling.scenario), "--run-dir", ".",
+            "--build-dir", ".", "--stage", "M", "--binding-mode", "window_joint",
+            "--length-estimator", "rolling", "--decode-reserve-mode", "oracle_full",
+        ])
+        with patch.object(Path, "mkdir"), self.assertRaisesRegex(SystemExit, "requires --length-estimator oracle"):
+            cli.run(args)
+
+    def test_p0_02_real_pin_cost_all_binders_shared_pins_and_same_window_eviction(self):
+        hashes = (1, 2, 3)
+        req = self.request("first", hashes=hashes)
+        modes = ("window_joint", "least_loaded", "llm_d_default", "dynamo_ep_aware", "sglang_cache_aware", "min_ttft")
+        for mode in modes:
+            for side in ("prefill", "decode"):
+                with self.subTest(mode=mode, side=side):
+                    state, ledger, (p,), d = self.shared_stack()
+                    rank = p if side == "prefill" else d
+                    domain = rank.domains[0]
+                    ledger.commit(ledger.reserve(domain, 70, "live").id)
+                    cache = self.seed(state, rank, hashes)
+                    state.reconcile({}, {}, 0)
+                    binder = (WindowJointBinder() if mode == "window_joint" else LeastLoadedBinder()
+                              if mode == "least_loaded" else PaperBaselineBinder(mode, state, page_tokens=16, seed=1))
+                    result = binder.bind_window(0, [req], state, PredictorFixture())
+                    self.assertEqual(result.deferred, [req])
+                    self.assertEqual(cache.evictable_bytes_of(domain), 30)
+                    keys = cache.chain_keys(hashes, max_tokens=25)
+                    self.assertEqual(cache.reclaimable_pin_keys(domain, keys[-1:]), set(keys))
+                    self.assertEqual(ledger.domain(domain).free_bytes, 0)
+        state, ledger, (p,), d = self.shared_stack()
+        for rank in (p, d):
+            self.seed(state, rank, hashes)
+        state.reconcile({}, {}, 0)
+        pair = LeastLoadedBinder().bind_window(0, [req, replace(req, id="second")], state, PredictorFixture())
+        self.assertEqual(len(pair.admitted), 2)
+        self.assertEqual((state.prefill_ranks[p].physical_bytes, state.decode_ranks[d].physical_bytes), (70, 70))
+        for decision in reversed(pair.admitted):
+            _update(state, decision, -1, forecast=False)
+        self.assertEqual((state.prefill_ranks[p].physical_bytes, state.decode_ranks[d].physical_bytes), (0, 0))
+        state, ledger, (p,), d = self.shared_stack()
+        for rank in (p, d):
+            ledger.commit(ledger.reserve(rank.domains[0], 50, "live").id)
+            cache = self.seed(state, rank, hashes)
+        state.reconcile({}, {}, 0)
+        cold = self.request("cold", prompt=20)
+        decision, = LeastLoadedBinder().bind_window(0, [cold], state, PredictorFixture()).admitted
+        self.assertEqual(state.prefill_hit_tokens(p, hashes, 25), 5)
+        self.assertEqual(state.decode_hit_tokens(d, hashes, 25), 5)
+        self.assertEqual(cache.match_prefix(d.domains[0], hashes, max_tokens=25)[0], 15)
+        _update(state, decision, -1, forecast=False)
+        self.assertEqual(state.decode_hit_tokens(d, hashes, 25), 15)
+
+    def test_p0_03_hot_prefix_keeps_active_eligibility_past_cold_deadline(self):
+        state, _, (p,), _ = self.shared_stack()
+        self.seed(state, p, (1, 2, 3))
+        state.reconcile({}, {}, 0)
+        binder = WindowJointBinder()
+        req = self.request("hot", hashes=(1, 2, 3))
+        result = binder.bind_window(350 * MS, [req], state, PredictorFixture())
+        decision, = result.admitted
+        self.assertEqual((decision.p_hit_tokens, decision.ttft_ns, decision.demoted), (15, 470 * MS, False))
+        state.reconcile({}, {}, 0)
+        cold = self.request("equality")
+        decision, = binder.bind_window(300 * MS, [cold], state, PredictorFixture()).admitted
+        self.assertEqual(decision.ttft_ns, cold.ttft_budget_ns)
+
+    def test_p0_04_idle_window_admits_ninth_request_beyond_evaluation_limit(self):
+        slos = {str(i): SloSpec(ttft_mode="fixed") for i in range(9)}
+        fixture, pipe = self.joint_stack(slos=slos, prefix="off")
+        for index in range(9):
+            spec = RequestSpec(str(index), 0, 256 if index < 8 else 20, 2, "prefill0", "decode0")
+            pipe._arrive(pipe.submit(spec), spec)
+        fixture.clock.now_ns.return_value = 1100 * MS
+        pipe._solve(1100 * MS)
+        self.assertIn("8", pipe.active)
+        self.assertIs(pipe.records["8"].state, RequestState.PENDING_BINDING)
+        self.assertNotIn("8", pipe.rejected)
+
+    def test_p0_05_tight_live_itl_is_enforced_in_admission_and_replay(self):
+        state, _, (p,), d = self.shared_stack()
+        binder = WindowJointBinder()
+        predictor = PredictorFixture()
+        tight = self.request("tight", slo=SloSpec(itl_ns=60 * MS))
+        loose = self.request("loose", prompt=5, slo=SloSpec(itl_ns=125 * MS))
+        state.reconcile({}, {}, 0)
+        decision, = binder.bind_window(0, [tight], state, predictor).admitted
+        self.assertEqual(state.min_active_itl_guard_ns, 55 * MS)
+        self.assertIsNone(binder._price(loose, p, d, 0, state, predictor))
+        self.assertIsNone(binder._best(loose, 0, state, predictor, demoted=True))
+        self.assertEqual(binder.bind_window(0, [loose], state, predictor).deferred, [loose])
+        _update(state, decision, -1, forecast=True)
+        self.assertEqual(state.min_active_itl_guard_ns, float("inf"))
+        self.assertEqual(len(binder.bind_window(0, [loose], state, predictor).admitted), 1)
+        fixture, pipe = self.joint_stack(slos={"tight": tight.slo}, prefix="off")
+        spec = RequestSpec("tight", 0, 25, 8, "prefill0", "decode0")
+        pipe._arrive(pipe.submit(spec), spec)
+        pipe._solve(0)
+        self.assertIn("tight", pipe.active)
+        pipe._sync(0)
+        self.assertEqual(pipe.shared.min_active_itl_guard_ns, 55 * MS)
+
+    def test_p0_06_400g_dynamic_pg4_recovers_but_macro_demotion_does_not(self):
+        clock = test_scheduling.Clock()
+        clock.time = 33 * MS
+        state = SimpleNamespace(config=JointSchedulingConfig(), token_bytes=1,
+                                ports={p: PortTelemetry(50, 8 * MIB) for p in ("p", "d")})
+        scheduler = PfflsKvScheduler(state, clock)
+        for key, macro_demoted in (("dynamic", False), ("macro", True)):
+            scheduler.register_request(SimpleNamespace(id=key, prompt_tokens=1024 * MIB), (("p", "d", 50),),
+                                       0, 40 * MS, macro_demoted, handoff_ns=220 * MS)
+        sent = []
+        first = KvTransfer("dynamic", (0,), 0, 2 * MIB)
+        scheduler.enqueue_transfer("dynamic", first, lambda tx, priority_group: sent.append(priority_group))
+        clock.advance(33 * MS)
+        self.assertEqual(sent, [4])
+        scheduler.on_prefill_progress("dynamic", 100 * MS)
+        req = scheduler.requests["dynamic"]
+        scheduler.on_transfer_complete("dynamic", first, 34 * MS)
+        scheduler.enqueue_transfer("dynamic", KvTransfer("dynamic", (1,), 0, 2 * MIB),
+                                   lambda tx, priority_group: sent.append(priority_group))
+        clock.advance(34 * MS)
+        self.assertIn(sent[-1], (2, 3))
+        self.assertIn(req.tier, (1, 2))
+        scheduler.on_prefill_progress("macro", 100 * MS)
+        scheduler._retier(scheduler.requests["macro"], clock.now_ns())
+        self.assertEqual(scheduler.requests["macro"].tier, 3)
+        scheduler.on_prefill_progress("dynamic", 100 * MS, locked=True)
+        scheduler._retier(req, 400 * MS)
+        self.assertTrue(req.physically_late)
+
+    def test_p0_07_two_sources_give_due_pg4_a_slot_under_continuous_tier_one(self):
+        clock = test_scheduling.Clock()
+        config = JointSchedulingConfig(demote_min_service_blocks=4)
+        state = SimpleNamespace(config=config, token_bytes=1,
+                                ports={p: PortTelemetry(50, 8 * MIB) for p in ("A", "B", "D")})
+        scheduler = EdfKvScheduler(state, clock)
+        sent = []
+
+        def enqueue(key, port, demoted=False):
+            scheduler.register_request(SimpleNamespace(id=key, prompt_tokens=2 * MIB), ((port, "D", 50),),
+                                       0, clock.now_ns() + 5 * MS, demoted, handoff_ns=220 * MS)
+            block = KvTransfer(key, (0,), 0, 2 * MIB)
+            scheduler.enqueue_transfer(key, block, lambda tx, priority_group: sent.append((tx.request, priority_group)))
+            return block
+
+        high = [enqueue(f"urgent-{i}", "A") for i in range(4)]
+        enqueue("waiting", "B", demoted=True)
+        clock.advance(0)
+        self.assertEqual(sent, [(f"urgent-{i}", 2) for i in range(4)])
+        clock.time = MS
+        enqueue("urgent-refill", "A")
+        scheduler.on_transfer_complete(high[0].request, high[0], MS)
+        clock.advance(MS)
+        self.assertEqual(sent[-1], ("waiting", 4))
+        self.assertEqual(state.ports["D"].in_flight_bytes, 8 * MIB)
+
+    def test_p0_08_open_loop_excludes_live_pg4_and_keeps_only_own_forecast(self):
+        state, _, _, _ = self.shared_stack(config=JointSchedulingConfig(open_loop=True))
+        port_id, port = next(iter(state.ports.items()))
+        port.add_backlog(3, 2 * MIB)
+        port.add_backlog(1, 3 * MIB)
+        port.res_bw_bytes_per_ns = port.line_rate_bytes_per_ns / 2
+        self.assertEqual(state.port_signals()[port_id], (port.line_rate_bytes_per_ns, 0, 1.0))
+        state.forecast_backlog[port_id] = MIB
+        self.assertEqual(state.port_signals()[port_id], (port.line_rate_bytes_per_ns, MIB, 1.0))
+        self.assertEqual(state.effective_backlog(port_id), MIB)
+        self.assertEqual(state.pressure(port_id), 1.0)
+
+    def test_p1_02_work_conserving_externality_only_charges_first_shared_wave(self):
+        fixture = test_scheduling.PrefillChunkTests
+        config = EpBatchingConfig(prefill_tokens_per_rank=4096, prefill_chunk_tokens=1024)
+        predictor = AnalyticalPredictor(fixture.profile, fixture.layout, fixture.instances, fixture.model, config)
+        instance = fixture.instance.id
+        weight = 1 / (1000 * MS)
+        rank = PrefillRankState(0, 0, tokens=100, requests=1, ttft_weight=weight)
+        req = self.request("long", prompt=16384)
+        _, _, _, ext = predictor._predict_chunked_prefill(instance, req, 0, rank, (), weight, 0)
+        expected = predictor._prefill_wave_increment(instance, 100, 3996, 3996) * weight
+        self.assertGreater(expected, 0)
+        self.assertAlmostEqual(ext, expected)
+        slightly_shorter = replace(req, prompt_tokens=8192)
+        shorter_ext = predictor._predict_chunked_prefill(instance, slightly_shorter, 0, rank, (), weight, 0)[-1]
+        self.assertAlmostEqual(ext, shorter_ext)
+
+    def test_p1_05_failed_fast_path_scans_middle_hot_rank(self):
+        state, _, ps, d = self.shared_stack(ranks=3)
+        for rank, hashes in zip(ps[1:], ((1,), (1, 2)), strict=True):
+            self.seed(state, rank, hashes)
+        state.reconcile({}, {}, 0)
+        p_ports = {p: state.routes[p, d][0][0] for p in ps}
+        for p, q in zip(ps, (0, 10, 20), strict=True):
+            state.ports[p_ports[p]].q_urg_bytes = q
+        predictor = PredictorFixture()
+        seen = []
+
+        def prefill(current_state, rank, req, now, *, p_hit_tokens=0):
+            seen.append((rank.rank, p_hit_tokens))
+            ttft = (120, 50, 110)[rank.rank]
+            return 0, ttft, ttft, 0.0
+
+        predictor.predict_prefill = prefill
+        result = WindowJointBinder()._best(self.request("middle", hashes=(1, 2), budget=100), 0, state, predictor)
+        self.assertEqual((result.prefill, result.p_hit_tokens), (ps[1], 5))
+        self.assertEqual(seen, [(0, 0), (2, 10), (1, 5)])

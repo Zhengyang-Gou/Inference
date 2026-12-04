@@ -21,8 +21,6 @@ from inference_sim.metrics.runinfo import CommandRecord, build_meta, collect_env
 from inference_sim.metrics.source_manifest import build_source_manifest, hash_file, hash_files
 
 from cases import build_cases, build_prefix_smoke_cases, validate
-import test_prefix_cache
-import test_prefix_scheduling
 import test_scheduling
 
 
@@ -73,10 +71,7 @@ def run_case(item, run, build_dir):
 
 
 def unit_tests(run):
-    suite = unittest.TestSuite(
-        unittest.defaultTestLoader.loadTestsFromModule(module)
-        for module in (test_scheduling, test_prefix_cache, test_prefix_scheduling)
-    )
+    suite = unittest.defaultTestLoader.discover(str(SUITE), pattern="test_*.py")
     with (run / "logs/unit.log").open("w", encoding="utf-8") as stream:
         result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
     if samples := getattr(test_scheduling.MacroTests, "solver_latency", None):

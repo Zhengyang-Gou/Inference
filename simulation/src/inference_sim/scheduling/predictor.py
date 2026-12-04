@@ -195,10 +195,23 @@ class AnalyticalPredictor:
         waves = 1 + ceil(shared_tail / cap) + ceil(solo_tail / solo_cap)
         shared_ns = 0
         same_rank_weight = 0.0
+        same_rank_delay = 0
         if shared_per_wave:
             shared_tokens = min(older_tokens, waves * shared_per_wave)
             shared_ns = self._prefill_queue_ns(instance, shared_tokens, shared_per_wave, shared_step)
             same_rank_weight = work.ttft_weight * shared_tokens / (waves * shared_per_wave)
+            if self._prefill_work_conserving:
+                same_rank_delay = self._prefill_wave_increment(
+                    instance, shared_per_wave, shared_step, prefix + shared_step,
+                )
+                # Older work cannot be delayed by the candidate's solo tail.
+                overlap_tail = min(ceil(shared_tail / cap), (older_tokens - 1) // shared_per_wave)
+                if overlap_tail:
+                    typical = prefix + shared_step + ceil(shared_tail / 2)
+                    tail_tokens = min(cap, shared_tail)
+                    same_rank_delay += overlap_tail * self._prefill_wave_increment(
+                        instance, shared_per_wave, tail_tokens, max(typical, tail_tokens),
+                    )
 
         # Attention is paced by the slowest populated rank. Expert compute and
         # dispatch/combine also see the aggregate tokens across those ranks.
@@ -219,8 +232,34 @@ class AnalyticalPredictor:
             shared_ns += waves * (peer_tail + self.model.num_layers * max(0, peer_attention - local_attention))
 
         done = start + own_ns + shared_ns
-        ext = own_ns * (same_rank_weight + 0.5 * (group_weight - work.ttft_weight))
+        peer_weight = 0.5 * (group_weight - work.ttft_weight)
+        if self._prefill_work_conserving:
+            peer_delay = 0
+            if peer_loads:
+                # Price a marginal delay on a typical overlapping peer wave,
+                # whose lifetime is bounded by its own queued work.
+                peer_tokens = tuple(min(peer.tokens, wave_cap) for peer in peers if peer.tokens and peer.requests)
+                peak = max(peer_tokens)
+                overlap = min(waves, max(ceil(peer.tokens / wave_cap) for peer in peers if peer.tokens and peer.requests))
+                extra = self._layer_tail(instance, local + sum(peer_tokens), max(local, peak))
+                extra -= self._layer_tail(instance, sum(peer_tokens), peak)
+                extra += self.model.num_layers * max(
+                    0, local_attention - self._attention("prefill", self._queue_contexts(instance, peak)),
+                )
+                peer_delay = overlap * max(0, extra)
+            ext = same_rank_delay * work.ttft_weight + peer_delay * peer_weight
+        else:
+            ext = own_ns * (same_rank_weight + peer_weight)
         return start, done, done - req.arrival_ns, ext
+
+    def _prefill_wave_increment(self, instance, older_tokens, new_tokens, new_context):
+        older = self._queue_contexts(instance, older_tokens)
+        attention = self._attention("prefill", (*older, (new_tokens, new_context)))
+        attention -= self._attention("prefill", older)
+        total = older_tokens + new_tokens
+        tail = self._layer_tail(instance, total, total) - self._layer_tail(instance, older_tokens, older_tokens)
+        embedding = self.profile.aux_op_ns("embedding", total) - self.profile.aux_op_ns("embedding", older_tokens)
+        return max(0, self.model.num_layers * attention + tail + embedding)
 
     def _prefill_queue_ns(self, instance, tokens, wave_tokens, own_tokens=0):
         full, tail = divmod(tokens, wave_tokens)

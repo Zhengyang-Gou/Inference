@@ -395,7 +395,7 @@ class MicroTests(unittest.TestCase):
     def test_hysteresis_and_three_pg_values(self):
         self.register("x", 80*ms)
         request = self.micro.requests["x"]
-        for deadline, expected in ((50, 1), (70, 1), (85, 2), (60, 2), (55, 1), (-11, 3), (500, 3)):
+        for deadline, expected in ((50, 1), (70, 1), (85, 2), (60, 2), (55, 1), (-11, 3), (0, 3), (500, 2)):
             request.deadline_ns = deadline * ms
             self.micro._retier(request, 0)
             self.assertEqual(request.tier, expected)
@@ -442,11 +442,7 @@ class MicroTests(unittest.TestCase):
         self.clock.advance(50*ms)
         self.micro.on_transfer_complete("normal", sent, 50*ms)
         self.clock.advance(50*ms)
-        self.assertEqual(len(self.started), 2)
-        self.clock.time = 51*ms
-        self.micro.on_transfer_complete("normal", sent, 51*ms)
-        self.clock.advance(51*ms)
-        self.assertEqual(self.started[2][2], 4)
+        self.assertEqual([row[2] for row in self.started], [3, 3, 4])
 
     def test_edf_orders_by_absolute_deadline_and_does_not_demote(self):
         self.micro = EdfKvScheduler(self.state, self.clock)
@@ -569,7 +565,7 @@ class MacroTests(unittest.TestCase):
         port.q_urg_bytes, port.q_norm_bytes, port.q_dem_bytes = (100, 100, 100)
         self.assertEqual(self.shared.effective_backlog(p), 170)
         self.shared.config = replace(self.shared.config, open_loop=True)
-        self.assertEqual(self.shared.effective_backlog(p), 300)
+        self.assertEqual(self.shared.effective_backlog(p), 0)
         self.assertEqual(self.shared.effective_res_bw(p), port.line_rate_bytes_per_ns)
         port.q_urg_bytes = port.q_norm_bytes = port.q_dem_bytes = 0
         for slot in self.shared.decode_ranks.values():

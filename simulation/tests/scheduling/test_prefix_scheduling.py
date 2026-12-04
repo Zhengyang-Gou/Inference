@@ -199,11 +199,12 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual((selected.decode, selected.d_hit_tokens), (warm, 64))
         self.assertEqual(self.binder._price(self.req, selected.prefill, warm, 0,
                                             state, self.predictor).d_hit_tokens, 64)
-        # Forecast uses the observed full context but zero network or prompt bytes.
+        # The full hit adds no network bytes but protects the resident blocks.
         previous_bytes = state.decode_ranks[warm].physical_bytes
         _update(state, selected, 1, forecast=True)
         self.assertEqual(state.decode_ranks[warm].contexts, (64,))
-        self.assertEqual(state.decode_ranks[warm].physical_bytes, previous_bytes)
+        self.assertEqual(state.decode_ranks[warm].physical_bytes,
+                         previous_bytes + 64 * state.shard_token_bytes)
         self.assertEqual(state.forecast_backlog, {})
         _update(state, selected, -1, forecast=True)
         rank = state.decode_ranks[warm]

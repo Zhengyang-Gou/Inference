@@ -51,14 +51,29 @@ class LocalPrefixCache:
 
     def match_prefix(
         self, domain: str, prefix_hashes: tuple[int, ...], *, max_tokens: int,
+        evicted: Iterable[Key] = (),
     ) -> tuple[int, tuple[Key, ...]]:
         blocks = self.blocks.get(domain, {})
         matched = []
         for key in self._chain_keys(prefix_hashes, max_tokens):
-            if key not in blocks:
+            if key in evicted or key not in blocks:
                 break
             matched.append(key)
         return len(matched) * self.block_tokens, tuple(matched)
+
+    def reclaimable_pin_keys(self, domain: str, keys: Iterable[Key], *, already_projected=()) -> set[Key]:
+        """Find newly non-evictable keys, including ancestors of each pin."""
+        blocks = self.blocks.get(domain, {})
+        visited: set[Key] = set()
+        charged: set[Key] = set()
+        for key in keys:
+            while key is not None and key not in visited:
+                visited.add(key)
+                block = blocks[key]
+                if key not in already_projected and block.refcount == 0 and block.pinned_descendants == 0:
+                    charged.add(key)
+                key = block.parent
+        return charged
 
     def _change_descendant_pins(self, domain: str, parent: Key | None, change: int) -> None:
         # An idle ancestor can be reclaimed only after every descendant can be reclaimed.
@@ -108,13 +123,21 @@ class LocalPrefixCache:
         """Release the oldest idle leaves until the reservation fits, if possible."""
         return self._evict_for(domain, needed_bytes, protected=None)
 
+    def eviction_candidate(self, domain: str, *, protected=None, pinned=(), evicted=()) -> Key | None:
+        blocks = self.blocks.get(domain, {})
+        return next((
+            key for key in self.lru.get(domain, ())
+            if key != protected and key not in pinned and key not in evicted
+            and all(child in evicted for child in blocks[key].children)
+        ), None)
+
     def _evict_for(self, domain: str, needed_bytes: int, *, protected: Key | None) -> int:
         state = self.ledger.domain(domain)
         idle = self.lru[domain]
         blocks = self.blocks[domain]
         freed = 0
         while idle and state.free_bytes < needed_bytes:
-            key = next((key for key in idle if key != protected and not blocks[key].children), None)
+            key = self.eviction_candidate(domain, protected=protected)
             if key is None:
                 break
             del idle[key]
