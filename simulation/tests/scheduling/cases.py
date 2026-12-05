@@ -157,9 +157,14 @@ def build_prefix_smoke_cases(inputs):
         options = ("--binding-mode", mode, "--bandwidth-mode", "ep_priority")
         if mode == "dynamo_ep_aware":
             options += ("--dynamo-overlap-credit", "1.25", "--dynamo-overlap-decay", "0.5")
+        if mode == "sglang_cache_aware":
+            # The four short prompts share a 64-token prefix. Exercise the CLI
+            # override here and cover the production 1024-token floor in unit tests.
+            options += ("--sglang-cache-affinity-min-matched-tokens", "64")
         if mode == "min_ttft":
             options += ("--kv-gate-mode", "srpt", "--length-estimator", "oracle")
-            cases["ns3_min_ttft_srpt"] = Case(scenario, "ns3", (*options, *NS3_OPTIONS), 4, prefix_cache_mode="pd")
+        ns3_name = "ns3_min_ttft_srpt" if mode == "min_ttft" else f"ns3_{mode}"
+        cases[ns3_name] = Case(scenario, "ns3", (*options, *NS3_OPTIONS), 4, prefix_cache_mode="pd")
         cases[f"flowsim_{mode}"] = Case(scenario, "flowsim", options, 4, prefix_cache_mode="pd")
 
     mixed_dir = inputs / "prefill_mixed"
@@ -280,6 +285,9 @@ def validate(name, case, output, log, exit_code):
         if "--kv-gate-mode" in case.options:
             require(config["kv_gate_mode"] == "srpt" and scheduling["pg_bytes"].get("PG3", 0) > 0,
                     "expected SRPT to send layer-ready KV on PG3")
+        if config["binding_mode"] == "sglang_cache_aware":
+            require(config["sglang_cache_affinity_min_matched_tokens"] == 64,
+                    "SGLang CLI threshold was not applied")
         if config["binding_mode"] == "dynamo_ep_aware":
             require((config["dynamo_overlap_credit"], config["dynamo_overlap_decay"]) == (1.25, 0.5),
                     "Dynamo CLI settings were not applied")

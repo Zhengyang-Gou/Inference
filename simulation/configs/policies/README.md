@@ -10,69 +10,99 @@
 ## 论文路由基线
 
 Stage M 的 [6P2D 部署](../deployments/pd-6p2d-ep8-ep16-qwen3-235b.json)有六个 DP8+EP8
-Prefill 实例和一个跨节点的 DP16+EP16 Decode 实例。用 `binding.mode` 或 CLI 的 `--binding-mode`
-选择下述基线。每条请求先选 P，再从可达的 D rank 中选择目的端。两端都以
-`physical_bytes + (prompt_tokens − hit) × shard_token_bytes ≤ capacity_bytes` 检查容量，
-`physical_bytes` 已扣除可淘汰的闲置缓存。基线均使用 `dynamic_paged`，绑定时只计入 prompt KV。
-同一仿真时刻的后续请求可见前次准入投影。flowSim 和 ns-3 共用此绑定逻辑，`--prefix-cache-mode pd`
-启用两端 GPU 本地 LRU 前缀缓存。
+Prefill 实例和一个跨节点 DP16+EP16 Decode 实例。使用 `binding.mode` 或 `--binding-mode`
+选模式。即时基线先筛可行 Prefill rank，再从所选 P 可达的 Decode rank 中选择。
+两端硬准入检查 `physical_bytes + prompt 私有字节 + 新锁定缓存的增量 ≤ capacity_bytes`。
+`physical_bytes` 包含占用和预留，扣除可淘汰缓存。同刻的后续请求可见前一笔准入投影。
+三个上游路由和 `min_ttft` 使用 `dynamic_paged`，绑定时按 prompt 容量准入。
+flowSim 和 ns-3 共用路由实现。`--prefix-cache-mode pd` 启用两端 GPU 本地 LRU 前缀缓存。
 
-### llm-d P/D 默认权重 · `llm_d_default`
+### llm-d P/D · `llm_d_default`
 
-- P 分数为 `3.0 × (p_hit / prompt_tokens) + 2.0 × queue_score + 2.0 × kv_free_score`。
-  排队数满足 `prefill_active and not prefill_running`。在可行 P rank 中计算
-  `queue_score = 1 − (waiting − min_waiting) / (max_waiting − min_waiting)`，
-  排队数全相同时取 `1.0`。队列和 KV 项的总权重为 4，可以共同压过前缀项的最大分数 3。
-- D 分数为 `kv_free_score`。P、D 两侧的 `kv_free_score = 1.0 − physical_bytes / capacity_bytes`。
-  两侧均取最高分，等分时各自轮转。D 评分不含 host 或 Leaf 亲和性。
-- P 权重来自 llm-d 的 P/D Prefill 评分配置，rank 粒度沿用 Wide-EP 的 per-DP-rank 端点。
-  D 的单项评分针对本仿真的非阻塞 Leaf-Spine。[P/D Prefill 配置](https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.5/html/deploy_models_using_distributed_inference_with_llm-d/deploying-models-topology-selector_topology-selector)
-  · [llm-d Wide-EP 路由](https://github.com/llm-d/llm-d/blob/main/docs/architecture/disaggregation/wide-expert-parallelism.md)
+版本锚定为指南 `a2c4f1a` 与 Router `0a380e4`。
+
+- P 绑定时计入 `prompt_tokens − p_hit_tokens`，运行及续算 chunk 期间保留全量，首 token
+  （首响应字节的仿真映射）或终态时释放。同刻有新绑定时立即投影。
+- 前缀亲和先选块命中率 `≥0.8` 的候选；查找最多覆盖 131,072 token，查询尾部不足一块也计入
+  分母。存在命中候选和其他候选时，分别用组内最小在途未命中 token 除以 `33,821 token/s`
+  比较积压时间。若命中组比其他组慢 **严格超过 18 秒**，保留全体候选；否则只保留命中组。
+  没有命中候选时保留全体。命中来自 GPU 本地完整块，映射上游近似索引。此信号不估算 EP peer 的同步等待。
+- `token-load-scorer` 取最大 `1 − min(既有在途未命中 token + 新请求候选未命中 token, 4_194_304) / 4_194_304`。
+  新请求命中来自亲和查询的块范围。亲和查询可报全命中，实际执行仍可能重算最后一个 token，绑定后按实际计算量记账。
+- D 使用绑定至终态的活跃请求数。在候选内反向 min-max 归一化，全等为 `1.0`。
+  上游 scorer 按最大值归一化，并对零请求候选给 `1.0`。它是 D 唯一的 scorer，两种归一化选点及同分一致。
+- P/D 同分候选按 `(instance, rank)` 排序，使用完整候选池的独立计数器轮转。计数器随每次选点推进，
+  包括只有一个最高分候选时。
+
+[上游 P/D 配置](https://github.com/llm-d/llm-d/blob/a2c4f1a3b6ecf535387e6739f53e889a79453563/guides/pd-disaggregation/router/pd-disaggregation.values.yaml) · [亲和过滤](https://github.com/llm-d/llm-d-router/blob/0a380e4dcfd2e00ab6adeec90dcf0bc7b79384e4/pkg/epp/framework/plugins/scheduling/filter/prefixcacheaffinity/plugin.go) · [活跃请求 scorer](https://github.com/llm-d/llm-d-router/blob/0a380e4dcfd2e00ab6adeec90dcf0bc7b79384e4/pkg/epp/framework/plugins/scheduling/scorer/activerequest/active_request.go) · [picker](https://github.com/llm-d/llm-d-router/blob/0a380e4dcfd2e00ab6adeec90dcf0bc7b79384e4/pkg/epp/framework/plugins/scheduling/picker/maxscore/picker.go)
 
 ### NVIDIA Dynamo · `dynamo_ep_aware`
 
-- CLI 参数 `--dynamo-overlap-credit` 和 `--dynamo-overlap-decay` 接受有限非负浮点数，
-  默认分别为 `1.0` 和 `0.0`。最小化 P 成本，公式如下。
+版本口径为 NVIDIA Dynamo `v1.7.1` 发布线，公式与 picker 锚定到 `main 2ca07f6`。
+
+- P 从绑定至首 token 或终态，静态计入整个 `prompt − p_hit`。排序采用
+  `active = max(rank_active, EP 组均值)`。单个忙 rank 在 EP8 中只向七个空闲 peer 各传导
+  `1/8` 的负载，未建模最慢成员或组波次等待。
+- `P_page` 来自 workload 的 `prefix_block_tokens`（即使关闭缓存也保留此粒度），缺省为 16 token。
+  `D_page` 来自 Decode 动态分配页（16 token）。两者独立。
 
   ```text
-  min_active       = min(active[p] for p in feasible_prefill_ranks)
-  excess_blocks    = (active[p] − min_active) / page_tokens
-  effective_credit = credit / (1 + decay × excess_blocks)
-  P_cost           = max(0, active[p] + prompt_tokens − effective_credit × p_hit) / page_tokens
+  request_blocks   = max(1, ceil(prompt / P_page))
+  excess_blocks    = (active − min_active) / P_page
+  effective_credit = credit / (1 + decay × excess_blocks / request_blocks)
+  P_cost           = max(0, active + prompt − effective_credit × p_hit) / P_page
   ```
 
-- 每个 rank 的基础负载 `rank_active[p]` 为该 rank 已分配请求的未命中 prompt token 数（从派发计入，到 P 产生首 token 或请求终止时移除）。
-- `dynamo_ep_aware` 取 `active[p] = max(rank_active[p], sum(rank_active[r] for r in group_ranks) / len(group_ranks))`，
-  既感知同 EP 实例拥塞又不稀释本 rank 积压，保留本 rank 的命中 credit。
-  相同成本先选单 rank 活跃负载较小者，再由场景 seed 决定。
-- D 成本为 `active_decode_blocks[d] + (prompt_tokens − d_hit) // page_tokens`。
-  每条已绑定且未终止的请求以 `prompt_tokens // page_tokens` 贡献活跃块，P/D 页大小默认 16 token。
-  尾块和实际生成的输出 KV 由内存账本管理。D 等分使用场景 seed。
-- P 成本参照 Dynamo 的本地前缀重叠 credit 与衰减。本仿真的 decay 按超额活跃页计量。
-  v1.4.0 上游还把超额页数除以新请求的页数，调参时需使用相应口径。
-  [v1.4.0 负载评分](https://github.com/ai-dynamo/dynamo/blob/v1.4.0/lib/kv-router/src/scheduling/selector.rs)
-  · [v1.4.0 分离式路由](https://github.com/ai-dynamo/dynamo/blob/v1.4.0/lib/llm/src/kv_router/prefill_router/mod.rs)
+  `min_active` 取可行 Prefill rank。CLI `--dynamo-overlap-credit`、`--dynamo-overlap-decay`
+  分别默认 `1.0` 和 `0.0`。以本地 GPU 未命中量刻画 Prefill，不计多层或跨节点缓存 credit。
+- D 取最小 `已绑定活跃唯一完整块 + ceil(prompt / D_page) − 与活跃序列共享的完整块`。
+  绑定至终态跟踪完整块。同刻为新绑定增加引用，每次决策前从仍活跃的请求重建引用。
+  前缀哈希不足以确认共享时按私有块计。若 trace 哈希粒度比 D 页粗，只能确认被完整匹配哈希覆盖的页；
+  空闲 LRU 命中仍计入新增活跃块。候选 15、16、17、31 token 分别计 1、1、2、2 页，
+  绑定后分别追踪 0、1、1、1 个完整页。输出页不进入成本。
+- 上游普通 P/D 禁用 D 的 Prefill 评分、overlap credit 和 reuse 假设。本模式在该成本框架内
+  保留项目要求的**活跃共享块去重**，因此有共享前缀时可以与上游普通 P/D 作出不同选择。
+  P/D 同分均用场景 seed 随机选择。仿真从 P/D 绑定起预占 D，作为上游 D 派发前预占的映射。
 
-### Mooncake Conductor 风格 · `min_ttft`
+[上游负载模型](https://docs.nvidia.com/dynamo/dev/knowledge-base/modular-components/router/routing-concepts) · [评分](https://github.com/ai-dynamo/dynamo/blob/2ca07f6057ab3ad1a38023952a69be1ed47991c9/lib/router/scheduler/src/selector/reference.rs#L232-L304) · [D 候选尾块](https://github.com/ai-dynamo/dynamo/blob/2ca07f6057ab3ad1a38023952a69be1ed47991c9/lib/router/scheduler/src/types.rs#L556-L572) · [分离式 D 覆盖](https://github.com/ai-dynamo/dynamo/blob/2ca07f6057ab3ad1a38023952a69be1ed47991c9/lib/router/host/src/prefill_router/mod.rs#L687-L703)
 
-- P 对每个可行 rank 调用和 `window_joint` 相同的
-  `AnalyticalPredictor.predict_prefill(state, p, req, now_ns, p_hit_tokens=p_hit)`。
-  按 `(ttft, p_done, tokens + running_tokens, instance, rank)` 从小到大选择。
-- D 按 `(physical_bytes, len(contexts), instance, rank)` 从小到大选择。路由只看当前物理 KV、
-  P 的预测 TTFT 和逐请求准入投影。Handoff 诊断使用静态链路速率与零排队，路由不使用
-  `ΔExt_P`、窗口交换、网络拥塞预测或未来输出长度。
-  [Mooncake FAST ’25，Conductor 与 Local Cache-Aware 对照](https://www.usenix.org/conference/fast25/presentation/qin)
+### SGLang Router · `sglang_cache_aware`
 
-### SGLang 双阈值缓存路由 · `sglang_cache_aware`
+版本口径为 `sgl-router v0.1.0`，源码锚定到 `main fd42f76` 的
+`--chat-routing reorg --policy cache_aware --affinity-mode balanced`，D 使用 `power_of_two`。
 
-- `load[p]` 计入等待和运行中的 Prefill 请求。对可行 P rank，若
-  `max_load − min_load > 32` 且 `(min_load == 0 or max_load > 1.5 × min_load)`，选最小负载。
-- 负载均衡且存在 `p_hit / prompt_tokens > 0.5` 时，取最高命中比例，再比较负载。
-  其余情况取最小负载。所有剩余等分按 P 侧轮转。
-- D 先最小化 `len(contexts)`，再最小化 `physical_bytes`，仍相等则轮转。
-- 双阈值来自 SGLang Gateway。本仿真按完整 prompt 的缓存哈希链匹配 GPU 本地前缀，
-  低命中时回退至最短队列。v0.5.9 的近似树路由在低命中时比较树大小。
-  [SGLang v0.5.9 cache_aware.rs](https://github.com/sgl-project/sglang/blob/v0.5.9/sgl-model-gateway/src/policies/cache_aware.rs)
+- P 以 GPU 本地 token/block 命中筛选亲和候选。默认匹配 `≥1024` token，可用
+  `--sglang-cache-affinity-min-matched-tokens` 调整，或用
+  `--sglang-cache-affinity-min-match-ratio` 加入 `≥` 的比例门槛，默认无比例限制。
+  筛选用执行重算最后一 token 前的缓存命中量。命中候选依次按本请求未命中 token、
+  Prefill 压力、`(instance, rank)` 升序排序。
+- Prefill 压力采用 `排队未命中 token + 当前运行 chunk 的未完成 token`，以 chunk 完成事件
+  扣减，首 token 或终态时释放。从亲和首选之外的合格候选抽取至多两个，按现有 Prefill 压力
+  取低者为备选，同分取样本内先出现者。若无匹配，直接用备选。比较时分别给首选和备选加上
+  本请求的未命中 token，仅当首选**严格超过**备选的 2 倍且差值**严格超过** 1024 token 才切换。
+  P 压力采用 rank 快照，未加入同步组等待、外部索引、queue-time feed 或上游其他 admission 信号。
+- D 从有容量且所选 P 可达的 rank 中无放回抽两个，只有一个时直接选。依次比较等待进入
+  Decode 的已绑定请求数、已进入 `DECODING` 的活跃序列数、`physical_bytes / capacity_bytes`、
+  `physical_bytes`。已绑定但尚未进入首次 Decode 波次的请求（包括 KV 交接中及 `DECODE_READY`）
+  计为等待。已开始 Decode 的序列在步间仍计为运行中，终态释放。完全同分取样本内先出现者。
+  P/D 的抽样均使用场景 seed。
+
+[现行架构](https://github.com/sgl-project/sglang/blob/fd42f76c3dddea5387e58e8045846c8fd6304980/sgl-router/ARCHITECTURE.md) · [缓存排序与回退](https://github.com/sgl-project/sglang/blob/fd42f76c3dddea5387e58e8045846c8fd6304980/sgl-router/src/policies_reorg/cache_aware.rs) · [balanced 比较](https://github.com/sgl-project/sglang/blob/fd42f76c3dddea5387e58e8045846c8fd6304980/sgl-router/src/policies_reorg/affinity.rs#L44-L68) · [Decode 负载比较](https://github.com/sgl-project/sglang/blob/fd42f76c3dddea5387e58e8045846c8fd6304980/sgl-router/src/state/load_monitor/engine_ranking.rs#L85-L100)
+
+### 本地最小预测 TTFT · `min_ttft`
+
+P 对每个可行 rank 调用和 `window_joint` 相同的 `AnalyticalPredictor.predict_prefill`，按
+`(ttft, p_done, tokens + running_tokens, instance, rank)` 选择。D 按
+`(physical_bytes, len(contexts), instance, rank)` 选择。Handoff 诊断使用静态链路速率与零排队。
+该对照采用 Mooncake 的缓存感知最小 TTFT 思路，并使用本项目的 EP 预测和 Decode 排序。
+[Mooncake FAST ’25](https://www.usenix.org/conference/fast25/presentation/qin)
+
+### 本地最小负载 · `least_loaded`
+
+P 依次比较 EP 组排队与运行中 token 总和、rank 的同口径 token 数、rank 请求数、实例名和 rank。
+D 依次比较 `effective_bytes`、实例名和 rank。在默认动态页与滚动预测下，
+`effective_bytes` 含预计尚未分配的 Decode 增长。硬准入仍按 prompt 物理容量。
+本地缓存用于准入、预测以及准入后的投影。
 
 ## 逐层 KV 门控
 

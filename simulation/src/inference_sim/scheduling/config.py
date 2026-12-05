@@ -53,6 +53,8 @@ class JointSchedulingConfig:
     steady_end_ns: int = 45_000_000_000
     dynamo_overlap_credit: float = 1.0
     dynamo_overlap_decay: float = 0.0
+    sglang_cache_affinity_min_matched_tokens: int = 1024
+    sglang_cache_affinity_min_match_ratio: float | None = None
 
     @staticmethod
     def inflight_cap_bytes(line_rate_bytes_per_ns: float) -> int:

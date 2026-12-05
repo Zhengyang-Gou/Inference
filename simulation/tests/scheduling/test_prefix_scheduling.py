@@ -217,92 +217,125 @@ class SchedulingTests(unittest.TestCase):
         choice, = LeastLoadedBinder().bind_window(0, [self.req], self.shared, self.predictor).admitted
         self.assertEqual((choice.prefill, choice.p_hit_tokens, choice.d_hit_tokens), (self.ps[0], 0, 16))
 
-    def paper(self, mode, **kwargs):
-        return PaperBaselineBinder(mode, self.shared, page_tokens=16, seed=29, **kwargs)
+    def paper(self, mode, *, prefill_page_tokens=16, decode_page_tokens=16, seed=29, **config):
+        state = SimpleNamespace(config=replace(self.shared.config, **config))
+        return PaperBaselineBinder(mode, state, prefill_page_tokens=prefill_page_tokens,
+                                   decode_page_tokens=decode_page_tokens, seed=seed)
 
     def add_second_prefill_group(self):
         self.shared.prefill["prefill1"] = self.other_ps
         self.shared.reconcile({}, {}, 0)
 
-    def test_llm_d_default_combines_waiting_and_kv_pressure_to_spill_a_near_full_hit(self):
-        warm = self.ps[3]
-        self.seed(warm, self.req.prefix_hashes)
+    def test_llm_d_affinity_and_token_load_score(self):
+        warm, cold = self.ps[:2]
+        req = replace(self.req, prompt_tokens=80, prefix_hashes=(1, 2, 3, 4, 5))
+        self.seed(warm, req.prefix_hashes[:4])
         binder = self.paper("llm_d_default")
-        binder.track_load(warm, self.ds[0], 64, prefill_running=True)
-        binder.track_load(warm, self.ds[0], 64, prefill_active=False)
-        self.assertEqual(binder._prefill_load[warm], 0)
-        rank = self.shared.prefill_ranks[warm]
-        rank.physical_bytes = 3 * rank.capacity_bytes // 4
-        self.assertEqual(binder._select_pair(self.req, self.shared)[0], warm)
-        # The previous admission contributes one waiter. Its normalized queue
-        # and memory penalties together outweigh the 63/64 cache hit.
-        self.assertIn(binder._select_pair(self.req, self.shared)[0], set(self.ps) - {warm})
+        hits = {warm: 64, cold: 0}
+        backlog_limit = 33_821 * 18
+        binder.track_load(warm, self.ds[0], replace(req, prompt_tokens=backlog_limit))
+        # 4/5 blocks qualifies, and exactly 18 seconds retains affinity.
+        self.assertEqual(binder._llm_d_prefill_pool(req.prompt_tokens, hits), (warm,))
+        self.assertEqual(binder._pick_prefill(req, self.shared, hits, 0, None), warm)
+        binder.track_load(warm, self.ds[0], replace(req, prompt_tokens=1))
+        self.assertEqual(binder._llm_d_prefill_pool(req.prompt_tokens, hits), tuple(hits))
+        self.assertEqual(binder._pick_prefill(req, self.shared, hits, 0, None), cold)
+        self.assertEqual(binder._llm_d_prefill_pool(req.prompt_tokens, {warm: 48, cold: 0}), tuple(hits))
+        self.assertEqual(binder._llm_d_prefill_pool(req.prompt_tokens + 1, hits), tuple(hits))
+        self.assertEqual(binder._llm_d_token_score(0), 1)
+        self.assertEqual(binder._llm_d_token_score(2_097_152), 0.5)
+        self.assertEqual(binder._llm_d_token_score(4_194_304), 0)
+        self.assertEqual(binder._llm_d_token_score(8_388_608), 0)
+        binder.clear_load()
+        binder.track_load(warm, self.ds[0], replace(req, prompt_tokens=48))
+        # With no affinity, new-request misses can reverse the existing-load order.
+        self.assertEqual(binder._pick_prefill(req, self.shared, {warm: 32, cold: 0}, 0, None), cold)
+        binder.clear_load()
+        binder.track_load(warm, self.ds[0], replace(req, prompt_tokens=16))
+        self.assertEqual(binder._pick_prefill(req, self.shared, {warm: 32, cold: 0}, 0, None), warm)
 
-    def test_llm_d_default_decode_chooses_free_kv_over_same_leaf(self):
-        warm = self.ps[3]
-        d0 = self.ds[0]
-        local_host = self.layout.rank_of_gpu(d0.gpus[0]).node
-        d1 = next(d for d in self.all_ds if self.layout.rank_of_gpu(d.gpus[0]).node != local_host)
-        self.shared.decode = (d0, d1)
-        self.shared.reconcile({}, {}, 0)
-        self.seed(warm, self.req.prefix_hashes)
-        d0_state = self.shared.decode_ranks[d0]
-        d0_state.physical_bytes = d0_state.capacity_bytes // 10
-        new = self.paper("llm_d_default")
-        self.assertEqual(new._select_pair(self.req, self.shared), (warm, d1))
-        d0_state.physical_bytes = 0
-        self.assertEqual(new._select_pair(self.req, self.shared), (warm, d1))
-        self.assertEqual(new._select_pair(self.req, self.shared), (warm, d0))
+    def test_llm_d_decode_counts_same_tick_admissions_instead_of_free_kv(self):
+        d0, d1 = self.ds
+        state = self.shared
+        state.decode_ranks[d0].contexts = (16,)
+        rank = state.decode_ranks[d1]
+        rank.physical_bytes = rank.capacity_bytes // 2
+        first, second = self.paper("llm_d_default").bind_window(
+            0, [self.req, replace(self.req, id="second")], state, self.predictor,
+        ).admitted
+        self.assertEqual((first.decode, second.decode), (d1, d1))
+        self.assertEqual(rank.active_requests, 2)
 
-    def test_dynamo_prices_and_tracks_missed_prefill_tokens_and_decode_blocks(self):
-        warm_p, warm_d = self.ps[3], self.ds[1]
-        self.seed(warm_p, self.req.prefix_hashes)
-        self.seed(warm_d, self.req.prefix_hashes[:3])
+    def test_llm_d_ties_sort_endpoints_and_rotate_per_candidate_pool(self):
+        p0, p1, p2 = self.ps[:3]
+        binder = self.paper("llm_d_default")
+        # Even a unique winner advances the counter of the full pool.
+        self.assertEqual(binder._llm_d_pick((p2, p1, p0), lambda p: p == p2), p2)
+        self.assertEqual(binder._llm_d_pick((p2, p0), lambda p: 0), p0)
+        self.assertEqual(binder._llm_d_pick((p2, p1, p0), lambda p: p != p2), p1)
+        self.assertEqual(binder._llm_d_pick((p0, p2), lambda p: 0), p2)
+
+    def test_dynamo_normalizes_decay_by_request_blocks_and_uses_prefill_width(self):
+        binder = self.paper("dynamo_ep_aware", dynamo_overlap_decay=1.0, decode_page_tokens=32)
+        self.assertAlmostEqual(binder._dynamo_cost(64, 48, 32, 0), (32 + 64 - (2 / 3) * 48) / 16)
+        # A partial fourth block still belongs in the normalization denominator.
+        self.assertAlmostEqual(binder._dynamo_cost(63, 48, 32, 0), (32 + 63 - (2 / 3) * 48) / 16)
+        other = self.paper("dynamo_ep_aware", prefill_page_tokens=32, decode_page_tokens=16)
+        self.assertEqual(other._dynamo_cost(64, 16, 0, 0), 1.5)
+        self.assertEqual(len(other._dynamo_prompt_blocks(self.req)), 4)
+        self.assertEqual(len(binder._dynamo_prompt_blocks(self.req)), 2)
+        default = self.paper("dynamo_ep_aware")
+        self.assertEqual(default._dynamo_cost(64, 63, 2**53 + 5, 0), (2**53 + 6) / 16)
+        high_credit = self.paper("dynamo_ep_aware", dynamo_overlap_credit=4.0)
+        self.assertEqual(high_credit._dynamo_cost(64, 48, 32, 0), 0)
+
+    def test_dynamo_decode_tracks_complete_blocks_and_candidate_tail(self):
+        p, d = self.ps[0], self.ds[0]
+        for prompt, projected, complete in ((15, 1, 0), (16, 1, 1), (17, 2, 1), (31, 2, 1)):
+            with self.subTest(prompt=prompt):
+                binder = self.paper("dynamo_ep_aware")
+                req = replace(self.req, prompt_tokens=prompt, prefix_hashes=())
+                self.assertEqual(binder._dynamo_decode_cost(req, d, ()), projected)
+                binder.track_load(p, d, req)
+                self.assertEqual(binder._decode_private_blocks[d], complete)
+                self.assertEqual(binder._dynamo_decode_cost(req, d, ()), complete + projected)
+
+    def test_dynamo_decode_projects_active_sharing_but_not_idle_cache(self):
+        p, (d0, d1) = self.ps[0], self.ds
         binder = self.paper("dynamo_ep_aware")
-        binder.track_load(warm_p, warm_d, 16)
-        pick, = binder.bind_window(0, [self.req], self.shared, self.predictor).admitted
-        self.assertEqual((pick.prefill, pick.p_hit_tokens), (warm_p, 63))
-        self.assertEqual((pick.decode, pick.d_hit_tokens), (warm_d, 48))
-        # Active Decode load tracks full prompt blocks (1 prior + 4 active = 5)
-        # so cached requests cannot pile endlessly onto one D rank as zero load.
-        self.assertEqual((binder._prefill_load[warm_p], binder._decode_blocks[warm_d]), (17, 5))
-        # A subsequent identical request now sees warm_d cost 5+1=6 > cold ds[0] cost 0+4=4.
-        second, = binder.bind_window(0, [replace(self.req, id="r2")], self.shared, self.predictor).admitted
-        self.assertEqual(second.decode, self.ds[0])
+        self.seed(d1, self.req.prefix_hashes)
+        self.assertEqual(self.shared.decode_hit_tokens(d1, self.req.prefix_hashes, 64), 64)
+        blocks = binder._dynamo_prompt_blocks(self.req)
+        self.assertEqual([binder._dynamo_decode_cost(self.req, d, blocks) for d in self.ds], [4, 4])
+        # Two requests with the same prompt can share all actively tracked pages.
+        binder.track_load(p, d1, self.req)
+        binder.track_load(p, d1, replace(self.req, id="second"))
+        self.assertEqual(list(binder._decode_block_refs[d1].values()), [2] * 4)
+        self.assertEqual(binder._dynamo_decode_cost(self.req, d1, blocks), 4)
+        cold = replace(self.req, prefix_hashes=(10, 2, 3, 4))
+        self.assertEqual(binder._dynamo_decode_cost(cold, d1, binder._dynamo_prompt_blocks(cold)), 8)
+        self.assertEqual(binder._dynamo_decode_cost(cold, d0, binder._dynamo_prompt_blocks(cold)), 4)
 
-    def test_dynamo_credit_and_decay_keep_exact_default_cost_and_change_selection(self):
-        cold, warm = self.ps[0], self.ps[3]
-        self.seed(warm, self.req.prefix_hashes[:3])
-        for credit, decay, expected in ((1.0, 0.0, warm), (0.0, 0.0, cold),
-                                         (1.0, 1.0, cold), (4.0, 0.0, warm)):
-            with self.subTest(credit=credit, decay=decay):
-                binder = self.paper("dynamo_ep_aware", dynamo_overlap_credit=credit, dynamo_overlap_decay=decay)
-                binder.track_load(warm, self.ds[0], 32)
-                if credit == 1.0 and decay == 0.0:
-                    for active, hit in ((0, 0), (32, 48), (473, 63), (2**53 + 5, 63)):
-                        self.assertEqual(binder._dynamo_cost(64, hit, active, 0),
-                                         (active + (64 - hit)) / 16)
-                elif credit == 4.0:
-                    self.assertEqual(binder._dynamo_cost(64, 48, 32, 0), 0.0)
-                picked, _ = binder._select_pair(self.req, self.shared)
-                if expected == warm:
-                    self.assertEqual(picked, warm)
-                else:
-                    self.assertNotEqual(picked, warm)
-
-    def test_dynamo_ep_aware_avoids_hot_group_and_breaks_group_ties_by_rank_load(self):
+    def test_dynamo_ep_aware_avoids_hot_group_and_randomizes_equal_costs(self):
         self.add_second_prefill_group()
         warm, cold = self.ps[3], self.other_ps[3]
         self.seed(warm, self.req.prefix_hashes)
-        group_binder = self.paper("dynamo_ep_aware")
+        binder = self.paper("dynamo_ep_aware")
         for p in (*self.ps, *self.other_ps):
             if p != warm and p != cold:
-                group_binder.track_load(p, self.ds[0], 128 if p in self.ps else 16)
-        self.assertEqual(group_binder._select_pair(self.req, self.shared)[0], cold)
-        # Do not dilute a single hot rank's own backlog by averaging over idle siblings.
+                binder.track_load(p, self.ds[0], replace(self.req, prompt_tokens=128 if p in self.ps else 16))
+        self.assertEqual(binder._select_pair(self.req, self.shared)[0], cold)
         hot_binder = self.paper("dynamo_ep_aware")
-        hot_binder.track_load(warm, self.ds[0], 128)
+        hot_binder.track_load(warm, self.ds[0], replace(self.req, prompt_tokens=128))
         self.assertNotEqual(hot_binder._select_pair(self.req, self.shared)[0], warm)
+
+        binder = self.paper("dynamo_ep_aware")
+        p0, p1 = self.ps[:2]
+        binder.track_load(p0, self.ds[0], replace(self.req, prompt_tokens=len(self.ps)))
+        with patch.object(binder._rng, "choice", return_value=p0) as choose:
+            hits = {p0: len(self.ps) - 1, p1: 0}
+            self.assertEqual(binder._pick_prefill(self.req, self.shared, hits, 0, None), p0)
+            choose.assert_called_once_with([p0, p1])
 
     def test_min_ttft_uses_ep_predictor_and_physical_decode_load(self):
         self.add_second_prefill_group()
@@ -322,30 +355,83 @@ class SchedulingTests(unittest.TestCase):
         self.assertTrue(all(call.args[3] == now for call in estimate.call_args_list))
         self.assertIn(63, [call.kwargs["p_hit_tokens"] for call in estimate.call_args_list])
 
-    def test_sglang_cache_aware_uses_both_strict_balance_thresholds(self):
-        p0, warm = self.ps[:2]
+    def test_sglang_prefill_threshold_pressure_and_worker_id(self):
+        p0, p1, p2 = self.ps[:3]
         state = self.shared
-        self.seed(warm, self.req.prefix_hashes)
-        for low, high, expected in ((0, 32, warm), (0, 33, p0), (70, 105, warm), (70, 106, p0)):
-            with self.subTest(low=low, high=high):
-                for rank in state.prefill_ranks.values():
-                    rank.requests = high
-                state.prefill_ranks[p0].requests = low
-                self.assertEqual(self.paper("sglang_cache_aware")._select_pair(self.req, state)[0], expected)
-        # Exactly 50% is below the strict admission threshold for cache preference.
-        state.prefill_ranks[p0].requests = 100
-        req = replace(self.req, prompt_tokens=128)
-        self.assertEqual(self.paper("sglang_cache_aware")._select_pair(req, state)[0], p0)
+        req = replace(self.req, prompt_tokens=2048)
+        binder = self.paper("sglang_cache_aware")
+        self.assertEqual(binder._sglang_prefill(req, state, {p0: 0, p1: 1024}), p1)
+        with patch.object(binder._rng, "sample", return_value=[p0, p2]) as sample:
+            self.assertEqual(binder._sglang_prefill(req, state, {p0: 0, p1: 1023, p2: 0}), p0)
+            sample.assert_called_once_with([p0, p1, p2], 2)
+        state.prefill_ranks[p1].running_tokens = 1
+        self.assertEqual(binder._sglang_prefill(req, state, {p1: 1024, p0: 1024}), p0)
+        self.assertEqual(binder._sglang_prefill(req, state, {p0: 1024, p1: 1040}), p1)
+        state.prefill_ranks[p1].running_tokens = 0
+        self.assertEqual(binder._sglang_prefill(req, state, {p1: 1024, p0: 1024}), p0)
 
-    def test_sglang_decode_prioritizes_request_count_then_kv_bytes(self):
-        d0, d1 = self.ds
-        ranks = self.shared.decode_ranks
+        ratio = self.paper("sglang_cache_aware", sglang_cache_affinity_min_match_ratio=0.5)
+        self.assertEqual(ratio._sglang_prefill(req, state, {p0: 0, p1: 1024}), p1)
+        hashes = tuple(range(64))
+        self.seed(p1, hashes)
+        full_hit = replace(req, prompt_tokens=1024, prefix_hashes=hashes)
+        self.assertEqual(state.prefill_hit_tokens(p1, hashes, full_hit.prompt_tokens), 1023)
+        self.assertEqual(binder._sglang_prefill(full_hit, state, {p0: 0, p1: 1023}), p1)
+
+    def test_sglang_balanced_compares_projected_work_with_strict_gap_and_factor(self):
+        owner, other = self.ps[:2]
+        state = self.shared
+        req = replace(self.req, prompt_tokens=1024)
+        hits = {owner: 1024, other: 0}
+        binder = self.paper("sglang_cache_aware")
+        for backlog, other_wait, expected in (
+            (2048, 0, owner),     # Exactly 1024 tokens of gap and exactly 2x.
+            (2049, 0, other),
+            (4096, 1024, owner),  # Gap exceeds 1024, but exactly 2x.
+            (4097, 1024, other),
+        ):
+            with self.subTest(backlog=backlog, other_wait=other_wait):
+                state.prefill_ranks[owner].tokens = backlog // 2
+                state.prefill_ranks[owner].running_tokens = backlog - backlog // 2
+                state.prefill_ranks[other].tokens = other_wait
+                self.assertEqual(binder._sglang_prefill(req, state, hits), expected)
+
+    def test_sglang_decode_power_of_two_orders_waiting_running_and_kv(self):
+        d0, d1, d2 = self.all_ds[:3]
+        state = self.shared
+        state.decode = (d0, d1, d2)
+        state.reconcile({}, {}, 0)
+        binder = self.paper("sglang_cache_aware")
+        ranks = state.decode_ranks
+        p = self.ps[0]
         ranks[d0].contexts = (64,)
-        ranks[d1].physical_bytes = 128
-        self.assertEqual(self.paper("sglang_cache_aware")._select_pair(self.req, self.shared)[1], d1)
-        ranks[d1].contexts = (64,)
-        self.assertEqual(self.paper("sglang_cache_aware")._select_pair(self.req, self.shared)[1], d0)
-
+        ranks[d1].contexts = (64, 64)
+        binder.track_load(p, d1, self.req, decode_running=True)
+        binder.track_load(p, d1, self.req, decode_running=True)
+        with patch.object(binder._rng, "sample", return_value=[d0, d1]) as sample:
+            self.assertEqual(binder._pick_decode(self.req, state, [d0, d1, d2]), d1)
+            sample.assert_called_once_with([d0, d1, d2], 2)
+        # The unused d2 remains the global minimum. The sample alone decides.
+        ranks[d0].contexts = ()
+        with patch.object(binder._rng, "sample", return_value=[d1, d0]):
+            self.assertEqual(binder._pick_decode(self.req, state, [d0, d1, d2]), d0)
+        ranks[d1].contexts = ()
+        binder.clear_load()
+        ranks[d0].physical_bytes = 10
+        ranks[d1].physical_bytes = 20
+        ranks[d0].capacity_bytes = 20
+        ranks[d1].capacity_bytes = 100
+        self.assertEqual(binder._pick_decode(self.req, state, [d0, d1]), d1)
+        ranks[d0].physical_bytes = ranks[d1].physical_bytes = 0
+        with patch.object(binder._rng, "sample", return_value=[d1, d0]):
+            self.assertEqual(binder._pick_decode(self.req, state, [d0, d1]), d1)
+        self.assertEqual(binder._pick_decode(self.req, state, [d2]), d2)
+        first = self.paper("sglang_cache_aware")
+        second = self.paper("sglang_cache_aware")
+        pool = [d0, d1, d2]
+        picks = [first._pick_decode(self.req, state, pool) for _ in range(12)]
+        self.assertGreater(len(set(picks)), 1)
+        self.assertEqual(picks, [second._pick_decode(self.req, state, pool) for _ in range(12)])
 
 
 class MicroCacheTests(unittest.TestCase):

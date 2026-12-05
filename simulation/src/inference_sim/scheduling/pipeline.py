@@ -25,18 +25,20 @@ class JointScheduledPipeline(FixedBindingPipeline):
     paper_baseline: PaperBaselineBinder | None = None
 
     def __init__(self, *, scheduling, predictor, slos, gate_mode="ready", ep_priority=False,
-                 routing_seed=0, **kwargs):
+                 routing_seed=0, prefix_block_tokens=None, **kwargs):
         super().__init__(oracle_output_length=scheduling.length_estimator == "oracle", **kwargs)
         self.scheduling = scheduling
         self.predictor = predictor
         self.slos = slos
         self.shared = SharedSchedulerState(self.layout, self.runtimes, self.geometry, scheduling)
         if self.fixed_binding_label in PAPER_BASELINE_BINDING_MODES:
+            # Workload hashes use the Prefill cache block width, independently of
+            # the Decode allocator's page width. Retain that metadata in cache-off runs.
+            prefill_cache = getattr(self.prefill, "prefix_cache", None)
+            prefill_page_tokens = prefix_block_tokens or (prefill_cache.block_tokens if prefill_cache else 16)
             self.paper_baseline = PaperBaselineBinder(
-                self.fixed_binding_label, self.shared, page_tokens=self.decode_page_tokens,
-                seed=routing_seed,
-                dynamo_overlap_credit=scheduling.dynamo_overlap_credit,
-                dynamo_overlap_decay=scheduling.dynamo_overlap_decay,
+                self.fixed_binding_label, self.shared, seed=routing_seed,
+                prefill_page_tokens=prefill_page_tokens, decode_page_tokens=self.decode_page_tokens,
             )
         self.macro = self.paper_baseline
         if self.fixed_binding_label == "least_loaded":
@@ -144,9 +146,9 @@ class JointScheduledPipeline(FixedBindingPipeline):
             prefill_active = record_id in self._prefill_remaining
             if paper is not None:
                 paper.track_load(
-                    decision.prefill, decision.decode, record.prompt_tokens,
-                    prefill_active=prefill_active, prefill_running=record_id in self._running_prefill,
-                    p_hit_tokens=record.p_hit_tokens,
+                    decision.prefill, decision.decode, decision.request,
+                    prefill_active=prefill_active, p_hit_tokens=record.p_hit_tokens,
+                    decode_running=record.state is RequestState.DECODING,
                 )
             if prefill_active:
                 tokens, count, until, running, weight = prefill.get(decision.prefill, (0, 0, 0, 0, 0.0))

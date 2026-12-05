@@ -94,6 +94,13 @@ def _non_negative_float(value: str) -> float:
     return number
 
 
+def _unit_interval(value: str) -> float:
+    number = float(value)
+    if not 0 <= number <= 1:
+        raise argparse.ArgumentTypeError("expected a number between 0 and 1")
+    return number
+
+
 def _positive_int(value: str) -> int:
     number = int(value)
     if number <= 0:
@@ -193,6 +200,8 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         length_estimator=length_estimator,
         dynamo_overlap_credit=getattr(args, "dynamo_overlap_credit", 1.0),
         dynamo_overlap_decay=getattr(args, "dynamo_overlap_decay", 0.0),
+        sglang_cache_affinity_min_matched_tokens=getattr(args, "sglang_cache_affinity_min_matched_tokens", 1024),
+        sglang_cache_affinity_min_match_ratio=getattr(args, "sglang_cache_affinity_min_match_ratio", None),
         open_loop=getattr(args, "open_loop", False),
         local_search_rounds=0 if getattr(args, "no_swap", False) else 2,
         endpoint_gate=not getattr(args, "no_endpoint_gate", False),
@@ -347,6 +356,7 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
                               gate_mode=policy.kv_gate_mode, ep_priority=bandwidth_policy.mode == "ep_priority")
     if policy.binding_mode in PAPER_BASELINE_BINDING_MODES:
         scheduling_options["routing_seed"] = bundle.scenario.seed
+        scheduling_options["prefix_block_tokens"] = workload.prefix_block_tokens
     pipeline_options = scheduling_options if scheduling_enabled else {"oracle_output_length": length_estimator == "oracle"}
     pipeline = pipeline_class(
         **pipeline_options,
@@ -475,6 +485,9 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     if policy.binding_mode not in DYNAMO_BINDING_MODES:
         scheduling_snapshot.pop("dynamo_overlap_credit")
         scheduling_snapshot.pop("dynamo_overlap_decay")
+    if policy.binding_mode != "sglang_cache_aware":
+        scheduling_snapshot.pop("sglang_cache_affinity_min_matched_tokens")
+        scheduling_snapshot.pop("sglang_cache_affinity_min_match_ratio")
     write_json(
         run_dir / "config_snapshot.json",
         {
@@ -670,7 +683,11 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--dynamo-overlap-credit", type=_non_negative_float, default=1.0,
                             help="Dynamo Prefill credit per locally cached token (default: %(default)s)")
     run_parser.add_argument("--dynamo-overlap-decay", type=_non_negative_float, default=0.0,
-                            help="Dynamo Prefill credit decay per excess active block (default: %(default)s)")
+                            help="Dynamo Prefill credit decay per excess block normalized by request blocks")
+    run_parser.add_argument("--sglang-cache-affinity-min-matched-tokens", type=_positive_int, default=1024,
+                            help="SGLang reorg minimum matched tokens (default: %(default)s)")
+    run_parser.add_argument("--sglang-cache-affinity-min-match-ratio", type=_unit_interval,
+                            help="SGLang reorg optional minimum matched fraction in [0, 1]")
     run_parser.add_argument("--kv-block-bytes", type=_positive_int)
     run_parser.add_argument("--window-ms", type=_positive_float)
     run_parser.add_argument("--slo-ttft-mode", choices=("fixed", "prompt_aware"))

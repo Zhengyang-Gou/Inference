@@ -14,6 +14,16 @@ from .catalog import KvGeometry
 Key = bytes
 
 
+def iter_prefix_chain_keys(
+    prefix_hashes: tuple[int, ...], block_tokens: int, max_tokens: int,
+) -> Iterator[Key]:
+    parent = bytes(16)
+    for block_hash in islice(prefix_hashes, max(0, max_tokens) // block_tokens):
+        encoded = block_hash.to_bytes(max(1, (block_hash.bit_length() + 7) // 8), "big")
+        parent = blake2b(parent + encoded, digest_size=16).digest()
+        yield parent
+
+
 @dataclass
 class CachedBlock:
     reservation_id: str
@@ -39,15 +49,8 @@ class LocalPrefixCache:
         self.evicted_bytes = 0
         self.insertions = 0
 
-    def _chain_keys(self, prefix_hashes: tuple[int, ...], max_tokens: int) -> Iterator[Key]:
-        parent = bytes(16)
-        for block_hash in islice(prefix_hashes, max(0, max_tokens) // self.block_tokens):
-            encoded = block_hash.to_bytes(max(1, (block_hash.bit_length() + 7) // 8), "big")
-            parent = blake2b(parent + encoded, digest_size=16).digest()
-            yield parent
-
     def chain_keys(self, prefix_hashes: tuple[int, ...], *, max_tokens: int) -> tuple[Key, ...]:
-        return tuple(self._chain_keys(prefix_hashes, max_tokens))
+        return tuple(iter_prefix_chain_keys(prefix_hashes, self.block_tokens, max_tokens))
 
     def match_prefix(
         self, domain: str, prefix_hashes: tuple[int, ...], *, max_tokens: int,
@@ -55,7 +58,7 @@ class LocalPrefixCache:
     ) -> tuple[int, tuple[Key, ...]]:
         blocks = self.blocks.get(domain, {})
         matched = []
-        for key in self._chain_keys(prefix_hashes, max_tokens):
+        for key in iter_prefix_chain_keys(prefix_hashes, self.block_tokens, max_tokens):
             if key in evicted or key not in blocks:
                 break
             matched.append(key)

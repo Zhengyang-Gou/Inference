@@ -15,7 +15,7 @@ from inference_sim.requests.runtime import InstanceRuntime
 from inference_sim.requests.state import RequestState
 from inference_sim.resources import MemoryLedger
 from inference_sim.scheduling import AnalyticalPredictor, JointScheduledPipeline, JointSchedulingConfig, SloSpec
-from inference_sim.scheduling.macro_binder import LeastLoadedBinder, PendingRequest, WindowJointBinder, _update
+from inference_sim.scheduling.macro_binder import BindDecision, LeastLoadedBinder, PendingRequest, WindowJointBinder, _update
 from inference_sim.scheduling.micro_kv import EdfKvScheduler, PfflsKvScheduler
 from inference_sim.scheduling.paper_baselines import PaperBaselineBinder
 from inference_sim.scheduling.state import PortTelemetry, PrefillRankState, SharedSchedulerState
@@ -25,6 +25,7 @@ import test_scheduling
 
 MS = 1_000_000
 MIB = 2**20
+IMMEDIATE_MODES = ("least_loaded", "llm_d_default", "dynamo_ep_aware", "sglang_cache_aware", "min_ttft")
 
 
 class PredictorFixture:
@@ -60,7 +61,7 @@ class SchedulingAuditTests(unittest.TestCase):
     def request(self, key, *, prompt=25, hashes=(), slo=None, admit=300 * MS, budget=1000 * MS):
         return PendingRequest(key, 0, prompt, prompt, budget, admit, slo or SloSpec(), hashes)
 
-    def joint_stack(self, *, gate="ready", slos=None, prefix="pd", config=None):
+    def joint_stack(self, *, gate="ready", slos=None, prefix="pd", config=None, mode="window_joint"):
         fixture = test_prefix_cache.PipelineTests()
         fixture.stack(mode=prefix)
         pipe = JointScheduledPipeline(
@@ -68,7 +69,7 @@ class SchedulingAuditTests(unittest.TestCase):
             geometry=fixture.geometry, prefill=fixture.prefill, decode=fixture.decode,
             scheduling=config or JointSchedulingConfig(length_prior_mean=16, length_prior_std=1),
             predictor=PredictorFixture(), slos=slos or {}, gate_mode=gate,
-            fixed_binding_label="window_joint", decode_reserve_mode="dynamic_paged",
+            fixed_binding_label=mode, decode_reserve_mode="dynamic_paged",
         )
         return fixture, pipe
 
@@ -155,7 +156,7 @@ class SchedulingAuditTests(unittest.TestCase):
     def test_p0_02_real_pin_cost_all_binders_shared_pins_and_same_window_eviction(self):
         hashes = (1, 2, 3)
         req = self.request("first", hashes=hashes)
-        modes = ("window_joint", "least_loaded", "llm_d_default", "dynamo_ep_aware", "sglang_cache_aware", "min_ttft")
+        modes = ("window_joint", *IMMEDIATE_MODES)
         for mode in modes:
             for side in ("prefill", "decode"):
                 with self.subTest(mode=mode, side=side):
@@ -166,7 +167,7 @@ class SchedulingAuditTests(unittest.TestCase):
                     cache = self.seed(state, rank, hashes)
                     state.reconcile({}, {}, 0)
                     binder = (WindowJointBinder() if mode == "window_joint" else LeastLoadedBinder()
-                              if mode == "least_loaded" else PaperBaselineBinder(mode, state, page_tokens=16, seed=1))
+                              if mode == "least_loaded" else PaperBaselineBinder(mode, state, prefill_page_tokens=5, decode_page_tokens=16, seed=1))
                     result = binder.bind_window(0, [req], state, PredictorFixture())
                     self.assertEqual(result.deferred, [req])
                     self.assertEqual(cache.evictable_bytes_of(domain), 30)
@@ -195,6 +196,90 @@ class SchedulingAuditTests(unittest.TestCase):
         self.assertEqual(cache.match_prefix(d.domains[0], hashes, max_tokens=25)[0], 15)
         _update(state, decision, -1, forecast=False)
         self.assertEqual(state.decode_hit_tokens(d, hashes, 25), 15)
+
+    def test_immediate_baselines_share_reachability_and_hard_capacity(self):
+        for mode in IMMEDIATE_MODES:
+            with self.subTest(mode=mode):
+                state, _, (p0, p1), d = self.shared_stack(ranks=2)
+                state.reachable_decoders[p0] = frozenset()
+                del state.routes[p0, d]
+                state.reconcile({}, {}, 0)
+                rank = state.prefill_ranks[p1]
+                rank.physical_bytes = rank.capacity_bytes
+                binder = (LeastLoadedBinder() if mode == "least_loaded"
+                          else PaperBaselineBinder(mode, state, prefill_page_tokens=5, decode_page_tokens=16, seed=1))
+                req = self.request("reachable")
+                result = binder.bind_window(0, [req], state, PredictorFixture())
+                self.assertEqual(result.deferred, [req])
+                self.assertFalse(result.admitted)
+                rank.physical_bytes = 0
+                decision, = binder.bind_window(0, [req], state, PredictorFixture()).admitted
+                self.assertEqual((decision.prefill, decision.decode), (p1, d))
+
+    def register_paper_request(self, pipe, key, *, hashes=(1, 2, 3, 4)):
+        req = self.request(key, prompt=64, hashes=hashes)
+        record = pipe.submit(RequestSpec(key, 0, req.prompt_tokens, 2, "prefill0", "decode0",
+                                         prefix_hashes=hashes))
+        p, d = pipe.shared.prefill["prefill0"][0], pipe.shared.decode[0]
+        pipe._register(record, BindDecision(req, p, d, 0, 0, 0, 0, 0, True))
+        return record, p, d
+
+    def test_llm_d_prefill_work_survives_running_chunk_until_first_token(self):
+        _, pipe = self.joint_stack(mode="llm_d_default")
+        record, p, d = self.register_paper_request(pipe, "first")
+        binder = pipe.paper_baseline
+        record.p_hit_tokens = 16
+        pipe._prefill_remaining[record.id] = 48
+        pipe._sync(0)
+        self.assertEqual(binder._prefill_load[p], 48)
+        pipe._running_prefill[record.id] = 16, MS
+        pipe._sync(0)
+        self.assertEqual(binder._prefill_load[p], 48)
+        self.assertEqual(pipe.shared.prefill_ranks[p].running_tokens, 16)
+        pipe._on_prefill_chunk_completed(record, 32, MS)
+        pipe._sync(MS)
+        self.assertEqual(binder._prefill_load[p], 48)
+        pipe._on_first_token_emitted(record, 2 * MS)
+        pipe._sync(2 * MS)
+        self.assertEqual(binder._prefill_load[p], 0)
+        self.assertEqual(pipe.shared.decode_ranks[d].active_requests, 1)
+        record.cancel(3 * MS, "test terminal cleanup")
+        pipe._sync(3 * MS)
+        self.assertEqual(pipe.shared.decode_ranks[d].active_requests, 0)
+
+    def test_dynamo_rebuild_releases_complete_blocks_only_after_last_sharer(self):
+        _, pipe = self.joint_stack(mode="dynamo_ep_aware")
+        first, _, d = self.register_paper_request(pipe, "first")
+        second, _, _ = self.register_paper_request(pipe, "second")
+        binder = pipe.paper_baseline
+        candidate = self.request("candidate", prompt=64, hashes=(1, 2, 3, 4))
+        blocks = binder._dynamo_prompt_blocks(candidate)
+        for refcount in (2, 1, 0):
+            pipe._sync(0)
+            self.assertEqual(list(binder._decode_block_refs.get(d, {}).values()), [refcount] * 4 if refcount else [])
+            self.assertEqual(binder._dynamo_decode_cost(candidate, d, blocks), 4)
+            if refcount == 2:
+                first.cancel(0, "finished tracking")
+                pipe._remove(first)
+            elif refcount == 1:
+                second.cancel(0, "finished tracking")
+                pipe._remove(second)
+
+    def test_sglang_decode_waiting_to_running_transition_updates_load(self):
+        _, pipe = self.joint_stack(mode="sglang_cache_aware")
+        record, _, d = self.register_paper_request(pipe, "first")
+        binder = pipe.paper_baseline
+        for stage in (RequestState.PENDING_BINDING, RequestState.PREFILL_RUNNING,
+                      RequestState.HANDOFF_WAIT, RequestState.DECODE_READY, RequestState.DECODING):
+            record.move(stage, 0)
+            pipe._sync(0)
+            rank = pipe.shared.decode_ranks[d]
+            expected = (0, 1) if stage is RequestState.DECODING else (1, 0)
+            self.assertEqual(binder._sglang_decode_cost(rank, binder._decode_running[d])[:2], expected)
+        record.cancel(0, "finished tracking")
+        pipe._sync(0)
+        rank = pipe.shared.decode_ranks[d]
+        self.assertEqual(binder._sglang_decode_cost(rank, binder._decode_running[d])[:2], (0, 0))
 
     def test_p0_03_hot_prefix_keeps_active_eligibility_past_cold_deadline(self):
         state, _, (p,), _ = self.shared_stack()

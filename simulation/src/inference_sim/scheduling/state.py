@@ -297,8 +297,11 @@ class SharedSchedulerState:
             for projection in (self._prefix_projection.get((placement.instance, domain)),)
         )
 
+    def prefill_cache_hit_tokens(self, p: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
+        return self._prefix_hit_tokens(p, prefix_hashes, prompt_tokens)
+
     def prefill_hit_tokens(self, p: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
-        return min(self._prefix_hit_tokens(p, prefix_hashes, prompt_tokens), prompt_tokens - 1)
+        return min(self.prefill_cache_hit_tokens(p, prefix_hashes, prompt_tokens), prompt_tokens - 1)
 
     def decode_hit_tokens(self, d: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
         return min(self._prefix_hit_tokens(d, prefix_hashes, prompt_tokens), prompt_tokens)
