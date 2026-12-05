@@ -1,13 +1,17 @@
-"""Regression cases for the ten findings in the scheduling audit."""
+"""Regression cases for the scheduling and clock audits."""
 
 from dataclasses import replace
+import heapq
+from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import PropertyMock, patch
 
 from inference_sim import __main__ as cli
+from inference_sim.bridge import UnifiedClock
 from inference_sim.config import EpBatchingConfig
+from inference_sim.contracts import EventClass
 from inference_sim.kv import KvGeometry, LocalPrefixCache
 from inference_sim.kv.transfer import KvTransfer
 from inference_sim.requests import RequestSpec
@@ -61,9 +65,12 @@ class SchedulingAuditTests(unittest.TestCase):
     def request(self, key, *, prompt=25, hashes=(), slo=None, admit=300 * MS, budget=1000 * MS):
         return PendingRequest(key, 0, prompt, prompt, budget, admit, slo or SloSpec(), hashes)
 
-    def joint_stack(self, *, gate="ready", slos=None, prefix="pd", config=None, mode="window_joint"):
+    def joint_stack(self, *, gate="ready", slos=None, prefix="pd", config=None, mode="window_joint",
+                    clock=None, p_capacity=128):
         fixture = test_prefix_cache.PipelineTests()
-        fixture.stack(mode=prefix)
+        fixture.stack(mode=prefix, p_capacity=p_capacity)
+        if clock is not None:
+            fixture.clock = clock
         pipe = JointScheduledPipeline(
             clock=fixture.clock, layout=fixture.layout, model=fixture.bundle.model(fixture.prefill.instance.model),
             geometry=fixture.geometry, prefill=fixture.prefill, decode=fixture.decode,
@@ -433,3 +440,216 @@ class SchedulingAuditTests(unittest.TestCase):
         result = WindowJointBinder()._best(self.request("middle", hashes=(1, 2), budget=100), 0, state, predictor)
         self.assertEqual((result.prefill, result.p_hit_tokens), (ps[1], 5))
         self.assertEqual(seen, [(0, 0), (2, 10), (1, 5)])
+
+class ClockAuditNetwork:
+    """Deterministic network completions on the engine side of UnifiedClock."""
+
+    def __init__(self):
+        self.time = 0
+        self.completions = []
+
+    def now_ns(self):
+        return self.time
+
+    def next_event_ns(self):
+        return self.completions[0][0] if self.completions else None
+
+    def set_completion_sink(self, sink):
+        self.completion = sink
+
+    def submit_flow(self, number, src, dst, nbytes, *, tag, kv):
+        heapq.heappush(self.completions, (self.time + 1_000, number))
+
+    def advance_to_ns(self, when):
+        self.time = when
+        while self.completions and self.completions[0][0] <= when:
+            finish, flow = heapq.heappop(self.completions)
+            self.completion(flow, finish)
+
+
+class ClockAuditTests(unittest.TestCase):
+    joint_stack = SchedulingAuditTests.joint_stack
+
+    @classmethod
+    def setUpClass(cls):
+        test_prefix_cache.PipelineTests.setUpClass()
+
+    def setUp(self):
+        self.engine = ClockAuditNetwork()
+        self.clock = UnifiedClock(self.engine, collect_details=False)
+
+    def submit(self, pipe, name, arrival, output=4, *, deadline=None):
+        return pipe.submit(RequestSpec(name, arrival, 64, output, "prefill0", "decode0", deadline_ns=deadline))
+
+    def binding_at(self, record):
+        return next(when for state, when in record.state_log if state == RequestState.PENDING_BINDING.value)
+
+    def test_baselines_retry_at_prefill_capacity_release(self):
+        for mode in ("llm_d_default", "dynamo_ep_aware", "sglang_cache_aware"):
+            for extra_arrival in (False, True):
+                with self.subTest(mode=mode, extra_arrival=extra_arrival):
+                    clock = UnifiedClock(ClockAuditNetwork(), collect_details=False)
+                    slos = dict.fromkeys(("first", "second", "extra"), SloSpec())
+                    fixture, pipe = self.joint_stack(clock=clock, slos=slos, prefix="off", mode=mode, p_capacity=64)
+                    available = pipe.shared.prefill["prefill0"][:1]
+                    pipe.shared.prefill["prefill0"] = available
+                    domain = fixture.ledger.domain(available[0].domains[0])
+                    first = self.submit(pipe, "first", 0, 6)
+                    second = self.submit(pipe, "second", 1)
+                    if extra_arrival:
+                        self.submit(pipe, "extra", 70 * MS)
+                    clock.run_until_ns(1)
+                    self.assertEqual(domain.free_bytes, 0)
+                    self.assertIn(second.id, pipe._deferred)
+
+                    member = pipe._prefill_batch["first/p"][1]
+                    def prefill_layer(layer):
+                        pipe._on_prefill_kv_written(member.id, layer, clock.now_ns())
+                        pipe._on_prefill_layer(member.id, layer, clock.now_ns())
+
+                    for layer in fixture.prefill.layers:
+                        clock.schedule_at(2 + layer, callback=lambda layer=layer: prefill_layer(layer))
+                    clock.run_until_ns(3)
+                    transfers = fixture.transfers(pipe, first)
+                    self.assertEqual(len(transfers), len(fixture.prefill.layers))
+                    release = 60 * MS
+                    for operation in transfers:
+                        clock.schedule_at(
+                            release, event_class=EventClass.SETTLE,
+                            callback=lambda op=operation: pipe._on_operation_done(SimpleNamespace(id=op)),
+                        )
+                    with patch.object(pipe, "_solve", wraps=pipe._solve) as solve:
+                        clock.run_until_ns(release)
+                        solve.assert_called_once_with(release)
+                    self.assertEqual(self.binding_at(second), release)
+                    self.assertIsNone(first.finish_ns)
+                    clock.run_until_ns(70 * MS)
+                    self.assertEqual(self.binding_at(second), release)
+
+    def test_prefill_retry_waits_for_the_last_shared_cache_pin(self):
+        urgent = SloSpec(ttft_mode="fixed", ttft_ns=710 * MS)
+        fixture, pipe = self.joint_stack(clock=self.clock, slos={"waiting": urgent}, p_capacity=64)
+        pipe.shared.prefill["prefill0"] = pipe.shared.prefill["prefill0"][:1]
+        keys = fixture.seed(fixture.prefill, (1, 2, 3, 4))
+        cache = fixture.prefill.prefix_cache
+        domain = fixture.domain(fixture.prefill)
+        for owner in ("a", "b"):
+            cache.pin_blocks(domain, keys, owner)
+            pipe._p_pin_refs[owner] = 1
+        waiting = self.submit(pipe, "waiting", 0)
+        self.clock.run_until_ns(0)
+        for when, owner in ((2, "a"), (3, "b")):
+            record = SimpleNamespace(id=owner, prefill_instance="prefill0", prefill_rank=0)
+            self.clock.schedule_at(when, callback=lambda record=record: pipe._drop_prefill_pin_ref(record))
+        self.clock.run_until_ns(2)
+        self.assertIn(waiting.id, pipe._deferred)
+        self.assertEqual(cache.evictable_bytes_of(domain), 0)
+        self.clock.run_until_ns(3)
+        self.assertEqual(self.binding_at(waiting), 3)
+
+    def window_stack(self, slos):
+        _, pipe = self.joint_stack(
+            clock=self.clock, slos=slos, prefix="off",
+            config=JointSchedulingConfig(window_ns=500 * MS, length_prior_mean=16, length_prior_std=1),
+        )
+
+        def start_prefill(record, _):
+            record.move(RequestState.PREFILL_RUNNING, self.clock.now_ns())
+
+            def finish():
+                record.emit_token(self.clock.now_ns())
+                pipe._finish(record.id, self.clock.now_ns())
+
+            self.clock.schedule_at(self.clock.now_ns() + 10 * MS, event_class=EventClass.SETTLE, callback=finish)
+
+        pipe._start_prefill = start_prefill
+        return pipe
+
+    def test_window_preemption_cancels_late_timer_and_preserves_fresh_batching(self):
+        relaxed = SloSpec(ttft_mode="fixed", ttft_ns=2_000 * MS)
+        urgent = SloSpec(ttft_mode="fixed", ttft_ns=1_000 * MS)
+        pipe = self.window_stack({"regular": relaxed, "urgent": urgent})
+        regular = self.submit(pipe, "regular", 0, 1)
+        urgent = self.submit(pipe, "urgent", MS, 1)
+        self.clock.run_until_ns(0)
+        self.assertEqual(pipe._window_at, 500 * MS)
+        self.clock.schedule_at(500, event_class=EventClass.SETTLE, callback=pipe._on_binding_capacity_released)
+        self.clock.run_until_ns(500)
+        self.assertEqual(pipe._window_at, 500 * MS)
+        self.assertIs(regular.state, RequestState.ARRIVED)
+        self.clock.drain()
+        self.assertEqual([self.binding_at(row) for row in (regular, urgent)], [MS, MS])
+        self.assertEqual(self.clock.now_ns(), max(regular.finish_ns, urgent.finish_ns))
+        self.assertIsNone(pipe._window_at)
+
+    def fairness_stack(self):
+        config = JointSchedulingConfig(demote_min_service_ns=50 * MS)
+        state = SimpleNamespace(config=config, token_bytes=1,
+                                ports={key: PortTelemetry(1, 16) for key in ("p", "d")})
+        scheduler = PfflsKvScheduler(state, self.clock)
+        flows = {}
+        flow_ids = count()
+        completed = []
+
+        def start(transfer, *, priority_group):
+            flow_id = next(flow_ids)
+            flows[flow_id] = transfer
+            self.clock.submit_flow(flow_id, 0, 1, transfer.nbytes, kv=True, priority_group=priority_group)
+
+        def settle(flow_id, now):
+            transfer = flows.pop(flow_id)
+            scheduler.on_transfer_complete(transfer.request, transfer, now)
+            completed.append((transfer.request, now))
+
+        def enqueue(key, blocks, *, demoted=False):
+            scheduler.register_request(SimpleNamespace(id=key, prompt_tokens=16 * blocks), (("p", "d", 1),),
+                                       0, MS, demoted, handoff_ns=MS)
+            for layer in range(blocks):
+                scheduler.enqueue_transfer(key, KvTransfer(key, (layer,), 0, 16), start)
+
+        self.clock.add_flow_completion_hook(settle)
+        enqueue("high", 2)
+        enqueue("low", 1, demoted=True)
+        self.clock.run_until_ns(0)
+        self.assertEqual(scheduler._pump_at, 50 * MS)
+        return scheduler, enqueue, completed
+
+    def test_obsolete_fairness_wakeup_does_not_extend_drain(self):
+        scheduler, _, completed = self.fairness_stack()
+        self.clock.drain()
+        self.assertEqual(completed, [("high", 1_000), ("high", 2_000), ("low", 3_000)])
+        self.assertEqual(self.clock.now_ns(), 3_000)
+        self.assertFalse(scheduler.pending)
+        self.assertIsNone(scheduler._pump_at)
+
+    def test_cancelled_timers_allow_inflight_completion_and_later_work(self):
+        scheduler, enqueue, completed = self.fairness_stack()
+        relaxed = SloSpec(ttft_mode="fixed", ttft_ns=2_000 * MS)
+        urgent = SloSpec(ttft_mode="fixed", ttft_ns=1_000 * MS)
+        pipe = self.window_stack({"expires": relaxed, "later": urgent})
+        expires = self.submit(pipe, "expires", 0, 1, deadline=200)
+        self.clock.run_until_ns(100)
+        scheduler.discard_request("high")
+        scheduler.discard_request("low")
+        scheduler.retire_request("high")
+        scheduler.retire_request("low")
+        self.clock.run_until_ns(200)
+        self.assertIs(expires.state, RequestState.TIMED_OUT)
+        self.assertIsNone(pipe._window_at)
+        self.assertIsNone(scheduler._pump_at)
+        self.assertEqual(self.clock.pending_python, 0)
+        self.assertIn("high", scheduler.requests)
+        self.assertEqual(self.engine.next_event_ns(), 1_000)
+
+        self.clock.drain()
+        self.assertEqual(completed, [("high", 1_000)])
+        self.assertEqual(self.clock.now_ns(), 1_000)
+        scheduler.retire_request("high")
+        self.assertFalse(scheduler.requests)
+
+        later = self.submit(pipe, "later", self.clock.now_ns(), 1)
+        enqueue("later", 1)
+        self.clock.drain()
+        self.assertEqual(completed, [("high", 1_000), ("later", 2_000)])
+        self.assertEqual(self.binding_at(later), 1_000)
+        self.assertEqual(self.clock.now_ns(), later.finish_ns)

@@ -88,7 +88,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, help="reuse a directory with flowsim/ and ns3/ builds")
     parser.add_argument("--prefix-smoke", action="store_true",
-                        help="run only the Stage M pd paper routing and SRPT smoke cases")
+                        help="run Stage M prefix routing, SRPT and clock timing smoke cases")
     parser.add_argument("--jobs", type=int, default=4, help="parallel jobs per native build")
     args = parser.parse_args()
     if args.jobs < 1:
@@ -149,7 +149,7 @@ def main():
         manifest_path = write_json(run / "source_manifest.json", manifest)
         digest = hash_file(manifest_path)
         write_json(run / "summary.json", summary)
-        purpose = ("Verify Stage M pd paper routing and SRPT" if args.prefix_smoke
+        purpose = ("Verify Stage M prefix routing, SRPT and clock timing" if args.prefix_smoke
                    else "Verify scheduling and backend build entry points")
         write_json(run / "meta.json", build_meta(
             run_id=run.name, stage="M" if args.prefix_smoke else "K–M", purpose=purpose,
@@ -171,10 +171,10 @@ def main():
                 if "failure" in result:
                     smoke_report += f"| {name} | Failed | | | | |\n"
                     continue
-                cache = result["prefix_cache"]
+                cache = result.get("prefix_cache", {})
                 smoke_report += (
                     f"| {name} | {result['finished']} | {result['tokens']} | {result['simulated_time_ns']} "
-                    f"| {cache['p_hit_tokens']} | {cache['d_hit_tokens']} |\n"
+                    f"| {cache.get('p_hit_tokens', '—')} | {cache.get('d_hit_tokens', '—')} |\n"
                 )
         (run / "publication/report.md").write_text(
             f"# {purpose}\n\n"

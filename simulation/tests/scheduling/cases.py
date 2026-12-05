@@ -188,6 +188,52 @@ def build_prefix_smoke_cases(inputs):
                             "--decode-reserve-mode", "dynamic_paged", "--full-telemetry"),
         4, prefix_cache_mode="pd",
     )
+    cases.update(build_clock_smoke_cases(inputs / "clock"))
+    return cases
+
+
+def build_clock_smoke_cases(inputs):
+    options = ("--bandwidth-mode", "ep_priority", "--kv-block-bytes", "1048576", "--full-telemetry")
+    cases = {}
+    for extra in (False, True):
+        arrivals = [(0, 64, 6, None), (1, 64, 4, None)]
+        if extra:
+            arrivals.append((70_000_000, 64, 1, None))
+        folder = inputs / ("capacity_extra" if extra else "capacity")
+        scenario = stage_m(folder, arrivals)
+        config = read_json(scenario)
+        topology, model, deployment = (read_json(Path(path)) for path in config["includes"][:3])
+        placements = [entry for inst in deployment["instances"] if inst["role"] == "prefill"
+                      for entry in inst["placement"]]
+        prefill_gpus = {(entry["node"], gpu) for entry in placements for gpu in entry["gpus"]}
+        only_slot = (placements[0]["node"], placements[0]["gpus"][0])
+        capacity = 64 * model["num_layers"] * 2 * model["num_kv_heads"] * model["head_dim"] * 2
+        for node in topology["nodes"]:
+            for gpu in node["gpus"]:
+                endpoint = node["id"], gpu["index"]
+                if endpoint in prefill_gpus:
+                    gpu["memory_bytes"] = capacity if endpoint == only_slot else capacity - 1
+        config["includes"][0] = str(write_json(folder / "topology.json", topology))
+        write_json(scenario, config)
+        for mode in ("llm_d_default", "dynamo_ep_aware", "sglang_cache_aware"):
+            suffix = "_extra" if extra else ""
+            cases[f"flowsim_clock_capacity_{mode}{suffix}"] = Case(
+                scenario, "flowsim", (*options, "--binding-mode", mode, "--kv-gate-mode", "ready"), len(arrivals),
+            )
+
+    folder = inputs / "window"
+    scenario = stage_m(folder, [(0, 64, 4, None), (1_000_000, 64, 4, "clock-urgent")])
+    config = read_json(scenario)
+    config["includes"].append(str(write_json(folder / "urgent.json", {
+        "kind": "slo", "schema_version": 1, "id": "clock-urgent", "ttft_mode": "fixed",
+        "ttft_ms": 100, "handoff_itl_ms": 220, "itl_ms": 125,
+    })))
+    write_json(scenario, config)
+    for backend, backend_options in (("flowsim", ()), ("ns3", NS3_OPTIONS)):
+        cases[f"{backend}_clock_window"] = Case(
+            scenario, backend, (*options, *backend_options, "--binding-mode", "window_joint",
+                                "--kv-gate-mode", "p_ffls", "--window-ms", "500"), 2,
+        )
     return cases
 
 
@@ -276,6 +322,37 @@ def validate(name, case, output, log, exit_code):
                             for items in writes.values()), f"incorrect layer KV ranges for {record['id']}")
         require(not summary["ledger"]["invariant_problems"], "mixed Prefill left an invalid resource ledger")
 
+    clock_check = {}
+    if "_clock_" in name:
+        with (output / "results/event_log.jsonl").open() as stream:
+            binds, first_kv_done = {}, None
+            first = summary["requests_detail"][0]
+            for line in stream:
+                event = json.loads(line)
+                if event["kind"] == "binding_commit":
+                    binds[event["request"]] = event["sim_time_ns"]
+                elif event["kind"] == "kv_transfer_complete" and event["request"] == first["request"]:
+                    first_kv_done = event["sim_time_ns"]
+        if "_clock_capacity_" in name:
+            second = summary["requests_detail"][1]
+            second_bind = binds[second["request"]]
+            ledger = read_json(output / "results/ledger_audit.json")
+            first_releases = [row for row in ledger if row["action"] == "release"
+                              and row["owner"].endswith("/r0") and row.get("reason") == "shard transferred"]
+            require(scheduling["deferrals"] > 0 and first_releases, "Prefill capacity defer/release was not exercised")
+            slot = first_releases[-1]
+            require(slot["free_bytes"] == sum(row["bytes"] for row in first_releases),
+                    "last transferred shard did not release the full Prefill slot")
+            require(second_bind == first_kv_done and second_bind < min(first["finish_ns"], 70_000_000),
+                    "second request did not bind at capacity release before first completion or another arrival")
+            clock_check = {"slot_release_ns": first_kv_done, "next_bind_ns": second_bind}
+        else:
+            last_finish = max(request["finish_ns"] for request in summary["requests_detail"])
+            require(list(binds.values()) == [1_000_000, 1_000_000], "urgent arrival did not preempt the 500 ms window")
+            require(last_finish == summary["simulated_time_ns"] < 500_000_000,
+                    "an obsolete window or pump extended the drain")
+            clock_check = {"last_finish_ns": last_finish}
+
     if case.prefix_cache_mode == "pd":
         prefix = summary["prefix_cache"]
         config = read_json(output / "config_snapshot.json")["scheduling"]
@@ -295,4 +372,5 @@ def validate(name, case, output, log, exit_code):
 
     return {"finished": summary["finished"], "simulated_time_ns": summary["simulated_time_ns"],
             "pg_bytes": scheduling.get("pg_bytes"), "deferrals": scheduling.get("deferrals"),
-            **({"prefix_cache": prefix, "tokens": summary["tokens"]} if case.prefix_cache_mode == "pd" else {})}
+            "tokens": summary["tokens"], **clock_check,
+            **({"prefix_cache": prefix} if case.prefix_cache_mode == "pd" else {})}

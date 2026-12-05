@@ -43,17 +43,19 @@ class Clock:
         self.events = []
         self.sequence = 0
 
-    def schedule_at(self, at, *, event_class, callback):
+    def schedule_at(self, at, *, event_class, callback, cancel_if=None):
         self.sequence += 1
-        heapq.heappush(self.events, (at, self.sequence, callback))
+        heapq.heappush(self.events, (at, self.sequence, callback, cancel_if))
 
     def now_ns(self):
         return self.time
 
     def advance(self, now):
         while self.events and self.events[0][0] <= now:
-            self.time, _, callback = heapq.heappop(self.events)
-            callback()
+            at, _, callback, cancel_if = heapq.heappop(self.events)
+            if cancel_if is None or not cancel_if():
+                self.time = at
+                callback()
         self.time = now
 
 
@@ -644,7 +646,9 @@ class PhysicalMemoryTests(unittest.TestCase):
         self.assertEqual(decode.ledger.totals()["occupied_bytes"], 128)
         pipeline.runtimes = {"d": decode}
         pipeline._decode_tx = {}
+        pipeline._on_binding_capacity_released = Mock()
         pipeline._release_decode_kv(record)
+        pipeline._on_binding_capacity_released.assert_called_once_with()
         self.assertEqual(decode.ledger.totals()["occupied_bytes"], 0)
 
 

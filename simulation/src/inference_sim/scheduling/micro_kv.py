@@ -37,6 +37,7 @@ class MicroKvScheduler:
         self.bytes_by_pg = Counter()
         self._sampled_transfers: set[str] = set()
         self._pump_at: int | None = None
+        self._pump_gen = 0
 
     def register_request(
         self, record, route, p_done_est_ns, kv_deadline_ns, demoted: bool, *, handoff_ns, kv_bytes: int | None = None,
@@ -97,12 +98,16 @@ class MicroKvScheduler:
                 request.backlog[port] -= transfer.nbytes
                 self.state.ports[port].add_backlog(request.tier, -transfer.nbytes)
         self.pending.pop(record_id, None)
+        if not self.pending:
+            self._invalidate_pump()
         return transfers
 
     def retire_request(self, record_id: str) -> None:
         request = self.requests.get(record_id)
         if request is not None and not any(request.backlog.values()):
             del self.requests[record_id]
+        if not self.pending:
+            self._invalidate_pump()
 
     def _score(self, request, now):
         raise NotImplementedError
@@ -133,17 +138,26 @@ class MicroKvScheduler:
     def _can_recover(self, request, now):
         return True
 
+    def _invalidate_pump(self) -> None:
+        if self._pump_at is not None:
+            self._pump_at = None
+            self._pump_gen += 1
+
     def _schedule_pump(self, when: int) -> None:
-        if self._pump_at is not None and self._pump_at <= when:
+        if not self.pending or (self._pump_at is not None and self._pump_at <= when):
             return
         self._pump_at = when
+        self._pump_gen += 1
+        generation = self._pump_gen
 
         def pump():
-            if self._pump_at == when:
-                self._pump_at = None
-                self._pump_ports(when)
+            self._invalidate_pump()
+            self._pump_ports(when)
 
-        self.clock.schedule_at(when, event_class=EventClass.DECIDE, callback=pump)
+        self.clock.schedule_at(
+            when, event_class=EventClass.DECIDE, callback=pump,
+            cancel_if=lambda: generation != self._pump_gen or not self.pending,
+        )
 
     def _service_due(self, port_ids, enqueued, now):
         config = self.state.config
@@ -232,7 +246,9 @@ class MicroKvScheduler:
                     break
             if not request.blocks:
                 self.pending.pop(record_id)
-        if next_wakeup is not None and self.pending:
+        if not self.pending:
+            self._invalidate_pump()
+        elif next_wakeup is not None:
             self._schedule_pump(next_wakeup)
 
     def _network_ns(self, request) -> float:

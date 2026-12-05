@@ -330,10 +330,20 @@ class FixedBindingPipeline:
                 cache.pin_blocks(domain, keys[:blocks], spec.id)
         return tokens
 
-    def _unpin_prefix(self, runtime: InstanceRuntime, rank: int | None, request_id: str) -> None:
-        if (cache := getattr(runtime, "prefix_cache", None)) is not None:
-            for shard in range(self.geometry.shards):
-                cache.unpin_blocks(self._domain(runtime, shard, rank), request_id)
+    def _unpin_prefix(self, runtime: InstanceRuntime, rank: int | None, request_id: str) -> bool:
+        cache = getattr(runtime, "prefix_cache", None)
+        if cache is None:
+            return False
+        reclaimable = False
+        for shard in range(self.geometry.shards):
+            domain = self._domain(runtime, shard, rank)
+            before = cache.evictable_bytes_of(domain)
+            cache.unpin_blocks(domain, request_id)
+            reclaimable |= cache.evictable_bytes_of(domain) > before
+        return reclaimable
+
+    def _on_binding_capacity_released(self) -> None:
+        """Notify online admission after private KV or reclaimable prefix capacity is freed."""
 
     def _drop_prefill_pin_ref(self, record: RequestRecord) -> None:
         remaining = self._p_pin_refs[record.id] - 1
@@ -341,7 +351,8 @@ class FixedBindingPipeline:
             self._p_pin_refs[record.id] = remaining
         else:
             del self._p_pin_refs[record.id]
-            self._unpin_prefix(self.runtimes[record.prefill_instance], record.prefill_rank, record.id)
+            if self._unpin_prefix(self.runtimes[record.prefill_instance], record.prefill_rank, record.id):
+                self._on_binding_capacity_released()
 
     def _drop_prefill_execution_pin(self, record: RequestRecord) -> None:
         if record.id in self._p_executing_pins:
@@ -392,6 +403,7 @@ class FixedBindingPipeline:
                 for obj in transaction.objects:
                     if obj.state == "aborted":
                         obj.holders.clear()
+            # This failed admission only restores its own temporary reservations and pins.
             self._unpin_prefix(prefill, spec.prefill_rank, spec.id)
             self._unpin_prefix(decode, spec.decode_rank, spec.id)
             record.p_hit_tokens = 0
@@ -888,11 +900,15 @@ class FixedBindingPipeline:
         owner = f"prefill:{record.prefill_instance}:{record.id}"
         if owner in obj.holders:
             catalog.drop_holder(obj.id, owner)
-        if obj.reference_total == 0 and obj.reads == 0:
-            if obj.state == "ready":
-                catalog.release(obj.id, reason=reason)
-            elif obj.state == "reserved":
-                catalog.abort(obj.id)
+        if obj.reference_total or obj.reads:
+            return
+        if obj.state == "ready":
+            catalog.release(obj.id, reason=reason)
+        elif obj.state == "reserved":
+            catalog.abort(obj.id)
+        else:
+            return
+        self._on_binding_capacity_released()
 
     def _release_prefill_kv(self, record: RequestRecord) -> None:
         transaction = self._prefill_tx.get(record.id)
@@ -934,8 +950,8 @@ class FixedBindingPipeline:
         if len(keys) <= record.d_hit_tokens // cache.block_tokens:
             return True
 
-        # The newly reusable blocks and the remaining private bytes fit in the
-        # capacity just held by the transaction, including Oracle output KV.
+        # The new pinned blocks and remaining private bytes reuse the same
+        # capacity, including Oracle output KV. This is not an admission wake.
         self._release_decode_objects(record.id)
         for shard in range(self.geometry.shards):
             domain = self._domain(decode, shard, record.decode_rank)
@@ -947,28 +963,36 @@ class FixedBindingPipeline:
             record, decode, private_tokens, now_ns, note="decode private KV after prefix promotion",
         )
 
-    def _release_decode_objects(self, record_id: str) -> None:
+    def _release_decode_objects(self, record_id: str) -> bool:
         transaction = self._decode_tx.pop(record_id, None)
         if transaction is None:
-            return
+            return False
         catalog = transaction.catalog
+        released = False
         for obj in transaction.objects:
             if obj.state == "ready":
                 catalog.drop_holder(obj.id, transaction.owner)
                 catalog.release(obj.id, reason="request finished")
+                released = True
+            elif obj.state == "reserved":
+                released = True  # Released by rollback below.
             self._decode_objects.pop((record_id, obj.layer, obj.shard))
         if transaction.state == "open":
             transaction.rollback()
             for obj in transaction.objects:
                 if obj.state == "aborted":
                     obj.holders.clear()
+        return released
 
     def _release_decode_kv(self, record: RequestRecord) -> None:
         decode = self.runtimes[record.decode_instance]
-        for reservation_id in self._decode_growth_res.pop(record.id, ()):
+        growth = self._decode_growth_res.pop(record.id, ())
+        for reservation_id in growth:
             decode.ledger.release(reservation_id, reason="request ended")
-        self._release_decode_objects(record.id)
-        self._unpin_prefix(decode, record.decode_rank, record.id)
+        released = self._release_decode_objects(record.id)
+        unpinned = self._unpin_prefix(decode, record.decode_rank, record.id)
+        if growth or released or unpinned:
+            self._on_binding_capacity_released()
 
     def _discard_queued_kv(self, record: RequestRecord) -> None:
         pass

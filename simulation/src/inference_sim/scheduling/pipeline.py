@@ -65,6 +65,9 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self._running_prefill: dict[str, tuple[int, int]] = {}
         self._oracle_remaining: dict[str, int] = {}
         self._window_at: int | None = None
+        self._window_gen = 0
+        self._last_solve_ns: int | None = None
+        self._deferred: set[str] = set()
         self.window_solve_ns: list[int] = []
         self.window_decision_ns: list[int] = []
         self.stats = Counter()
@@ -174,24 +177,58 @@ class JointScheduledPipeline(FixedBindingPipeline):
             min_itl_guard_ns=min_itl_guard,
         )
 
+    def _has_live_pending(self):
+        return any(not self.records[record_id].terminal for record_id in self.pending)
+
+    def _invalidate_window(self):
+        if self._window_at is not None:
+            self._window_at = None
+            self._window_gen += 1
+
     def _schedule_window(self, when):
+        if not self._has_live_pending():
+            self._invalidate_window()
+            return
+        if when == self._last_solve_ns:
+            # A release caused by a decision at this tick cannot be seen by
+            # that same solve. Preserve the wake at the next clock tick.
+            when += 1
         if self._window_at is not None and self._window_at <= when:
             return
         self._window_at = when
+        self._window_gen += 1
+        generation = self._window_gen
 
         def solve():
-            if self._window_at == when:
-                self._window_at = None
-                self._solve(when)
+            self._invalidate_window()
+            self._solve(when)
 
-        self.clock.schedule_at(when, event_class=EventClass.DECIDE, callback=solve)
+        self.clock.schedule_at(
+            when, event_class=EventClass.DECIDE, callback=solve,
+            cancel_if=lambda: generation != self._window_gen or not self._has_live_pending(),
+        )
+
+    def _wake_deferred(self, now):
+        if not self.pending:
+            return
+        if self.fixed_binding_label != "window_joint" or any(
+            not self.records[record_id].terminal for record_id in self._deferred
+        ):
+            self._schedule_window(now)
+
+    def _on_binding_capacity_released(self):
+        if self.pending:
+            self._wake_deferred(self.clock.now_ns())
 
     def _solve(self, now):
         for record_id in tuple(self.pending):
             if self.records[record_id].terminal:
                 self.pending.pop(record_id)
+                self._deferred.discard(record_id)
         if not self.pending:
+            self._invalidate_window()
             return
+        self._last_solve_ns = now
         started = perf_counter_ns()
         self._sync(now)
         requests = [self._pending_request(self.records[key], spec, ttft, admit_max, slo)
@@ -204,6 +241,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
             result = self.macro.bind_window(now, requests, self.shared, self.predictor, exhaustive=True)
         self.window_solve_ns.append(result.solve_wall_ns)
         self.window_decision_ns.append(perf_counter_ns() - started)
+        self._deferred = {req.id for req in result.deferred}
         self.stats["deferrals"] += len(result.deferred)
         self.stats["relocates"] += result.relocates
         self.stats["swaps"] += result.swaps
@@ -212,7 +250,8 @@ class JointScheduledPipeline(FixedBindingPipeline):
             spec, *_ = self.pending.pop(record.id)
             self._register(record, decision)
             self._bind_placement(record, spec, decision.prefill, decision.decode)
-        if not self.pending:
+        if not self._has_live_pending():
+            self._invalidate_window()
             return
         if result.retry_ns is not None:
             self._schedule_window(result.retry_ns)
@@ -329,8 +368,8 @@ class JointScheduledPipeline(FixedBindingPipeline):
                 port = self.shared.ports[port_id]
                 port.complete(now_ns, transfer.nbytes, self.scheduling)
                 port.add_backlog(2, -transfer.nbytes)
-        if self.pending and record.terminal:
-            self._schedule_window(now_ns)
+        if record.terminal and not self.active and not self._transfer_ops:
+            self._wake_deferred(now_ns)
 
     def _on_first_token_emitted(self, record, now_ns):
         self._prefill_remaining.pop(record.id, None)
@@ -359,14 +398,19 @@ class JointScheduledPipeline(FixedBindingPipeline):
 
     def _remove(self, record):
         self.pending.pop(record.id, None)
-        self.active.pop(record.id, None)
+        self._deferred.discard(record.id)
+        was_active = self.active.pop(record.id, None) is not None
         self._running_prefill.pop(record.id, None)
         self._prefill_remaining.pop(record.id, None)
         self._oracle_remaining.pop(record.id, None)
         if self.micro is not None:
             self.micro.retire_request(record.id)
-        if self.pending:
-            self._schedule_window(self.clock.now_ns())
+        if not self._has_live_pending():
+            self._invalidate_window()
+        elif was_active:
+            # An active departure also removes its projected load and can
+            # unblock admission even when all its physical KV was freed earlier.
+            self._wake_deferred(self.clock.now_ns())
 
     def scheduling_summary(self):
         errors = {"ttft": [], "handoff": []}
