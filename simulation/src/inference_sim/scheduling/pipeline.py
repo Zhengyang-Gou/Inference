@@ -39,6 +39,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
             self.paper_baseline = PaperBaselineBinder(
                 self.fixed_binding_label, self.shared, seed=routing_seed,
                 prefill_page_tokens=prefill_page_tokens, decode_page_tokens=self.decode_page_tokens,
+                predictor=self.predictor,
             )
         self.macro = self.paper_baseline
         if self.fixed_binding_label == "least_loaded":
@@ -63,6 +64,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self.decisions: dict[str, BindDecision] = {}
         self._prefill_remaining: dict[str, int] = {}
         self._running_prefill: dict[str, tuple[int, int]] = {}
+        self._routing_p_hits: dict[str, int] = {}
         self._oracle_remaining: dict[str, int] = {}
         self._window_at: int | None = None
         self._window_gen = 0
@@ -150,15 +152,22 @@ class JointScheduledPipeline(FixedBindingPipeline):
             if paper is not None:
                 paper.track_load(
                     decision.prefill, decision.decode, decision.request,
-                    prefill_active=prefill_active, p_hit_tokens=record.p_hit_tokens,
+                    prefill_active=prefill_active,
+                    p_hit_tokens=self._routing_p_hits.get(record_id, record.p_hit_tokens),
                     decode_running=record.state is RequestState.DECODING,
                 )
             if prefill_active:
-                tokens, count, until, running, weight = prefill.get(decision.prefill, (0, 0, 0, 0, 0.0))
-                running_tokens, done = self._running_prefill.get(record_id, (0, 0))
+                tokens, count, until, running, weight, running_reqs = prefill.get(
+                    decision.prefill, (0, 0, 0, 0, 0.0, 0),
+                )
+                running_entry = self._running_prefill.get(record_id)
+                running_tokens, done = running_entry if running_entry is not None else (0, 0)
                 queued = self._prefill_remaining[record_id] - running_tokens
-                prefill[decision.prefill] = (tokens + queued, count + 1, max(until, done),
-                                              running + running_tokens, weight + 1 / decision.request.ttft_budget_ns)
+                prefill[decision.prefill] = (
+                    tokens + queued, count + 1, max(until, done),
+                    running + running_tokens, weight + 1 / decision.request.ttft_budget_ns,
+                    running_reqs + int(running_entry is not None),
+                )
             # Keep every non-terminal active request visible on its bound D rank
             # without peeking at future max_output_tokens.
             contexts[decision.decode].append(record.prompt_tokens + record.emitted)
@@ -296,6 +305,13 @@ class JointScheduledPipeline(FixedBindingPipeline):
         record = self.records[spec.id]
         decision = self.active[spec.id]
         self._prefill_remaining[spec.id] = record.prompt_tokens - record.p_hit_tokens
+        routing_hit = record.p_hit_tokens
+        if routing_hit == record.prompt_tokens - 1 and spec.prefix_hashes:
+            routing_hit = max(
+                routing_hit,
+                self.shared.prefill_cache_hit_tokens(decision.prefill, spec.prefix_hashes, record.prompt_tokens),
+            )
+        self._routing_p_hits[spec.id] = routing_hit
         # Reservations may observe a different cache than the binder did.
         # Reconcile before Prefill submits the first cached transfer.
         if self.micro is not None and record.d_hit_tokens != decision.d_hit_tokens:
@@ -402,6 +418,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         was_active = self.active.pop(record.id, None) is not None
         self._running_prefill.pop(record.id, None)
         self._prefill_remaining.pop(record.id, None)
+        self._routing_p_hits.pop(record.id, None)
         self._oracle_remaining.pop(record.id, None)
         if self.micro is not None:
             self.micro.retire_request(record.id)
@@ -446,6 +463,6 @@ class JointScheduledPipeline(FixedBindingPipeline):
                 port_type: sum(values) / len(values) if values else None
                 for port_type in ("tx", "rx")
                 for values in [[p.res_bw_bytes_per_ns for (_, direction), p in self.shared.ports.items()
-                                if direction == port_type]]
+                                if direction == port_type and p.bw_samples > 0]]
             },
         }

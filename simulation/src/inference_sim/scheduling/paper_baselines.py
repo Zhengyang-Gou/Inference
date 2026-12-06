@@ -1,18 +1,18 @@
 """Prefill-first routing policies for the simulator's rank-level endpoints."""
 
-from collections import Counter, defaultdict
+from collections import Counter
 from fractions import Fraction
 from math import isfinite
 from random import Random
 
 from ..config import DYNAMO_BINDING_MODES
-from ..kv.prefix_cache import iter_prefix_chain_keys
 from .macro_binder import ImmediateBinder, _fits_prompt, _prompt_option
 
 
 _LLM_D_MAX_PREFIX_TOKENS = 131_072
 _LLM_D_TOKEN_LOAD_LIMIT = 4_194_304
-_LLM_D_PEAK_PREFILL_TOKENS_PER_SECOND = 33_821
+_LLM_D_FALLBACK_PEAK_PREFILL_TOKENS_PER_SECOND = 33_821.0
+_LLM_D_CALIBRATION_LENGTHS = (256, 512, 1024, 2048, 4096, 8192, 16384)
 _LLM_D_MAX_STICKY_PENALTY_SECONDS = 18
 _LLM_D_AFFINITY_THRESHOLD = 0.8
 _LLM_D_MAX_TIE_POOLS = 1024
@@ -25,13 +25,34 @@ def _endpoint_name(rank):
     return rank.instance, rank.rank
 
 
+def estimate_peak_prefill_tokens_per_second(predictor) -> float:
+    """Derive single-rank peak Prefill throughput from the active compute profile."""
+    lengths = list(_LLM_D_CALIBRATION_LENGTHS)
+    solo_cap = getattr(predictor, "_solo_prefill_cap", None)
+    instance = getattr(predictor, "prefill_instance", None)
+    cap = solo_cap(instance) if callable(solo_cap) and instance is not None else None
+    if cap and cap not in lengths:
+        lengths.append(cap)
+    peak = 0.0
+    for tokens in lengths:
+        ns = predictor.prefill_base_ns(tokens)
+        if ns > 0:
+            peak = max(peak, tokens * 1e9 / ns)
+    if not isfinite(peak) or peak <= 0:
+        raise ValueError("unable to calibrate positive peak Prefill throughput from compute profile")
+    return peak
+
+
 class PaperBaselineBinder(ImmediateBinder):
-    def __init__(self, mode, state, *, prefill_page_tokens, decode_page_tokens, seed):
+    def __init__(self, mode, state, *, prefill_page_tokens, decode_page_tokens, seed, predictor=None):
         config = state.config
         for name in ("dynamo_overlap_credit", "dynamo_overlap_decay"):
             value = getattr(config, name)
             if not isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and non-negative")
+        peak_tps = config.llm_d_peak_prefill_tokens_per_second
+        if peak_tps is not None and (not isfinite(peak_tps) or peak_tps <= 0):
+            raise ValueError("llm_d_peak_prefill_tokens_per_second must be finite and positive")
         for name, value in (("prefill_page_tokens", prefill_page_tokens),
                             ("decode_page_tokens", decode_page_tokens)):
             if type(value) is not int or value <= 0:
@@ -46,6 +67,13 @@ class PaperBaselineBinder(ImmediateBinder):
         self.predict_network_congestion = mode != "min_ttft"
         self.prefill_page_tokens = prefill_page_tokens
         self.decode_page_tokens = decode_page_tokens
+        self._llm_d_indexed_tokens = _LLM_D_MAX_PREFIX_TOKENS // prefill_page_tokens * prefill_page_tokens
+        if peak_tps is not None:
+            self.llm_d_peak_prefill_tps = float(peak_tps)
+        elif predictor is not None:
+            self.llm_d_peak_prefill_tps = estimate_peak_prefill_tokens_per_second(predictor)
+        else:
+            self.llm_d_peak_prefill_tps = _LLM_D_FALLBACK_PEAK_PREFILL_TOKENS_PER_SECOND
         self.dynamo_overlap_credit = config.dynamo_overlap_credit
         self.dynamo_overlap_decay = config.dynamo_overlap_decay
         self.sglang_min_matched = min_matched
@@ -53,44 +81,33 @@ class PaperBaselineBinder(ImmediateBinder):
         self._rng = Random(seed)
         self._pool_picks = Counter()
         self._prefill_load = Counter()
-        self._decode_block_refs = defaultdict(Counter)
-        self._decode_private_blocks = Counter()
+        self._decode_active_blocks = Counter()
         self._decode_running = Counter()
 
     def clear_load(self):
         self._prefill_load.clear()
-        self._decode_block_refs.clear()
-        self._decode_private_blocks.clear()
+        self._decode_active_blocks.clear()
         self._decode_running.clear()
 
     def track_load(self, p, d, req, *, prefill_active=True, p_hit_tokens=0, decode_running=False):
-        if self.mode == "llm_d_default" or self.mode in DYNAMO_BINDING_MODES:
+        if self.mode == "llm_d_default":
+            if prefill_active:
+                # Static in-flight load matches the token-load-scorer prefix window.
+                missed = req.prompt_tokens - min(p_hit_tokens, self._llm_d_indexed_tokens)
+                self._prefill_load[p] += max(0, missed)
+        elif self.mode in DYNAMO_BINDING_MODES:
             if prefill_active:
                 # Static in-flight load includes running chunks until the first token.
-                self._prefill_load[p] += req.prompt_tokens - p_hit_tokens
-        if self.mode in DYNAMO_BINDING_MODES:
-            blocks = self._dynamo_prompt_blocks(req)
-            self._decode_block_refs[d].update(blocks)
-            self._decode_private_blocks[d] += req.prompt_tokens // self.decode_page_tokens - len(blocks)
+                self._prefill_load[p] += max(0, req.prompt_tokens - p_hit_tokens)
+            # Disaggregated Decode sets assume_kv_reuse=false: every active request
+            # tracks its own complete prompt blocks without cross-request deduplication.
+            self._decode_active_blocks[d] += req.prompt_tokens // self.decode_page_tokens
         elif self.mode == "sglang_cache_aware" and decode_running:
             self._decode_running[d] += 1
 
-    def _dynamo_prompt_blocks(self, req):
-        hashes = tuple(iter_prefix_chain_keys(req.prefix_hashes, self.prefill_page_tokens, req.prompt_tokens))
-        # A complete trace hash certifies all complete Decode pages ending inside
-        # it. The page index distinguishes several pages covered by one hash.
-        # Pages without a complete covering hash remain private.
-        covered_pages = len(hashes) * self.prefill_page_tokens // self.decode_page_tokens
-        return tuple(
-            (page, hashes[(page * self.decode_page_tokens - 1) // self.prefill_page_tokens])
-            for page in range(1, covered_pages + 1)
-        )
-
-    def _dynamo_decode_cost(self, req, d, blocks):
-        refs = self._decode_block_refs.get(d, {})
-        shared = sum(block in refs for block in blocks)
+    def _dynamo_decode_cost(self, req, d):
         request_blocks = (req.prompt_tokens + self.decode_page_tokens - 1) // self.decode_page_tokens
-        return len(refs) + self._decode_private_blocks[d] + request_blocks - shared
+        return self._decode_active_blocks[d] + request_blocks
 
     def _dynamo_cost(self, prompt, hit, active, min_active):
         credit = self.dynamo_overlap_credit
@@ -127,14 +144,16 @@ class PaperBaselineBinder(ImmediateBinder):
         return min(self._rng.sample(candidates, 2), key=cost)
 
     @staticmethod
-    def _routing_hits(req, state, p_hits):
+    def _routing_hit(req, state, p, hit):
         # Execution can recompute the last token of a fully cached prompt.
-        # Cache-affinity thresholds use the cached prefix before that adjustment.
-        return {
-            p: state.prefill_cache_hit_tokens(p, req.prefix_hashes, req.prompt_tokens)
-            if hit == req.prompt_tokens - 1 and req.prefix_hashes else hit
-            for p, hit in p_hits.items()
-        }
+        # Routing scorers and in-flight load accounting see the cached prefix before that adjustment.
+        if hit == req.prompt_tokens - 1 and req.prefix_hashes:
+            return max(hit, state.prefill_cache_hit_tokens(p, req.prefix_hashes, req.prompt_tokens))
+        return hit
+
+    @classmethod
+    def _routing_hits(cls, req, state, p_hits):
+        return {p: cls._routing_hit(req, state, p, hit) for p, hit in p_hits.items()}
 
     @staticmethod
     def _llm_d_token_score(total_missed):
@@ -156,29 +175,31 @@ class PaperBaselineBinder(ImmediateBinder):
         best_sticky = min(self._prefill_load[p] for p in sticky)
         best_other = min(self._prefill_load[p] for p in candidates if p not in sticky_set)
         # The guide uses the backlog-only TTFT estimate. Equality stays sticky.
-        if best_sticky - best_other > (
-            _LLM_D_PEAK_PREFILL_TOKENS_PER_SECOND * _LLM_D_MAX_STICKY_PENALTY_SECONDS
-        ):
+        if best_sticky - best_other > self.llm_d_peak_prefill_tps * _LLM_D_MAX_STICKY_PENALTY_SECONDS:
             return candidates
         return sticky
 
+    @staticmethod
+    def _sglang_prefill_pressure(rank):
+        return rank.tokens + rank.running_tokens, rank.requests - rank.running_requests, rank.running_requests
+
     def _sglang_prefill(self, req, state, p_hits):
         hits = self._routing_hits(req, state, p_hits)
-        pending = {p: state.prefill_ranks[p].tokens + state.prefill_ranks[p].running_tokens for p in p_hits}
+        pressure = {p: self._sglang_prefill_pressure(state.prefill_ranks[p]) for p in p_hits}
         missed = {p: req.prompt_tokens - hit for p, hit in hits.items()}
         min_ratio = self.sglang_min_match_ratio or 0.0
         owners = (
             p for p, hit in hits.items()
             if hit >= self.sglang_min_matched and hit / req.prompt_tokens >= min_ratio
         )
-        owner = min(owners, key=lambda p: (missed[p], pending[p], _endpoint_name(p)), default=None)
-        alternative = self._power_of_two([p for p in p_hits if p != owner], pending.__getitem__)
+        owner = min(owners, key=lambda p: (missed[p], pressure[p], _endpoint_name(p)), default=None)
+        alternative = self._power_of_two([p for p in p_hits if p != owner], pressure.__getitem__)
         if owner is None:
             return alternative
         if alternative is None:
             return owner
-        owner_load = pending[owner] + missed[owner]
-        alternative_load = pending[alternative] + missed[alternative]
+        owner_load = pressure[owner][0] + missed[owner]
+        alternative_load = pressure[alternative][0] + missed[alternative]
         if (owner_load - alternative_load > _SGLANG_AFFINITY_LOAD_GAP
                 and owner_load > alternative_load * _SGLANG_AFFINITY_LOAD_FACTOR):
             return alternative
@@ -188,25 +209,19 @@ class PaperBaselineBinder(ImmediateBinder):
         if self.mode == "llm_d_default":
             hits = self._routing_hits(req, state, p_hits)
             pool = self._llm_d_prefill_pool(req.prompt_tokens, hits)
-            indexed_tokens = _LLM_D_MAX_PREFIX_TOKENS // self.prefill_page_tokens * self.prefill_page_tokens
 
             def score(p):
-                missed = req.prompt_tokens - min(hits[p], indexed_tokens)
+                missed = req.prompt_tokens - min(hits[p], self._llm_d_indexed_tokens)
                 return self._llm_d_token_score(self._prefill_load[p] + missed)
 
             return self._llm_d_pick(pool, score)
 
         if self.mode in DYNAMO_BINDING_MODES:
+            hits = self._routing_hits(req, state, p_hits)
             loads = self._prefill_load
-            # EP adaptation: one busy rank contributes only 1/8 of its work to
-            # each idle peer in EP8, while keeping its own backlog undiluted.
-            group_loads = {
-                name: sum(loads[p] for p in ranks) / len(ranks) for name, ranks in state.prefill.items()
-            }
-            active = {p: max(loads[p], group_loads[p.instance]) for p in p_hits}
-            min_active = min(active.values())
+            min_active = min(loads[p] for p in p_hits)
             return self._dynamo_pick(
-                p_hits, lambda p: self._dynamo_cost(req.prompt_tokens, p_hits[p], active[p], min_active),
+                p_hits, lambda p: self._dynamo_cost(req.prompt_tokens, hits[p], loads[p], min_active),
             )
 
         if self.mode == "min_ttft":
@@ -237,8 +252,7 @@ class PaperBaselineBinder(ImmediateBinder):
             # max-normalized active-request scorer, the only Decode scorer.
             return self._llm_d_pick(active, lambda d: (hi - active[d]) / (hi - lo) if hi != lo else 1.0)
         if self.mode in DYNAMO_BINDING_MODES:
-            blocks = self._dynamo_prompt_blocks(req)
-            return self._dynamo_pick(candidates, lambda d: self._dynamo_decode_cost(req, d, blocks))
+            return self._dynamo_pick(candidates, lambda d: self._dynamo_decode_cost(req, d))
         if self.mode == "min_ttft":
             return min(candidates, key=lambda d: (ranks[d].physical_bytes, len(ranks[d].contexts), d.instance, d.rank))
         if self.mode == "sglang_cache_aware":
@@ -266,5 +280,6 @@ class PaperBaselineBinder(ImmediateBinder):
         candidates = [d for d in available if d in state.reachable_decoders[p]]
         d = self._pick_decode(req, state, candidates)
         # A later request at the same decision time sees this admission.
-        self.track_load(p, d, req, p_hit_tokens=p_hits[p])
+        routing_hit = self._routing_hit(req, state, p, p_hits[p])
+        self.track_load(p, d, req, p_hit_tokens=routing_hit)
         return p, d

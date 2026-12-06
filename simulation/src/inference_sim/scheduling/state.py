@@ -47,6 +47,7 @@ class PortTelemetry:
     q_dem_bytes: int = 0
     in_flight_bytes: int = 0
     high_blocks_since_demoted: int = 0
+    bw_samples: int = 0
 
     def __post_init__(self) -> None:
         self.res_bw_bytes_per_ns = 0.90 * self.line_rate_bytes_per_ns
@@ -84,6 +85,7 @@ class PortTelemetry:
             rate = self.window_done_bytes / self.window_busy_ns
             rate = min(self.line_rate_bytes_per_ns, max(0.40 * self.line_rate_bytes_per_ns, rate))
             self.res_bw_bytes_per_ns += config.bw_ewma_alpha * (rate - self.res_bw_bytes_per_ns)
+            self.bw_samples += 1
         self.window_busy_ns = self.window_done_bytes = 0
         self.busy_start_ns = now if self.active_kv_flows else None
 
@@ -106,6 +108,7 @@ class PrefillRankState:
     running_until_ns: int = 0
     running_tokens: int = 0
     ttft_weight: float = 0.0
+    running_requests: int = 0
 
 
 @dataclass
@@ -269,9 +272,17 @@ class SharedSchedulerState:
             group_running_until = 0
             for p in placements:
                 used, capacity = self._physical(p)
-                tokens, requests, running_until, running_tokens, ttft_weight = prefill_work.get(p, (0, 0, 0, 0, 0.0))
+                entry = prefill_work.get(p)
+                if entry is None:
+                    tokens = requests = running_until = running_tokens = running_requests = 0
+                    ttft_weight = 0.0
+                elif len(entry) == 5:
+                    tokens, requests, running_until, running_tokens, ttft_weight = entry
+                    running_requests = 0
+                else:
+                    tokens, requests, running_until, running_tokens, ttft_weight, running_requests = entry
                 self.prefill_ranks[p] = PrefillRankState(
-                    used, capacity, tokens, requests, running_until, running_tokens, ttft_weight,
+                    used, capacity, tokens, requests, running_until, running_tokens, ttft_weight, running_requests,
                 )
                 group_tokens += tokens
                 group_weight += ttft_weight

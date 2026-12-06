@@ -198,6 +198,7 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
     scheduling = JointSchedulingConfig(
         window_ns=max(1, round(window_ms * 1e6)),
         length_estimator=length_estimator,
+        llm_d_peak_prefill_tokens_per_second=getattr(args, "llm_d_peak_prefill_tps", None),
         dynamo_overlap_credit=getattr(args, "dynamo_overlap_credit", 1.0),
         dynamo_overlap_decay=getattr(args, "dynamo_overlap_decay", 0.0),
         sglang_cache_affinity_min_matched_tokens=getattr(args, "sglang_cache_affinity_min_matched_tokens", 1024),
@@ -482,6 +483,10 @@ def _run(args: argparse.Namespace, cleanup: ExitStack, *, packet_forecast_identi
         log.end_run(drain_end_ns)
 
     scheduling_snapshot = asdict(scheduling)
+    if policy.binding_mode == "llm_d_default":
+        scheduling_snapshot["llm_d_peak_prefill_tokens_per_second"] = pipeline.paper_baseline.llm_d_peak_prefill_tps
+    else:
+        scheduling_snapshot.pop("llm_d_peak_prefill_tokens_per_second")
     if policy.binding_mode not in DYNAMO_BINDING_MODES:
         scheduling_snapshot.pop("dynamo_overlap_credit")
         scheduling_snapshot.pop("dynamo_overlap_decay")
@@ -680,6 +685,8 @@ def build_parser() -> argparse.ArgumentParser:
                             help="shuffle Decode ranks per round under rank_round_robin")
     run_parser.add_argument("--binding-mode", choices=BINDING_MODES)
     run_parser.add_argument("--kv-gate-mode", choices=KV_GATE_MODES)
+    run_parser.add_argument("--llm-d-peak-prefill-tps", type=_positive_float,
+                            help="llm-d peak Prefill throughput in tokens/s (default: auto-calibrated from compute profile)")
     run_parser.add_argument("--dynamo-overlap-credit", type=_non_negative_float, default=1.0,
                             help="Dynamo Prefill credit per locally cached token (default: %(default)s)")
     run_parser.add_argument("--dynamo-overlap-decay", type=_non_negative_float, default=0.0,

@@ -20,6 +20,7 @@ from inference_sim.requests.state import RequestState
 from inference_sim.resources import MemoryLedger
 from inference_sim.scheduling import AnalyticalPredictor, JointScheduledPipeline, JointSchedulingConfig, SloSpec
 from inference_sim.scheduling.macro_binder import BindDecision, LeastLoadedBinder, PendingRequest, WindowJointBinder, _update
+from inference_sim.scheduling.metrics import slo_goodput
 from inference_sim.scheduling.micro_kv import EdfKvScheduler, PfflsKvScheduler
 from inference_sim.scheduling.paper_baselines import PaperBaselineBinder
 from inference_sim.scheduling.state import PortTelemetry, PrefillRankState, SharedSchedulerState
@@ -254,23 +255,46 @@ class SchedulingAuditTests(unittest.TestCase):
         pipe._sync(3 * MS)
         self.assertEqual(pipe.shared.decode_ranks[d].active_requests, 0)
 
-    def test_dynamo_rebuild_releases_complete_blocks_only_after_last_sharer(self):
+    def test_dynamo_rebuild_releases_complete_blocks_per_active_request(self):
         _, pipe = self.joint_stack(mode="dynamo_ep_aware")
         first, _, d = self.register_paper_request(pipe, "first")
         second, _, _ = self.register_paper_request(pipe, "second")
         binder = pipe.paper_baseline
         candidate = self.request("candidate", prompt=64, hashes=(1, 2, 3, 4))
-        blocks = binder._dynamo_prompt_blocks(candidate)
-        for refcount in (2, 1, 0):
+        for active_count in (2, 1, 0):
             pipe._sync(0)
-            self.assertEqual(list(binder._decode_block_refs.get(d, {}).values()), [refcount] * 4 if refcount else [])
-            self.assertEqual(binder._dynamo_decode_cost(candidate, d, blocks), 4)
-            if refcount == 2:
+            self.assertEqual(binder._decode_active_blocks[d], active_count * 4)
+            self.assertEqual(binder._dynamo_decode_cost(candidate, d), active_count * 4 + 4)
+            if active_count == 2:
                 first.cancel(0, "finished tracking")
                 pipe._remove(first)
-            elif refcount == 1:
+            elif active_count == 1:
                 second.cancel(0, "finished tracking")
                 pipe._remove(second)
+
+    def test_full_cache_hit_tracks_zero_prefill_load_and_running_reqs_sync(self):
+        for mode in ("llm_d_default", "dynamo_ep_aware"):
+            with self.subTest(mode=mode):
+                _, pipe = self.joint_stack(mode=mode, prefix="pd")
+                p = pipe.shared.prefill["prefill0"][0]
+                cache = pipe.runtimes["prefill0"].prefix_cache
+                hashes = (1, 2, 3, 4)
+                keys = cache.chain_keys(hashes, max_tokens=64)
+                for domain in p.domains:
+                    cache.insert_blocks(domain, keys)
+                d = pipe.shared.decode[0]
+                spec = RequestSpec("full", 0, 64, 2, "prefill0", "decode0",
+                                   prefill_rank=p.rank, decode_rank=d.rank, prefix_hashes=hashes)
+                record = pipe.submit(spec)
+                req = self.request("full", prompt=64, hashes=hashes)
+                pipe._register(record, BindDecision(req, p, d, 0, 0, 0, 0, 0, True, p_hit_tokens=63))
+                pipe._reserve_kv(spec)
+                self.assertEqual(record.p_hit_tokens, 63)
+                pipe._running_prefill[record.id] = 1, MS
+                pipe._sync(0)
+                self.assertEqual(pipe.paper_baseline._prefill_load[p], 0)
+                self.assertEqual(pipe.shared.prefill_ranks[p].running_requests, 1)
+                self.assertEqual(pipe.shared.prefill_ranks[p].requests, 1)
 
     def test_sglang_decode_waiting_to_running_transition_updates_load(self):
         _, pipe = self.joint_stack(mode="sglang_cache_aware")
@@ -440,6 +464,86 @@ class SchedulingAuditTests(unittest.TestCase):
         result = WindowJointBinder()._best(self.request("middle", hashes=(1, 2), budget=100), 0, state, predictor)
         self.assertEqual((result.prefill, result.p_hit_tokens), (ps[1], 5))
         self.assertEqual(seen, [(0, 0), (2, 10), (1, 5)])
+
+    def test_metrics_exclude_unfinished_subsequent_itl_and_window_oom_by_time(self):
+        class _Pred:
+            @staticmethod
+            def prefill_base_ns(tokens):
+                return 100 * MS
+
+        from inference_sim.requests.state import RequestRecord
+        slo = SloSpec(ttft_mode="fixed", ttft_ns=500 * MS, handoff_ns=200 * MS, itl_ns=100 * MS)
+
+        # Request 1: arrived at 19s (before steady), OOMed at 25s (inside steady) mid-decode.
+        r1 = RequestRecord("r1", 19_000 * MS, 64, 10, "p0", "d0")
+        r1.move(RequestState.PENDING_BINDING, 19_000 * MS)
+        r1.move(RequestState.PREFILL_RUNNING, 19_000 * MS)
+        r1.emit_token(19_100 * MS)
+        r1.move(RequestState.DECODE_READY, 19_150 * MS)
+        r1.move(RequestState.DECODING, 19_150 * MS)
+        r1.emit_token(19_200 * MS)
+        r1.emit_token(19_250 * MS)
+        r1.cancel(25_000 * MS, "RES_EXCEEDED")
+
+        # Request 2: arrived at 21s (inside steady), OOMed at 22s mid-decode after 3 tokens.
+        r2 = RequestRecord("r2", 21_000 * MS, 64, 10, "p0", "d0")
+        r2.move(RequestState.PENDING_BINDING, 21_000 * MS)
+        r2.move(RequestState.PREFILL_RUNNING, 21_000 * MS)
+        r2.emit_token(21_100 * MS)
+        r2.move(RequestState.DECODE_READY, 21_150 * MS)
+        r2.move(RequestState.DECODING, 21_150 * MS)
+        r2.emit_token(21_200 * MS)
+        r2.emit_token(21_240 * MS)
+        r2.cancel(22_000 * MS, "RES_EXCEEDED")
+
+        # Request 3: arrived at 22s (inside steady), finished cleanly with ITL 80ms <= 100ms.
+        r3 = RequestRecord("r3", 22_000 * MS, 64, 3, "p0", "d0")
+        r3.move(RequestState.PENDING_BINDING, 22_000 * MS)
+        r3.move(RequestState.PREFILL_RUNNING, 22_000 * MS)
+        r3.emit_token(22_100 * MS)
+        r3.move(RequestState.DECODE_READY, 22_150 * MS)
+        r3.move(RequestState.DECODING, 22_150 * MS)
+        r3.emit_token(22_200 * MS)
+        r3.emit_token(22_280 * MS)
+        r3.finish(22_280 * MS)
+
+        ooms = [
+            {"request": "r1", "time_ns": 25_000 * MS},
+            {"request": "r2", "time_ns": 22_000 * MS},
+        ]
+        result = slo_goodput(
+            [r1, r2, r3], {"r1": slo, "r2": slo, "r3": slo}, _Pred(),
+            end_ns=25_000 * MS, demoted=set(), oom_events=ooms,
+            decode_peaks={"d0": 1_000_000_000},
+            steady_start_ns=20_000 * MS, steady_end_ns=45_000 * MS,
+        )
+        steady = result["steady"]
+        self.assertEqual(steady["requests"], 2)
+        self.assertEqual(steady["finished"], 1)
+        self.assertEqual(steady["all_slo_met"], 1)
+        # r2 cancelled mid-decode: does NOT count as subsequent ITL met or in quantiles.
+        self.assertEqual(steady["subsequent_itl_meet_rate"], 0.5)
+        self.assertEqual(steady["subsequent_max_itl_ms"]["samples"], 1)
+        self.assertEqual(steady["subsequent_max_itl_ms"]["p50"], 80.0)
+        # r1 OOMed at 25s (inside steady) even though it arrived at 19s.
+        self.assertEqual(steady["oom_events"], 2)
+        self.assertEqual(steady["oom_events_by_arrival"], 1)
+        self.assertEqual(steady["peak_hbm_scope"], "full_run")
+        # OOM at exact end_ns is included in full window.
+        self.assertEqual(result["full"]["oom_events"], 2)
+
+    def test_scheduling_summary_residual_bandwidth_ignores_unsampled_ports(self):
+        _, pipe = self.joint_stack(mode="window_joint")
+        self.assertEqual(pipe.scheduling_summary()["mean_residual_bandwidth_bytes_per_ns"],
+                         {"tx": None, "rx": None})
+        tx_port = next(port for (_, direction), port in pipe.shared.ports.items() if direction == "tx")
+        tx_port.start(0, 1000)
+        tx_port.complete(2000, 1000, pipe.scheduling)
+        self.assertEqual(tx_port.bw_samples, 1)
+        summary_bw = pipe.scheduling_summary()["mean_residual_bandwidth_bytes_per_ns"]
+        self.assertAlmostEqual(summary_bw["tx"], tx_port.res_bw_bytes_per_ns)
+        self.assertIsNone(summary_bw["rx"])
+
 
 class ClockAuditNetwork:
     """Deterministic network completions on the engine side of UnifiedClock."""

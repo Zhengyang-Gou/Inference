@@ -21,14 +21,16 @@ flowSim 和 ns-3 共用路由实现。`--prefix-cache-mode pd` 启用两端 GPU 
 
 版本锚定为指南 `a2c4f1a` 与 Router `0a380e4`。
 
-- P 绑定时计入 `prompt_tokens − p_hit_tokens`，运行及续算 chunk 期间保留全量，首 token
-  （首响应字节的仿真映射）或终态时释放。同刻有新绑定时立即投影。
+- P 绑定时按与 `token-load-scorer` 一致的口径计入 `prompt_tokens − min(routing_hit, 131,072 向下对齐块)`
+  （使用重算末 token 前的完整缓存命中，避免 100% 命中多记 1 token），运行及续算 chunk 期间保留全量，
+  首 token（首响应字节的仿真映射）或终态时释放。同刻有新绑定时立即投影。
 - 前缀亲和先选块命中率 `≥0.8` 的候选；查找最多覆盖 131,072 token，查询尾部不足一块也计入
-  分母。存在命中候选和其他候选时，分别用组内最小在途未命中 token 除以 `33,821 token/s`
-  比较积压时间。若命中组比其他组慢 **严格超过 18 秒**，保留全体候选；否则只保留命中组。
+  分母。存在命中候选和其他候选时，分别用组内最小在途未命中 token 除以当前场景 compute profile
+  自动校准的单 rank 峰值 Prefill 吞吐（可用 `--llm-d-peak-prefill-tps` 显式覆盖）比较积压时间。
+  若命中组比其他组慢 **严格超过 18 秒**，保留全体候选；否则只保留命中组。
   没有命中候选时保留全体。命中来自 GPU 本地完整块，映射上游近似索引。此信号不估算 EP peer 的同步等待。
 - `token-load-scorer` 取最大 `1 − min(既有在途未命中 token + 新请求候选未命中 token, 4_194_304) / 4_194_304`。
-  新请求命中来自亲和查询的块范围。亲和查询可报全命中，实际执行仍可能重算最后一个 token，绑定后按实际计算量记账。
+  新请求命中与在途记账均采用重算末 token 前的亲和查询命中量，保持与上游 `inflight-load-producer` 一致。
 - D 使用绑定至终态的活跃请求数。在候选内反向 min-max 归一化，全等为 `1.0`。
   上游 scorer 按最大值归一化，并对零请求候选给 `1.0`。它是 D 唯一的 scorer，两种归一化选点及同分一致。
 - P/D 同分候选按 `(instance, rank)` 排序，使用完整候选池的独立计数器轮转。计数器随每次选点推进，
@@ -38,11 +40,10 @@ flowSim 和 ns-3 共用路由实现。`--prefix-cache-mode pd` 启用两端 GPU 
 
 ### NVIDIA Dynamo · `dynamo_ep_aware`
 
-版本口径为 NVIDIA Dynamo `v1.7.1` 发布线，公式与 picker 锚定到 `main 2ca07f6`。
+版本口径为 NVIDIA Dynamo `v1.7.1` 发布线，公式与 picker 锚定到 `main 2ca07f6`（模式标识符保持历史名称 `dynamo_ep_aware`，内部完全对齐上游原版 Dynamo P/D 路由）。
 
-- P 从绑定至首 token 或终态，静态计入整个 `prompt − p_hit`。排序采用
-  `active = max(rank_active, EP 组均值)`。单个忙 rank 在 EP8 中只向七个空闲 peer 各传导
-  `1/8` 的负载，未建模最慢成员或组波次等待。
+- P 从绑定至首 token 或终态，静态计入单个 rank 自身的 `prompt − routing_hit`（使用重算末 token 前的完整缓存命中），
+  按本 rank 在途负载 `active = rank_active` 评分，不施加自定义 EP 组均值代理。
 - `P_page` 来自 workload 的 `prefix_block_tokens`（即使关闭缓存也保留此粒度），缺省为 16 token。
   `D_page` 来自 Decode 动态分配页（16 token）。两者独立。
 
@@ -50,19 +51,17 @@ flowSim 和 ns-3 共用路由实现。`--prefix-cache-mode pd` 启用两端 GPU 
   request_blocks   = max(1, ceil(prompt / P_page))
   excess_blocks    = (active − min_active) / P_page
   effective_credit = credit / (1 + decay × excess_blocks / request_blocks)
-  P_cost           = max(0, active + prompt − effective_credit × p_hit) / P_page
+  P_cost           = max(0, active + prompt − effective_credit × routing_hit) / P_page
   ```
 
   `min_active` 取可行 Prefill rank。CLI `--dynamo-overlap-credit`、`--dynamo-overlap-decay`
   分别默认 `1.0` 和 `0.0`。以本地 GPU 未命中量刻画 Prefill，不计多层或跨节点缓存 credit。
-- D 取最小 `已绑定活跃唯一完整块 + ceil(prompt / D_page) − 与活跃序列共享的完整块`。
-  绑定至终态跟踪完整块。同刻为新绑定增加引用，每次决策前从仍活跃的请求重建引用。
-  前缀哈希不足以确认共享时按私有块计。若 trace 哈希粒度比 D 页粗，只能确认被完整匹配哈希覆盖的页；
-  空闲 LRU 命中仍计入新增活跃块。候选 15、16、17、31 token 分别计 1、1、2、2 页，
+- D 对齐上游普通 P/D 覆盖（`assume_kv_reuse = false`、`overlap_score_credit = 0`、`track_prefill_tokens = false`）：
+  不做活跃共享块去重，每条绑定至终态的活跃请求独立计 `floor(prompt / D_page)` 个完整块，候选请求计
+  `ceil(prompt / D_page)`，总成本为 `Σ floor(已绑定 prompt / D_page) + ceil(候选 prompt / D_page)`。
+  空闲 LRU 命中与活跃共享前缀均不扣减 D 成本；候选 15、16、17、31 token 分别计 1、1、2、2 页，
   绑定后分别追踪 0、1、1、1 个完整页。输出页不进入成本。
-- 上游普通 P/D 禁用 D 的 Prefill 评分、overlap credit 和 reuse 假设。本模式在该成本框架内
-  保留项目要求的**活跃共享块去重**，因此有共享前缀时可以与上游普通 P/D 作出不同选择。
-  P/D 同分均用场景 seed 随机选择。仿真从 P/D 绑定起预占 D，作为上游 D 派发前预占的映射。
+- P/D 同分均用场景 seed 随机选择。仿真从 P/D 绑定起预占 D，作为上游 D 派发前预占的映射。
 
 [上游负载模型](https://docs.nvidia.com/dynamo/dev/knowledge-base/modular-components/router/routing-concepts) · [评分](https://github.com/ai-dynamo/dynamo/blob/2ca07f6057ab3ad1a38023952a69be1ed47991c9/lib/router/scheduler/src/selector/reference.rs#L232-L304) · [D 候选尾块](https://github.com/ai-dynamo/dynamo/blob/2ca07f6057ab3ad1a38023952a69be1ed47991c9/lib/router/scheduler/src/types.rs#L556-L572) · [分离式 D 覆盖](https://github.com/ai-dynamo/dynamo/blob/2ca07f6057ab3ad1a38023952a69be1ed47991c9/lib/router/host/src/prefill_router/mod.rs#L687-L703)
 
@@ -76,10 +75,11 @@ flowSim 和 ns-3 共用路由实现。`--prefix-cache-mode pd` 启用两端 GPU 
   `--sglang-cache-affinity-min-match-ratio` 加入 `≥` 的比例门槛，默认无比例限制。
   筛选用执行重算最后一 token 前的缓存命中量。命中候选依次按本请求未命中 token、
   Prefill 压力、`(instance, rank)` 升序排序。
-- Prefill 压力采用 `排队未命中 token + 当前运行 chunk 的未完成 token`，以 chunk 完成事件
-  扣减，首 token 或终态时释放。从亲和首选之外的合格候选抽取至多两个，按现有 Prefill 压力
-  取低者为备选，同分取样本内先出现者。若无匹配，直接用备选。比较时分别给首选和备选加上
-  本请求的未命中 token，仅当首选**严格超过**备选的 2 倍且差值**严格超过** 1024 token 才切换。
+- Prefill 压力元组采用 `(排队未命中 token + 当前运行 chunk 的未完成 token, 等待 Prefill 请求数, 运行中 Prefill 请求数)`，
+  对齐上游 `compare_prefill_engines` 的负载比较次序（以 chunk 完成事件扣减 token，首 token 或终态时释放）。
+  从亲和首选之外的合格候选抽取至多两个，按该 Prefill 压力元组取低者为备选，完全同分取样本内先出现者。
+  若无匹配，直接用备选。`balanced` 比较时分别给首选和备选的待处理 token 加上本请求的未命中 token，
+  仅当首选**严格超过**备选的 2 倍且差值**严格超过** 1024 token 才切换。
   P 压力采用 rank 快照，未加入同步组等待、外部索引、queue-time feed 或上游其他 admission 信号。
 - D 从有容量且所选 P 可达的 rank 中无放回抽两个，只有一个时直接选。依次比较等待进入
   Decode 的已绑定请求数、已进入 `DECODING` 的活跃序列数、`physical_bytes / capacity_bytes`、

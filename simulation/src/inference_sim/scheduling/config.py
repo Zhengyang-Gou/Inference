@@ -51,6 +51,7 @@ class JointSchedulingConfig:
     length_prior_std: float = 120.0
     steady_start_ns: int = 20_000_000_000
     steady_end_ns: int = 45_000_000_000
+    llm_d_peak_prefill_tokens_per_second: float | None = None
     dynamo_overlap_credit: float = 1.0
     dynamo_overlap_decay: float = 0.0
     sglang_cache_affinity_min_matched_tokens: int = 1024

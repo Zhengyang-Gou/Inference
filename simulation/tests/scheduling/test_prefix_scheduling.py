@@ -217,10 +217,10 @@ class SchedulingTests(unittest.TestCase):
         choice, = LeastLoadedBinder().bind_window(0, [self.req], self.shared, self.predictor).admitted
         self.assertEqual((choice.prefill, choice.p_hit_tokens, choice.d_hit_tokens), (self.ps[0], 0, 16))
 
-    def paper(self, mode, *, prefill_page_tokens=16, decode_page_tokens=16, seed=29, **config):
+    def paper(self, mode, *, prefill_page_tokens=16, decode_page_tokens=16, seed=29, predictor=None, **config):
         state = SimpleNamespace(config=replace(self.shared.config, **config))
         return PaperBaselineBinder(mode, state, prefill_page_tokens=prefill_page_tokens,
-                                   decode_page_tokens=decode_page_tokens, seed=seed)
+                                   decode_page_tokens=decode_page_tokens, seed=seed, predictor=predictor)
 
     def add_second_prefill_group(self):
         self.shared.prefill["prefill1"] = self.other_ps
@@ -230,9 +230,19 @@ class SchedulingTests(unittest.TestCase):
         warm, cold = self.ps[:2]
         req = replace(self.req, prompt_tokens=80, prefix_hashes=(1, 2, 3, 4, 5))
         self.seed(warm, req.prefix_hashes[:4])
-        binder = self.paper("llm_d_default")
+        # Auto-calibration derives peak throughput from the active compute profile.
+        calibrated = self.paper("llm_d_default", predictor=self.predictor)
+        expected_peak = max(
+            tokens * 1e9 / self.predictor.prefill_base_ns(tokens)
+            for tokens in (256, 512, 1024, 2048, 4096, 8192, 16384)
+        )
+        self.assertAlmostEqual(calibrated.llm_d_peak_prefill_tps, expected_peak)
+        self.assertLess(calibrated.llm_d_peak_prefill_tps, 10_000)
+
+        # Explicit throughput override controls the 18-second sticky break threshold.
+        binder = self.paper("llm_d_default", llm_d_peak_prefill_tokens_per_second=4000.0)
         hits = {warm: 64, cold: 0}
-        backlog_limit = 33_821 * 18
+        backlog_limit = 4000 * 18
         binder.track_load(warm, self.ds[0], replace(req, prompt_tokens=backlog_limit))
         # 4/5 blocks qualifies, and exactly 18 seconds retains affinity.
         self.assertEqual(binder._llm_d_prefill_pool(req.prompt_tokens, hits), (warm,))
@@ -253,6 +263,17 @@ class SchedulingTests(unittest.TestCase):
         binder.clear_load()
         binder.track_load(warm, self.ds[0], replace(req, prompt_tokens=16))
         self.assertEqual(binder._pick_prefill(req, self.shared, {warm: 32, cold: 0}, 0, None), warm)
+        # A 100% cached prompt adds 0 in-flight tokens on same-tick tracking, matching scoring.
+        full_req = replace(self.req, prompt_tokens=64, prefix_hashes=(1, 2, 3, 4))
+        binder.clear_load()
+        chosen_p, _ = binder._select_pair(full_req, self.shared)
+        self.assertEqual(chosen_p, warm)
+        self.assertEqual(binder._prefill_load[warm], 0)
+        # Hits above the 131,072-token index window are capped consistently in tracking.
+        binder.clear_load()
+        huge = replace(self.req, prompt_tokens=140_000, prefix_hashes=())
+        binder.track_load(warm, self.ds[0], huge, p_hit_tokens=140_000)
+        self.assertEqual(binder._prefill_load[warm], 140_000 - 131_072)
 
     def test_llm_d_decode_counts_same_tick_admissions_instead_of_free_kv(self):
         d0, d1 = self.ds
@@ -282,8 +303,6 @@ class SchedulingTests(unittest.TestCase):
         self.assertAlmostEqual(binder._dynamo_cost(63, 48, 32, 0), (32 + 63 - (2 / 3) * 48) / 16)
         other = self.paper("dynamo_ep_aware", prefill_page_tokens=32, decode_page_tokens=16)
         self.assertEqual(other._dynamo_cost(64, 16, 0, 0), 1.5)
-        self.assertEqual(len(other._dynamo_prompt_blocks(self.req)), 4)
-        self.assertEqual(len(binder._dynamo_prompt_blocks(self.req)), 2)
         default = self.paper("dynamo_ep_aware")
         self.assertEqual(default._dynamo_cost(64, 63, 2**53 + 5, 0), (2**53 + 6) / 16)
         high_credit = self.paper("dynamo_ep_aware", dynamo_overlap_credit=4.0)
@@ -295,47 +314,48 @@ class SchedulingTests(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 binder = self.paper("dynamo_ep_aware")
                 req = replace(self.req, prompt_tokens=prompt, prefix_hashes=())
-                self.assertEqual(binder._dynamo_decode_cost(req, d, ()), projected)
+                self.assertEqual(binder._dynamo_decode_cost(req, d), projected)
                 binder.track_load(p, d, req)
-                self.assertEqual(binder._decode_private_blocks[d], complete)
-                self.assertEqual(binder._dynamo_decode_cost(req, d, ()), complete + projected)
+                self.assertEqual(binder._decode_active_blocks[d], complete)
+                self.assertEqual(binder._dynamo_decode_cost(req, d), complete + projected)
 
-    def test_dynamo_decode_projects_active_sharing_but_not_idle_cache(self):
+    def test_dynamo_decode_assumes_no_kv_reuse_for_disaggregated_requests(self):
         p, (d0, d1) = self.ps[0], self.ds
         binder = self.paper("dynamo_ep_aware")
         self.seed(d1, self.req.prefix_hashes)
         self.assertEqual(self.shared.decode_hit_tokens(d1, self.req.prefix_hashes, 64), 64)
-        blocks = binder._dynamo_prompt_blocks(self.req)
-        self.assertEqual([binder._dynamo_decode_cost(self.req, d, blocks) for d in self.ds], [4, 4])
-        # Two requests with the same prompt can share all actively tracked pages.
+        # Idle cache does not reduce Decode cost.
+        self.assertEqual([binder._dynamo_decode_cost(self.req, d) for d in self.ds], [4, 4])
+        # Upstream disaggregated Decode sets assume_kv_reuse=false: active requests
+        # with identical prefixes accumulate independently without deduplication.
         binder.track_load(p, d1, self.req)
         binder.track_load(p, d1, replace(self.req, id="second"))
-        self.assertEqual(list(binder._decode_block_refs[d1].values()), [2] * 4)
-        self.assertEqual(binder._dynamo_decode_cost(self.req, d1, blocks), 4)
-        cold = replace(self.req, prefix_hashes=(10, 2, 3, 4))
-        self.assertEqual(binder._dynamo_decode_cost(cold, d1, binder._dynamo_prompt_blocks(cold)), 8)
-        self.assertEqual(binder._dynamo_decode_cost(cold, d0, binder._dynamo_prompt_blocks(cold)), 4)
+        self.assertEqual(binder._decode_active_blocks[d1], 8)
+        self.assertEqual(binder._dynamo_decode_cost(self.req, d1), 12)
+        self.assertEqual(binder._dynamo_decode_cost(self.req, d0), 4)
+        self.assertEqual(binder._pick_decode(self.req, self.shared, [d0, d1]), d0)
 
-    def test_dynamo_ep_aware_avoids_hot_group_and_randomizes_equal_costs(self):
+    def test_dynamo_prefill_uses_per_rank_load_full_hit_and_random_ties(self):
         self.add_second_prefill_group()
         warm, cold = self.ps[3], self.other_ps[3]
         self.seed(warm, self.req.prefix_hashes)
         binder = self.paper("dynamo_ep_aware")
+        # Upstream Dynamo scores each rank purely by its own active prefill tokens
+        # (no custom EP group mean), and credits 100% cache hits before last-token recompute.
         for p in (*self.ps, *self.other_ps):
             if p != warm and p != cold:
                 binder.track_load(p, self.ds[0], replace(self.req, prompt_tokens=128 if p in self.ps else 16))
-        self.assertEqual(binder._select_pair(self.req, self.shared)[0], cold)
-        hot_binder = self.paper("dynamo_ep_aware")
-        hot_binder.track_load(warm, self.ds[0], replace(self.req, prompt_tokens=128))
-        self.assertNotEqual(hot_binder._select_pair(self.req, self.shared)[0], warm)
-
-        binder = self.paper("dynamo_ep_aware")
-        p0, p1 = self.ps[:2]
-        binder.track_load(p0, self.ds[0], replace(self.req, prompt_tokens=len(self.ps)))
-        with patch.object(binder._rng, "choice", return_value=p0) as choose:
-            hits = {p0: len(self.ps) - 1, p1: 0}
-            self.assertEqual(binder._pick_prefill(self.req, self.shared, hits, 0, None), p0)
-            choose.assert_called_once_with([p0, p1])
+        chosen_p, _ = binder._select_pair(self.req, self.shared)
+        self.assertEqual(chosen_p, warm)
+        self.assertEqual(binder._prefill_load[warm], 0)
+        # Exact tie: warm has 64 active tokens + 64 full hit -> cost 64/16 = 4.0;
+        # cold has 0 active tokens + 0 hit -> cost 64/16 = 4.0.
+        tie_binder = self.paper("dynamo_ep_aware")
+        tie_binder.track_load(warm, self.ds[0], replace(self.req, prompt_tokens=64))
+        with patch.object(tie_binder._rng, "choice", return_value=warm) as choose:
+            hits = {warm: 63, cold: 0}
+            self.assertEqual(tie_binder._pick_prefill(self.req, self.shared, hits, 0, None), warm)
+            choose.assert_called_once_with([warm, cold])
 
     def test_min_ttft_uses_ep_predictor_and_physical_decode_load(self):
         self.add_second_prefill_group()
@@ -377,6 +397,16 @@ class SchedulingTests(unittest.TestCase):
         full_hit = replace(req, prompt_tokens=1024, prefix_hashes=hashes)
         self.assertEqual(state.prefill_hit_tokens(p1, hashes, full_hit.prompt_tokens), 1023)
         self.assertEqual(binder._sglang_prefill(full_hit, state, {p0: 0, p1: 1023}), p1)
+        # Equal pending tokens break ties by waiting_reqs, then running_reqs, for both
+        # cache owners and power-of-two fallback candidates.
+        r0, r1 = state.prefill_ranks[p0], state.prefill_ranks[p1]
+        r0.tokens, r0.running_tokens, r0.requests, r0.running_requests = 512, 0, 1, 0   # 1 waiting, 0 running
+        r1.tokens, r1.running_tokens, r1.requests, r1.running_requests = 0, 512, 1, 1   # 0 waiting, 1 running
+        self.assertEqual(binder._sglang_prefill(req, state, {p0: 1024, p1: 1024}), p1)
+        with patch.object(binder._rng, "sample", return_value=[p0, p1]):
+            self.assertEqual(binder._sglang_prefill(req, state, {p0: 0, p1: 0}), p1)
+        r0.tokens, r0.running_tokens, r0.requests, r0.running_requests = 0, 512, 2, 2   # 0 waiting, 2 running
+        self.assertEqual(binder._sglang_prefill(req, state, {p0: 1024, p1: 1024}), p1)
 
     def test_sglang_balanced_compares_projected_work_with_strict_gap_and_factor(self):
         owner, other = self.ps[:2]
