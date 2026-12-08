@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from statistics import NormalDist
 
+from ..kv.prefix_cache import iter_prefix_chain_keys
 from .config import JointSchedulingConfig
+
+
+@lru_cache(maxsize=4096)
+def _cached_chain_keys(prefix_hashes: tuple[int, ...], block_tokens: int, blocks: int) -> tuple[bytes, ...]:
+    return tuple(iter_prefix_chain_keys(prefix_hashes, block_tokens, blocks * block_tokens))
 
 def _build_length_prior(mean: float, std: float) -> tuple[int, ...]:
     dist = NormalDist(mean, std)
@@ -109,6 +115,8 @@ class PrefillRankState:
     running_tokens: int = 0
     ttft_weight: float = 0.0
     running_requests: int = 0
+    queued_items: tuple[tuple[int, int, int | None], ...] = ()
+    running_exact: bool = False
 
 
 @dataclass
@@ -197,7 +205,12 @@ class SharedSchedulerState:
             and all(len(ports) == 1 for ports in destinations.values())
             and all(len(ports) == 1 for ports in self.source_ports.values())
         ) else {}
+        self.all_decoders_reachable: bool = all(
+            ds == all_decoders for ds in self.reachable_decoders.values()
+        )
+        self.prefix_evict_epoch: int = 0
         self.prefill_group_work: dict[str, tuple[int, float, int]] = {}
+        self.prefill_group_roles: dict[str, tuple[int, int, int]] = {}
 
     def _add_route(self, p: Placement, d: Placement) -> None:
         fabric = self.layout.fabric
@@ -258,10 +271,11 @@ class SharedSchedulerState:
         else:
             self.min_active_itl_guard_ns = self._itl_guard_undo.pop()
 
-    def reconcile(self, prefill_work, decode_work, now_ns: int, *, min_itl_guard_ns=float("inf")) -> None:
+    def reconcile(self, prefill_work, decode_work, now_ns: int, *, min_itl_guard_ns=float("inf"), prefill_roles=None) -> None:
         self.forecast_backlog.clear()
         self._prefix_projection.clear()
         self._prefix_undo.clear()
+        self.prefix_evict_epoch += 1
         self.min_active_itl_guard_ns = min_itl_guard_ns
         self._itl_guard_undo.clear()
         self.prefill_ranks = {}
@@ -273,21 +287,29 @@ class SharedSchedulerState:
             for p in placements:
                 used, capacity = self._physical(p)
                 entry = prefill_work.get(p)
+                queued_items = ()
+                running_exact = False
                 if entry is None:
                     tokens = requests = running_until = running_tokens = running_requests = 0
                     ttft_weight = 0.0
                 elif len(entry) == 5:
                     tokens, requests, running_until, running_tokens, ttft_weight = entry
                     running_requests = 0
-                else:
+                elif len(entry) == 6:
                     tokens, requests, running_until, running_tokens, ttft_weight, running_requests = entry
+                else:
+                    (tokens, requests, running_until, running_tokens, ttft_weight,
+                     running_requests, queued_items, running_exact) = entry
                 self.prefill_ranks[p] = PrefillRankState(
-                    used, capacity, tokens, requests, running_until, running_tokens, ttft_weight, running_requests,
+                    used, capacity, tokens, requests, running_until, running_tokens,
+                    ttft_weight, running_requests, queued_items, running_exact,
                 )
                 group_tokens += tokens
                 group_weight += ttft_weight
                 group_running_until = max(group_running_until, running_until)
             self.prefill_group_work[name] = group_tokens, group_weight, group_running_until
+            role = prefill_roles.get(name, (0, 0, 0)) if prefill_roles else (0, 0, 0)
+            self.prefill_group_roles[name] = (role[0], 0, role[1]) if len(role) == 2 else role
         for d in self.decode:
             used, capacity = self._physical(d)
             contexts, growth = decode_work.get(d, ((), 0))
@@ -301,12 +323,110 @@ class SharedSchedulerState:
         cache = getattr(self.runtimes[placement.instance], "prefix_cache", None)
         if cache is None or not prefix_hashes:
             return 0
-        return min(
-            cache.match_prefix(domain, prefix_hashes, max_tokens=prompt_tokens,
-                               evicted=projection.evicted if projection else ())[0]
-            for domain in placement.domains
-            for projection in (self._prefix_projection.get((placement.instance, domain)),)
-        )
+        block_tokens = getattr(cache, "block_tokens", None)
+        blocks_by_domain = getattr(cache, "blocks", None)
+        if block_tokens is None or blocks_by_domain is None:
+            return min(
+                cache.match_prefix(domain, prefix_hashes, max_tokens=prompt_tokens,
+                                   evicted=projection.evicted if projection else ())[0]
+                for domain in placement.domains
+                for projection in (self._prefix_projection.get((placement.instance, domain)),)
+            )
+        max_blocks = prompt_tokens // block_tokens
+        if max_blocks <= 0:
+            return 0
+        keys = _cached_chain_keys(prefix_hashes, block_tokens, max_blocks)
+        if not keys:
+            return 0
+        first_key = keys[0]
+        best = len(keys)
+        inst = placement.instance
+        for domain in placement.domains:
+            domain_blocks = blocks_by_domain.get(domain)
+            if not domain_blocks or first_key not in domain_blocks:
+                return 0
+            projection = self._prefix_projection.get((inst, domain))
+            evicted = projection.evicted if projection else ()
+            if evicted:
+                if first_key in evicted:
+                    return 0
+                matched = 1
+                for idx in range(1, best):
+                    key = keys[idx]
+                    if key in evicted or key not in domain_blocks:
+                        break
+                    matched += 1
+            else:
+                matched = 1
+                for idx in range(1, best):
+                    if keys[idx] not in domain_blocks:
+                        break
+                    matched += 1
+            if matched < best:
+                best = matched
+        return best * block_tokens
+
+    def prefill_hit_map(self, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> dict[Placement, int]:
+        if not prefix_hashes:
+            return {p: 0 for p in self.prefill_ranks}
+        max_hit = prompt_tokens - 1
+        hits: dict[Placement, int] = {}
+        key_cache: dict[int, tuple[tuple[int, ...], int]] = {}
+        proj_map = self._prefix_projection
+        for inst, placements in self.prefill.items():
+            cache = getattr(self.runtimes[inst], "prefix_cache", None)
+            if cache is None:
+                for p in placements:
+                    hits[p] = 0
+                continue
+            block_tokens = getattr(cache, "block_tokens", None)
+            blocks_by_domain = getattr(cache, "blocks", None)
+            if block_tokens is None or blocks_by_domain is None:
+                for p in placements:
+                    hits[p] = self.prefill_hit_tokens(p, prefix_hashes, prompt_tokens)
+                continue
+            entry = key_cache.get(block_tokens)
+            if entry is None:
+                max_blocks = prompt_tokens // block_tokens
+                keys = _cached_chain_keys(prefix_hashes, block_tokens, max_blocks) if max_blocks > 0 else ()
+                entry = (keys, len(keys))
+                key_cache[block_tokens] = entry
+            keys, n_keys = entry
+            if n_keys <= 0:
+                for p in placements:
+                    hits[p] = 0
+                continue
+            first_key = keys[0]
+            for p in placements:
+                best = n_keys
+                for domain in p.domains:
+                    domain_blocks = blocks_by_domain.get(domain)
+                    if not domain_blocks or first_key not in domain_blocks:
+                        best = 0
+                        break
+                    projection = proj_map.get((inst, domain))
+                    evicted = projection.evicted if projection else ()
+                    if evicted:
+                        if first_key in evicted:
+                            best = 0
+                            break
+                        matched = 1
+                        for idx in range(1, best):
+                            key = keys[idx]
+                            if key in evicted or key not in domain_blocks:
+                                break
+                            matched += 1
+                    else:
+                        matched = 1
+                        for idx in range(1, best):
+                            if keys[idx] not in domain_blocks:
+                                break
+                            matched += 1
+                    if matched < best:
+                        best = matched
+                tok = best * block_tokens
+                hits[p] = tok if tok < max_hit else max_hit
+        return hits
 
     def prefill_cache_hit_tokens(self, p: Placement, prefix_hashes: tuple[int, ...], prompt_tokens: int) -> int:
         return self._prefix_hit_tokens(p, prefix_hashes, prompt_tokens)
@@ -325,7 +445,7 @@ class SharedSchedulerState:
         # P can deliberately recompute the last token of a fully cached prompt,
         # even though it retains the full block containing that token.
         blocks = (hit_tokens + cache.block_tokens - 1) // cache.block_tokens
-        keys = cache.chain_keys(prefix_hashes, max_tokens=blocks * cache.block_tokens)
+        keys = _cached_chain_keys(prefix_hashes, cache.block_tokens, blocks)
         for domain in placement.domains:
             projection = self._prefix_projection.get((placement.instance, domain))
             pin_keys = cache.reclaimable_pin_keys(domain, keys, already_projected=projection.pinned if projection else ())
@@ -334,6 +454,13 @@ class SharedSchedulerState:
     def prompt_increment(self, placement, prefix_hashes, prompt_tokens, hit_tokens) -> int:
         private_bytes = (prompt_tokens - hit_tokens) * self.shard_token_bytes
         if not hit_tokens:
+            return private_bytes
+
+        if len(placement.domains) == 1:
+            for _, cache, domain, _, pin_keys in self._pin_projection(placement, prefix_hashes, hit_tokens):
+                if pin_keys:
+                    domain_blocks = cache.blocks[domain]
+                    return private_bytes + sum(domain_blocks[key].nbytes for key in pin_keys)
             return private_bytes
 
         # The rank's pressure is the maximum over its shard domains. Add the
@@ -351,11 +478,16 @@ class SharedSchedulerState:
     def project_prompts(self, request, p, d, p_hit, d_hit, sign):
         """Apply or roll back real cache pin/evict order without touching HBM."""
         if sign < 0:
+            any_evicted = False
             for projection, free, pinned, evicted, charged in reversed(self._prefix_undo.pop()):
                 projection.free_bytes = free
                 projection.pinned.difference_update(pinned)
-                projection.evicted.difference_update(evicted)
+                if evicted:
+                    projection.evicted.difference_update(evicted)
+                    any_evicted = True
                 projection.charged_bytes = charged
+            if any_evicted:
+                self.prefix_evict_epoch += 1
             return
         undo = []
         for placement, hit in ((p, p_hit), (d, d_hit)):
@@ -373,6 +505,7 @@ class SharedSchedulerState:
                     assert key is not None, "prompt projection exceeded physical capacity"
                     projection.evicted.add(key)
                     evicted.add(key)
+                    self.prefix_evict_epoch += 1
                     projection.free_bytes += cache.blocks[domain][key].nbytes
                 projection.free_bytes -= private_bytes
         self._prefix_undo.append(undo)

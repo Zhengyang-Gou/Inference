@@ -23,6 +23,7 @@ class AnalyticalPredictor:
         self._ep_cross_ratio = {}
         self._prefill_caps = {}
         self._prefill_wave_caps = {}
+        self._prefill_total_safe_tokens = {}
         self._equivalent_prefill = {}
         chunk_cap = ep_batching.prefill_chunk_tokens if ep_batching else None
         rank_budget = ep_batching.prefill_tokens_per_rank if ep_batching else None
@@ -53,7 +54,11 @@ class AnalyticalPredictor:
                 cap = chunk_cap * ep_batching.prefill_requests_per_rank
             if cap and self.measured and self.moe is not None and ep > 1:
                 table = profile.expert_table(self.moe.experts // ep, ep_size=ep)
-                cap = max(1, _max_tokens_for_expert_budget(table[-1][0], self.moe, ep, cap))
+                limit = table[-1][0]
+                self._prefill_total_safe_tokens[instance.id] = max(
+                    1, _max_tokens_for_expert_budget(limit, self.moe, ep, cap * ep),
+                )
+                cap = max(1, _max_tokens_for_expert_budget(limit, self.moe, ep, cap))
             self._prefill_wave_caps[instance.id] = cap
             self._prefill_caps[instance.id] = min(cap, chunk_cap) if chunk_cap is not None else cap
         equivalents = {}
@@ -69,6 +74,38 @@ class AnalyticalPredictor:
             return self.profile.attention_batch_ns(phase, contexts)
         return sum(self.profile.segment_ns("attention", tokens, phase=phase, context_tokens=context)
                    for tokens, context in contexts)
+
+    @lru_cache(maxsize=4096)
+    def _aux_op(self, name: str, tokens: int) -> int:
+        return self.profile.aux_op_ns(name, tokens)
+
+    @lru_cache(maxsize=16384)
+    def _single_prefill_attn(self, tokens: int, ctx_bucket: int) -> int:
+        ctx = max(tokens, ctx_bucket)
+        if self.measured:
+            return self.profile.attention_batch_ns("prefill", ((tokens, ctx),))
+        return self.profile.segment_ns("attention", tokens, phase="prefill", context_tokens=ctx)
+
+    def prefill_running_wave_ns(self, instance: str, rank_members: dict) -> int:
+        if not rank_members:
+            return 0
+        max_attn = 0
+        total_tokens = 0
+        busiest_tokens = 0
+        for items in rank_members.values():
+            attn = self._attention("prefill", tuple(items))
+            if attn > max_attn:
+                max_attn = attn
+            toks = sum(t for t, _ in items)
+            total_tokens += toks
+            if toks > busiest_tokens:
+                busiest_tokens = toks
+        return (
+            self.model.num_layers * max_attn
+            + self._layer_tail(instance, total_tokens, busiest_tokens)
+            + self._aux_op("embedding", busiest_tokens)
+            + self._aux_op("lm_head", 1)
+        )
 
     @lru_cache(maxsize=4096)
     def _layer_tail(self, instance: str, total_tokens: int, rank_tokens: int) -> int:
@@ -112,7 +149,7 @@ class AnalyticalPredictor:
         if remaining <= 0:
             return 0
         cap = self._solo_prefill_cap(instance) or remaining
-        return self.profile.aux_op_ns("lm_head", 1) + self._prefill_steps_ns(instance, remaining, prefix, cap)
+        return self._aux_op("lm_head", 1) + self._prefill_steps_ns(instance, remaining, prefix, cap)
 
     def _prefill_steps_ns(self, instance: str, remaining: int, prefix: int, cap: int) -> int:
         ns = 0
@@ -124,22 +161,152 @@ class AnalyticalPredictor:
             remaining -= tokens
         return ns
 
+    def prefill_baseline_done_ns(self, instance: str, rank_queues: dict, start_ns: int) -> dict[str, int]:
+        if not rank_queues or self.ep_batching is None or self.ep_batching.prefill_chunk_tokens is None:
+            return {}
+        cap = self._prefill_caps[instance]
+        wave_cap = self._prefill_wave_caps[instance]
+        req_limit = self.ep_batching.prefill_requests_per_rank
+        total_safe = self._prefill_total_safe_tokens.get(instance)
+        work_conserving = self._prefill_work_conserving
+        num_layers = self.model.num_layers
+        layer_tail = self._layer_tail
+        aux_op = self._aux_op
+        lm_head = aux_op("lm_head", 1)
+
+        queues = [[(rem, off, rid) for rem, off, rid in items] for items in rank_queues.values() if items]
+        done_ns: dict[str, int] = {}
+        t = start_ns
+        for _ in range(32):
+            active = [q for q in queues if q]
+            if not active:
+                break
+            eff_cap = self._waterfill_cap(active, wave_cap, total_safe)
+            sum_tok = 0
+            max_tok = 0
+            max_attn = 0
+            next_queues = []
+            finished_this_wave = []
+            for q in active:
+                nq, tok, attn, done_ids = self._step_baseline_wave(
+                    q, cap, eff_cap, req_limit, work_conserving,
+                )
+                sum_tok += tok
+                if tok > max_tok:
+                    max_tok = tok
+                if attn > max_attn:
+                    max_attn = attn
+                if done_ids:
+                    finished_this_wave.extend(done_ids)
+                if nq:
+                    next_queues.append(nq)
+            t += num_layers * max_attn + layer_tail(instance, sum_tok, max_tok) + aux_op("embedding", max_tok)
+            for rid in finished_this_wave:
+                done_ns[rid] = t + lm_head
+            queues = next_queues
+        return done_ns
+
+    @staticmethod
+    def _waterfill_cap(active_queues, wave_cap: int, total_safe: int | None) -> int:
+        if total_safe is None or len(active_queues) * wave_cap <= total_safe:
+            return wave_cap
+        demands = [min(wave_cap, sum(it[0] for it in q)) for q in active_queues]
+        if sum(demands) <= total_safe:
+            return wave_cap
+        rem_safe = total_safe
+        big = demands
+        while big:
+            share = max(1, rem_safe // len(big))
+            next_big = []
+            shrunk = False
+            for d in big:
+                if d <= share:
+                    rem_safe -= d
+                    shrunk = True
+                else:
+                    next_big.append(d)
+            if not shrunk:
+                return min(wave_cap, share)
+            big = next_big
+        return wave_cap
+
+    def _step_baseline_wave(self, queue, chunk_cap, budget, req_limit, work_conserving):
+        used = 0
+        alloc = []
+        unadmitted = False
+        for idx in range(len(queue)):
+            if len(alloc) >= req_limit or used >= budget:
+                unadmitted = True
+                break
+            rem = queue[idx][0]
+            take = rem if rem < chunk_cap else chunk_cap
+            room = budget - used
+            if take > room:
+                take = room
+            alloc.append(take)
+            used += take
+        if work_conserving and used < budget and (not unadmitted or len(alloc) >= req_limit):
+            for idx in range(len(alloc)):
+                extra = queue[idx][0] - alloc[idx]
+                if extra > 0:
+                    room = budget - used
+                    if extra > room:
+                        extra = room
+                    alloc[idx] += extra
+                    used += extra
+                    if used >= budget:
+                        break
+        attn_total = 0
+        single_attn = self._single_prefill_attn
+        next_q = []
+        done_ids = []
+        for idx, item in enumerate(queue):
+            if idx < len(alloc):
+                t = alloc[idx]
+                rem, off, rid = item
+                end_ctx = off + t
+                ctx_b = ((end_ctx + 31) >> 6) << 6
+                attn_total += single_attn(t, ctx_b)
+                new_rem = rem - t
+                if new_rem > 0:
+                    next_q.append((new_rem, end_ctx, rid))
+                else:
+                    done_ids.append(rid)
+            else:
+                next_q.append(item)
+        return next_q, used, attn_total, done_ids
+
     def predict_prefill(
         self, state, p, req, now_ns: int, *, p_hit_tokens: int = 0,
     ) -> tuple[int, int, int, float]:
+        start, done, ttft, ext, _ = self.predict_prefill_with_impact(
+            state, p, req, now_ns, p_hit_tokens=p_hit_tokens,
+        )
+        return start, done, ttft, ext
+
+    def predict_prefill_with_impact(
+        self, state, p, req, now_ns: int, *, p_hit_tokens: int = 0,
+    ) -> tuple[int, int, int, float, bool]:
         work = state.prefill_ranks[p]
         ranks = state.prefill[p.instance]
         group_tokens, group_weight, running_until = state.prefill_group_work[p.instance]
         if self.ep_batching is not None and self.ep_batching.prefill_chunk_tokens is not None:
             peers = tuple(state.prefill_ranks[rank] for rank in ranks if rank != p)
-            running_loads = (work.running_tokens, *(peer.running_tokens for peer in peers))
-            busiest = max(running_loads)
-            if busiest and running_until > now_ns:
-                running_until += (self._layer_tail(p.instance, sum(running_loads), busiest)
-                                  - self._layer_tail(p.instance, busiest, busiest))
-            return self._predict_chunked_prefill(
-                p.instance, req, p_hit_tokens, work, peers, group_weight, max(now_ns, running_until),
+            if not work.running_exact:
+                running_loads = (work.running_tokens, *(peer.running_tokens for peer in peers))
+                busiest = max(running_loads)
+                if busiest and running_until > now_ns:
+                    running_until += (self._layer_tail(p.instance, sum(running_loads), busiest)
+                                      - self._layer_tail(p.instance, busiest, busiest))
+            start_ns = max(now_ns, running_until)
+            if work.running_exact or work.queued_items or any(peer.queued_items for peer in peers):
+                return self._simulate_chunked_prefill(
+                    p.instance, req, p_hit_tokens, work, peers, group_weight, start_ns,
+                )
+            start, done, ttft, ext = self._predict_chunked_prefill(
+                p.instance, req, p_hit_tokens, work, peers, group_weight, start_ns,
             )
+            return start, done, ttft, ext, False
         # Pending work on other ranks can run in parallel, while EP ties a
         # wave to the busiest participating rank.
         queued_tokens = max(work.tokens, ceil(group_tokens / len(ranks)))
@@ -149,7 +316,194 @@ class AnalyticalPredictor:
         done = start + own_ns
         # Intra-instance EP8 couples all 8 ranks per step; weight peer short-request impact more strongly.
         ext = own_ns * (work.ttft_weight + 0.5 * (group_weight - work.ttft_weight))
-        return start, done, done - req.arrival_ns, ext
+        return start, done, done - req.arrival_ns, ext, False
+
+    def _step_rank_wave(self, queue, chunk_cap, budget, req_limit, work_conserving):
+        n = len(queue)
+        if n == 1:
+            rem, off, is_cand, hr = queue[0]
+            cap = budget if work_conserving else (chunk_cap if chunk_cap < budget else budget)
+            t = rem if rem < cap else cap
+            end_ctx = off + t
+            a = self._single_prefill_attn(t, ((end_ctx + 31) >> 6) << 6)
+            new_rem = rem - t
+            next_q = [[new_rem, end_ctx, is_cand, hr]] if new_rem > 0 else []
+            return next_q, t, a, (t if is_cand else 0), (a if is_cand else 0), hr
+        used = 0
+        alloc = []
+        unadmitted = False
+        for idx in range(n):
+            if len(alloc) >= req_limit or used >= budget:
+                unadmitted = True
+                break
+            rem = queue[idx][0]
+            take = rem if rem < chunk_cap else chunk_cap
+            room = budget - used
+            if take > room:
+                take = room
+            alloc.append(take)
+            used += take
+        if work_conserving and used < budget and (not unadmitted or len(alloc) >= req_limit):
+            for idx in range(len(alloc)):
+                extra = queue[idx][0] - alloc[idx]
+                if extra > 0:
+                    room = budget - used
+                    if extra > room:
+                        extra = room
+                    alloc[idx] += extra
+                    used += extra
+                    if used >= budget:
+                        break
+        attn_total = 0
+        cand_tok = 0
+        cand_attn = 0
+        single_attn = self._single_prefill_attn
+        next_q = []
+        min_hr_active = None
+        for idx, item in enumerate(queue):
+            rem, off, is_cand, hr = item
+            if hr is not None and (min_hr_active is None or hr < min_hr_active):
+                min_hr_active = hr
+            if idx < len(alloc):
+                t = alloc[idx]
+                end_ctx = off + t
+                ctx_b = ((end_ctx + 31) >> 6) << 6
+                a = single_attn(t, ctx_b)
+                attn_total += a
+                if is_cand:
+                    cand_tok += t
+                    cand_attn += a
+                new_rem = rem - t
+                if new_rem > 0:
+                    next_q.append([new_rem, end_ctx, is_cand, hr])
+            else:
+                next_q.append(item)
+        return next_q, used, attn_total, cand_tok, cand_attn, min_hr_active
+
+    def _simulate_chunked_prefill(self, instance, req, prefix, work, peers, group_weight, start):
+        remaining = req.prompt_tokens - prefix
+        if remaining <= 0:
+            return start, start, start - req.arrival_ns, 0.0, False
+        peer_queues = [
+            [[item[0], item[1], False, item[2] if len(item) > 2 else None] for item in peer.queued_items]
+            for peer in peers if peer.queued_items
+        ]
+        if not work.queued_items and not peer_queues:
+            own_ns = self.prefill_remaining_ns(instance, remaining, prefix)
+            done = start + own_ns
+            return start, done, done - req.arrival_ns, 0.0, False
+
+        cap = self._prefill_caps[instance]
+        wave_cap = self._prefill_wave_caps[instance]
+        req_limit = self.ep_batching.prefill_requests_per_rank
+        total_safe = self._prefill_total_safe_tokens.get(instance)
+        work_conserving = self._prefill_work_conserving
+        num_layers = self.model.num_layers
+        layer_tail = self._layer_tail
+        aux_op = self._aux_op
+
+        self_q = [[item[0], item[1], False, item[2] if len(item) > 2 else None] for item in work.queued_items]
+        self_q.append([remaining, prefix, True, None])
+        t = start
+        cand_start = None
+        cand_rem = remaining
+        cand_off = prefix
+        same_rank_delay = 0
+        peer_delay = 0
+        breaches_inflight = False
+
+        for _ in range(32):
+            if cand_rem <= 0:
+                break
+            active_peers = [q for q in peer_queues if q]
+            eff_cap = self._waterfill_cap([self_q, *active_peers], wave_cap, total_safe)
+
+            self_had_older = len(self_q) > 1 or not self_q[0][2]
+            self_q, tok0, attn0, cand_tok, cand_attn, self_min_hr = self._step_rank_wave(
+                self_q, cap, eff_cap, req_limit, work_conserving,
+            )
+            if cand_tok > 0:
+                if cand_start is None:
+                    cand_start = t
+                cand_rem -= cand_tok
+                cand_off += cand_tok
+
+            sum_tok = tok0
+            max_tok = tok0
+            max_attn = attn0
+            max_peer_tok = 0
+            max_peer_attn = 0
+            peer_min_hr = None
+            next_peers = []
+            for pq in active_peers:
+                nq, ptok, pattn, _, _, phr = self._step_rank_wave(
+                    pq, cap, eff_cap, req_limit, work_conserving,
+                )
+                sum_tok += ptok
+                if ptok > max_tok:
+                    max_tok = ptok
+                if pattn > max_attn:
+                    max_attn = pattn
+                if ptok > max_peer_tok:
+                    max_peer_tok = ptok
+                if pattn > max_peer_attn:
+                    max_peer_attn = pattn
+                if phr is not None and (peer_min_hr is None or phr < peer_min_hr):
+                    peer_min_hr = phr
+                if nq:
+                    next_peers.append(nq)
+            peer_queues = next_peers
+
+            wave_ns = num_layers * max_attn + layer_tail(instance, sum_tok, max_tok) + aux_op("embedding", max_tok)
+            if cand_tok > 0 and (self_had_older or active_peers):
+                tok0_wo = tok0 - cand_tok
+                attn0_wo = attn0 - cand_attn
+                sum_wo = sum_tok - cand_tok
+                if sum_wo > 0:
+                    max_tok_wo = tok0_wo if tok0_wo > max_peer_tok else max_peer_tok
+                    max_attn_wo = attn0_wo if attn0_wo > max_peer_attn else max_peer_attn
+                    wave_wo = (
+                        num_layers * max_attn_wo
+                        + layer_tail(instance, sum_wo, max_tok_wo)
+                        + aux_op("embedding", max_tok_wo)
+                    )
+                    delta = wave_ns - wave_wo
+                    if delta < 0:
+                        delta = 0
+                    if total_safe is not None and not self_had_older and active_peers:
+                        eff_wo = min(wave_cap, max(1, total_safe // len(active_peers)))
+                        if eff_cap < eff_wo:
+                            delta += int(wave_wo * (eff_wo / eff_cap - 1.0))
+                    if delta > 0:
+                        if self_had_older:
+                            same_rank_delay += delta
+                            if self_min_hr is not None and delta > self_min_hr:
+                                breaches_inflight = True
+                            for it in self_q:
+                                if it[3] is not None:
+                                    it[3] -= delta
+                        if active_peers:
+                            peer_delay += delta
+                            if peer_min_hr is not None and delta > peer_min_hr:
+                                breaches_inflight = True
+                            for pq in peer_queues:
+                                for it in pq:
+                                    if it[3] is not None:
+                                        it[3] -= delta
+            t += wave_ns
+
+        if cand_rem > 0:
+            older_rem = sum(it[0] for it in self_q if not it[2])
+            if older_rem > 0:
+                t += self.prefill_remaining_ns(instance, older_rem, 0)
+            t += self.prefill_remaining_ns(instance, cand_rem, cand_off)
+        else:
+            t += aux_op("lm_head", 1)
+        if cand_start is None:
+            cand_start = start
+        peer_weight = 0.5 * (group_weight - work.ttft_weight)
+        ext = same_rank_delay * work.ttft_weight + peer_delay * peer_weight
+        return cand_start, t, t - req.arrival_ns, ext, breaches_inflight
 
     def _predict_chunked_prefill(self, instance, req, prefix, work, peers, group_weight, start):
         remaining = req.prompt_tokens - prefix
@@ -188,7 +542,7 @@ class AnalyticalPredictor:
         if shared_step != min(remaining, solo_cap) or shared_tail:
             equivalent = self._equivalent_prefill[instance]
             context = prefix + shared_step
-            own_ns = (self.profile.aux_op_ns("lm_head", 1)
+            own_ns = (self._aux_op("lm_head", 1)
                       + self._prefill_steps_ns(equivalent, shared_step, prefix, shared_step)
                       + self._prefill_steps_ns(equivalent, shared_tail, context, cap)
                       + self._prefill_steps_ns(equivalent, solo_tail, context + shared_tail, solo_cap))
@@ -321,6 +675,26 @@ class AnalyticalPredictor:
         sizes = {rank: len(items) for rank, items in contexts.items()}
         loads = {rank: sum(items) if self._decode_mean else max(items, default=0) for rank, items in contexts.items()}
         return group, contexts, biggest, top_attention, other_attention, sizes, loads, sum(sizes.values()), max(sizes.values())
+
+    def predict_decode_step_for_rank(self, decode_states, rank, tokens: int, *, base_snapshot=None) -> int:
+        if self.measured:
+            self.profile.validate_decode_context(tokens)
+        snap = base_snapshot if base_snapshot is not None else self.decode_base_snapshot(decode_states)
+        if snap is None:
+            return self.predict_decode_step_ns(decode_states, rank, tokens)
+        group, contexts, biggest, top_attention, other_attention, sizes, loads, total_now, top_size = snap
+        total = total_now + 1
+        peer_attention = other_attention if rank == biggest else top_attention
+        new_size = sizes[rank] + 1
+        use_2d = self.measured and self.profile.batched_decode_2d is not None
+        if use_2d and new_size > 1:
+            load = loads[rank] + tokens if self._decode_mean else max(loads[rank], tokens)
+            context = self.profile.decode_grid_context(load, new_size)
+            cost = self._decode_2d_cost(new_size, context)
+            if cost is not None:
+                return self._decode_total_ns(group, total, max(top_size, new_size), max(peer_attention, cost))
+        step = max(peer_attention, self.decode_rank_cost((*contexts[rank], tokens)))
+        return self._decode_total_ns(group, total, max(top_size, new_size), step)
 
     def decode_options(self, decode_states, tokens: int, *, base_snapshot=None) -> dict:
         if self.measured:

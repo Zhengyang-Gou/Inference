@@ -64,12 +64,14 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self.decisions: dict[str, BindDecision] = {}
         self._prefill_remaining: dict[str, int] = {}
         self._running_prefill: dict[str, tuple[int, int]] = {}
+        self._running_prefill_wave: dict[str, tuple[int, int, int]] = {}
         self._routing_p_hits: dict[str, int] = {}
         self._oracle_remaining: dict[str, int] = {}
         self._window_at: int | None = None
         self._window_gen = 0
         self._last_solve_ns: int | None = None
         self._deferred: set[str] = set()
+        self._capacity_blocked: bool = False
         self.window_solve_ns: list[int] = []
         self.window_decision_ns: list[int] = []
         self.stats = Counter()
@@ -144,6 +146,14 @@ class JointScheduledPipeline(FixedBindingPipeline):
         paper = self.paper_baseline
         if paper is not None:
             paper.clear_load()
+        queued_cont = defaultdict(list)
+        queued_pend = defaultdict(list)
+        running_wave = defaultdict(lambda: defaultdict(list))
+        wave_start = {}
+        prefill_role_short = Counter()
+        prefill_role_long = Counter()
+        prefill_role_demoted = Counter()
+        use_exact = paper is None and self.fixed_binding_label == "window_joint"
         for record_id, decision in self.active.items():
             record = self.records[record_id]
             if record.terminal:
@@ -157,6 +167,12 @@ class JointScheduledPipeline(FixedBindingPipeline):
                     decode_running=record.state is RequestState.DECODING,
                 )
             if prefill_active:
+                if decision.demoted:
+                    prefill_role_demoted[decision.prefill.instance] += 1
+                elif getattr(decision, "is_heavy", False):
+                    prefill_role_long[decision.prefill.instance] += 1
+                else:
+                    prefill_role_short[decision.prefill.instance] += 1
                 tokens, count, until, running, weight, running_reqs = prefill.get(
                     decision.prefill, (0, 0, 0, 0, 0.0, 0),
                 )
@@ -168,6 +184,22 @@ class JointScheduledPipeline(FixedBindingPipeline):
                     running + running_tokens, weight + 1 / decision.request.ttft_budget_ns,
                     running_reqs + int(running_entry is not None),
                 )
+                if use_exact:
+                    wave_entry = self._running_prefill_wave.get(record_id)
+                    if wave_entry is not None:
+                        wtok, wctx, wstart = wave_entry
+                        inst = decision.prefill.instance
+                        running_wave[inst][decision.prefill].append((wtok, wctx))
+                        prev_s = wave_start.get(inst)
+                        if prev_s is None or wstart < prev_s:
+                            wave_start[inst] = wstart
+                    if queued > 0:
+                        offset = record.prompt_tokens - queued
+                        entry_q = (queued, offset, record_id, record.arrival_ns + decision.request.ttft_budget_ns, decision.demoted)
+                        if running_entry is not None or offset > record.p_hit_tokens:
+                            queued_cont[decision.prefill].append(entry_q)
+                        else:
+                            queued_pend[decision.prefill].append(entry_q)
             # Keep every non-terminal active request visible on its bound D rank
             # without peeking at future max_output_tokens.
             contexts[decision.decode].append(record.prompt_tokens + record.emitted)
@@ -181,9 +213,67 @@ class JointScheduledPipeline(FixedBindingPipeline):
                 growth[decision.decode] += max(
                     0, (self._estimated_growth(record) - allocated) * self.shared.shard_token_bytes,
                 )
+        if use_exact:
+            exact_until = {}
+            for inst, members in running_wave.items():
+                exact_until[inst] = max(
+                    now, wave_start[inst] + self.predictor.prefill_running_wave_ns(inst, members),
+                )
+            exact_prefill = {}
+            done_map_all = {}
+            for inst, placements in self.shared.prefill.items():
+                inst_until = exact_until.get(inst, 0)
+                inst_queues = {}
+                raw_by_rank = {}
+                for p in placements:
+                    raw = (*queued_cont.get(p, ()), *queued_pend.get(p, ()))
+                    raw_by_rank[p] = raw
+                    if raw:
+                        inst_queues[p] = [(q, off, rid) for q, off, rid, _, _ in raw]
+                done_map = (
+                    self.predictor.prefill_baseline_done_ns(inst, inst_queues, max(now, inst_until))
+                    if inst_queues and hasattr(self.predictor, "prefill_baseline_done_ns")
+                    else {}
+                )
+                done_map_all.update(done_map)
+                for p in placements:
+                    entry = prefill.get(p)
+                    q_items = tuple(
+                        (q, off, (dl - done_map[rid]) if (not is_dem and rid in done_map and dl > done_map[rid]) else None)
+                        for q, off, rid, dl, is_dem in raw_by_rank[p]
+                    )
+                    if entry is None:
+                        exact_prefill[p] = (0, 0, inst_until, 0, 0.0, 0, q_items, True)
+                    else:
+                        tokens, count, until, running, weight, running_reqs = entry
+                        exact_prefill[p] = (
+                            tokens, count, inst_until if inst in exact_until else until,
+                            running, weight, running_reqs, q_items, True,
+                        )
+            prefill = exact_prefill
+            if self.micro is not None:
+                for rid, decision in self.active.items():
+                    if rid not in self._prefill_remaining:
+                        continue
+                    req_m = self.micro.requests.get(rid)
+                    if req_m is None or req_m.locked:
+                        continue
+                    inst = decision.prefill.instance
+                    if rid in done_map_all:
+                        est_done = done_map_all[rid]
+                    elif inst in exact_until and rid in self._running_prefill_wave:
+                        est_done = exact_until[inst]
+                    else:
+                        continue
+                    if abs(est_done - req_m.p_done_ns) >= 5_000_000:
+                        self.micro.on_prefill_progress(rid, est_done)
+        prefill_roles = {
+            inst: (prefill_role_short[inst], prefill_role_long[inst], prefill_role_demoted[inst])
+            for inst in self.shared.prefill
+        }
         self.shared.reconcile(
             prefill, {d: (values, growth[d]) for d, values in contexts.items()}, now,
-            min_itl_guard_ns=min_itl_guard,
+            min_itl_guard_ns=min_itl_guard, prefill_roles=prefill_roles,
         )
 
     def _has_live_pending(self):
@@ -226,7 +316,11 @@ class JointScheduledPipeline(FixedBindingPipeline):
             self._schedule_window(now)
 
     def _on_binding_capacity_released(self):
-        if self.pending:
+        if not self.pending:
+            return
+        if (self.fixed_binding_label != "window_joint"
+                or self._capacity_blocked
+                or self._window_at is None):
             self._wake_deferred(self.clock.now_ns())
 
     def _solve(self, now):
@@ -251,6 +345,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self.window_solve_ns.append(result.solve_wall_ns)
         self.window_decision_ns.append(perf_counter_ns() - started)
         self._deferred = {req.id for req in result.deferred}
+        self._capacity_blocked = result.capacity_blocked
         self.stats["deferrals"] += len(result.deferred)
         self.stats["relocates"] += result.relocates
         self.stats["swaps"] += result.swaps
@@ -338,18 +433,29 @@ class JointScheduledPipeline(FixedBindingPipeline):
             prefix = batch.prefill_token_offset
             done = now + self.predictor.prefill_remaining_ns(runtime.instance.id, batch.tokens, prefix)
             self._running_prefill[record.id] = batch.tokens, done
+            self._running_prefill_wave[record.id] = batch.tokens, prefix + batch.tokens, now
             if self.micro is not None:
                 remaining = record.prompt_tokens - prefix
                 done = now + self.predictor.prefill_remaining_ns(runtime.instance.id, remaining, prefix)
+                if self.fixed_binding_label == "window_joint":
+                    req_m = self.micro.requests.get(record.id)
+                    if req_m is not None and not req_m.locked:
+                        done = max(req_m.p_done_ns, done)
                 self.micro.on_prefill_progress(record.id, done)
 
     def _on_prefill_chunk_completed(self, record, remaining, now_ns):
         self._running_prefill.pop(record.id, None)
+        self._running_prefill_wave.pop(record.id, None)
         self._prefill_remaining[record.id] = remaining
         if self.micro is not None:
             estimate = self.predictor.prefill_remaining_ns(record.prefill_instance, remaining,
                                                           record.prompt_tokens - remaining)
-            self.micro.on_prefill_progress(record.id, now_ns + estimate)
+            done = now_ns + estimate
+            if self.fixed_binding_label == "window_joint":
+                req_m = self.micro.requests.get(record.id)
+                if req_m is not None and not req_m.locked:
+                    done = max(req_m.p_done_ns, done)
+            self.micro.on_prefill_progress(record.id, done)
 
     def _submit_layer_transfer(self, record, transfer):
         if self.micro is not None:
@@ -390,8 +496,11 @@ class JointScheduledPipeline(FixedBindingPipeline):
     def _on_first_token_emitted(self, record, now_ns):
         self._prefill_remaining.pop(record.id, None)
         self._running_prefill.pop(record.id, None)
+        self._running_prefill_wave.pop(record.id, None)
         if self.micro is not None:
             self.micro.on_prefill_progress(record.id, now_ns, locked=True)
+        if self._deferred:
+            self._wake_deferred(now_ns)
 
     def _discard_queued_kv(self, record):
         if self.micro is not None:
@@ -417,6 +526,7 @@ class JointScheduledPipeline(FixedBindingPipeline):
         self._deferred.discard(record.id)
         was_active = self.active.pop(record.id, None) is not None
         self._running_prefill.pop(record.id, None)
+        self._running_prefill_wave.pop(record.id, None)
         self._prefill_remaining.pop(record.id, None)
         self._routing_p_hits.pop(record.id, None)
         self._oracle_remaining.pop(record.id, None)
