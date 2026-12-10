@@ -757,3 +757,40 @@ class ClockAuditTests(unittest.TestCase):
         self.assertEqual(completed, [("high", 1_000), ("later", 2_000)])
         self.assertEqual(self.binding_at(later), 1_000)
         self.assertEqual(self.clock.now_ns(), later.finish_ns)
+
+    def test_decode_continuation_precedes_newly_ready_request(self):
+        from inference_sim.config import MoeConfig, ParallelConfig
+        from inference_sim.requests.batching import EpBatchQueue
+        from inference_sim.requests.pipeline import FixedBindingPipeline
+        from inference_sim.requests.state import RequestRecord
+
+        queue = EpBatchQueue(running=True)
+        instance = SimpleNamespace(id="d0", role="decode", parallel=ParallelConfig(tp=1, pp=1, dp=2, ep=2, shared_attention_ep=True))
+        dummy = SimpleNamespace(
+            records={},
+            runtimes={"d0": SimpleNamespace(instance=instance)},
+            decode_reserve_mode="oracle_full",
+            _ep_queues={"d0": queue},
+            _schedule_ep_batch=lambda *args: None,
+        )
+        dummy._enqueue_batch = FixedBindingPipeline._enqueue_batch.__get__(dummy)
+
+        newly_ready = RequestRecord("new", 0, prompt_tokens=16, max_output_tokens=4,
+                                    prefill_instance="p0", decode_instance="d0", decode_rank=0)
+        newly_ready.state = RequestState.DECODE_READY
+        newly_ready.emit_token(10)  # emitted == 1 (first token from prefill)
+
+        running = RequestRecord("active", 0, prompt_tokens=16, max_output_tokens=4,
+                                prefill_instance="p0", decode_instance="d0", decode_rank=0)
+        running.state = RequestState.DECODING
+        running.emit_token(10)
+        running.emit_token(20)  # emitted == 2 (continuing decode request)
+
+        dummy.records = {"new": newly_ready, "active": running}
+        # New request becomes DECODE_READY while current wave is running, then active finishes and re-enqueues.
+        FixedBindingPipeline._start_decode_step(dummy, "new", 15)
+        FixedBindingPipeline._start_decode_step(dummy, "active", 20)
+
+        wave = queue.take_batch(instance, EpBatchingConfig(decode_requests_per_rank=1),
+                                MoeConfig(experts=8, top_k=2, layers=(0,), seed=0))
+        self.assertEqual([rec.id for rec, _ in wave], ["active"])

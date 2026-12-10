@@ -312,13 +312,6 @@ class StageExecutor:
                     or domain.members != expected or len(domain.members) != 1):
                 fail("invalid singleton TP communication group", self.tp_group)
 
-    def submit_vidur_batch(self, batch, *, batch_id_text: str | None = None,
-                           stage_send=None) -> ExecutionPlan:
-        """Read native Vidur Request/Batch data; request lifecycle is owned by G."""
-        from .vidur_adapter import batch_spec
-        return self.submit_batch(batch_spec(batch, stage=self.stage, id_text=batch_id_text),
-                                 stage_send=stage_send)
-
 
     def submit_batch(
         self,

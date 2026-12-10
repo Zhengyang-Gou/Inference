@@ -1,18 +1,11 @@
-# flowSim engine, AstraNetworkAPI adapter, SimAI workload frontend and the
-# online bridge used by the Python request-level simulator.
+# flowSim engine, online bridge (libflowsim_bridge.so), and SimCCL planner
+# (libsimccl_plan.so) used by the Python request-level simulator.
 set(ENGINE_SOURCES Chunk.cc EventQueue.cc FlowSim.cc Topology.cc TopologyBuilder.cc)
 add_library(FlowSimEngine STATIC ${ENGINE_SOURCES})
 target_include_directories(FlowSimEngine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(FlowSimEngine PUBLIC cxx_std_17)
 # The engine is linked into the shared bridge library below.
 set_target_properties(FlowSimEngine PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
-add_library(FlowSimNetwork STATIC FlowsimNetwork.cc)
-target_link_libraries(FlowSimNetwork PUBLIC FlowSimEngine AstraSim)
-target_include_directories(FlowSimNetwork PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-
-add_executable(SimAI_flowsim FlowsimAstra.cc)
-target_link_libraries(SimAI_flowsim PRIVATE FlowSimNetwork)
 
 # Narrow C ABI (bridge/api.h) loaded by inference_sim.bridge through ctypes.
 # One active context only: flowSim keeps process-wide static state.

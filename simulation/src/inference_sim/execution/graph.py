@@ -75,9 +75,6 @@ class BatchSpec:
     tokens: int
     phase: str = "prefill"
     request: Identity | None = None
-    vidur_batch_id: int | None = None
-    vidur_request_ids: tuple[int, ...] = ()
-    vidur_num_tokens: tuple[int, ...] = ()
     attention_rank: int = 0
     context_tokens: int | None = None
     prefill_routing_key: str | None = None
@@ -147,9 +144,6 @@ class BatchSpec:
             document["context_tokens"] = self.context_tokens
         if self.request is not None:
             document["request"] = self.request.token
-        if self.vidur_batch_id is not None:
-            document["vidur"] = {"batch_id": self.vidur_batch_id,
-                "request_ids": list(self.vidur_request_ids), "num_tokens": list(self.vidur_num_tokens)}
         return document
 
 

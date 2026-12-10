@@ -16,4 +16,5 @@ BUILD_DIR=$(realpath -m -- "$BUILD_DIR")
 case "$BUILD_DIR" in "$ROOT_DIR"/tests/*/*) ;; *) printf 'Build directory must be inside simulation/tests/TIMESTAMP/.\n' >&2; exit 2;; esac
 cmake -S "$ROOT_DIR/astra-sim-alibabacloud/build/simai_flowsim" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$BUILD_DIR" --parallel "$JOBS"
-printf 'flowSim executable: %s/simai_flowsim/SimAI_flowsim\n' "$BUILD_DIR"
+printf 'flowSim bridge: %s/simai_flowsim/libflowsim_bridge.so\n' "$BUILD_DIR"
+printf 'SimCCL planner: %s/simai_flowsim/libsimccl_plan.so\n' "$BUILD_DIR"

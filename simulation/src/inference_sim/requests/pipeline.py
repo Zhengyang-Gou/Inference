@@ -803,7 +803,7 @@ class FixedBindingPipeline:
             context_tokens=record.prompt_tokens + record.emitted,
             attention_rank=record.decode_rank or 0,
         )
-        self._enqueue_batch(decode, record, batch)
+        self._enqueue_batch(decode, record, batch, continuation=record.emitted > 1)
 
     def _on_decode_layer(self, batch_id: str, layer: int, ready_ns: int) -> None:
         record_id = self._decode_batch.get(batch_id)
